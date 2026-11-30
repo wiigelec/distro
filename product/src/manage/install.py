@@ -336,7 +336,8 @@ def install_toolchain_seed(repo: Path, destination: Path) -> Path:
                              selection='filesystem+linux+glibc')
 
 
-def resolve_native_linker_seed(repo: Path) -> tuple[dict, ...]:
+def resolve_native_linker_seed(repo: Path, *,
+                               _verified_index: dict | None = None) -> tuple[dict, ...]:
     """Resolve the exact unaccepted filesystem/Linux/Glibc/Binutils closure.
 
     Only published artifact records are authoritative. The installed Binutils
@@ -344,7 +345,10 @@ def resolve_native_linker_seed(repo: Path) -> tuple[dict, ...]:
     provenance is never represented as a native installation relationship.
     This is data/dependency staging, not a complete executable buildroot.
     """
-    index = verify_repository(repo)
+    # An index supplied by the immediately enclosing Manage authentication
+    # has already undergone full artifact and ownership verification. Public
+    # callers still independently verify their repository here.
+    index = verify_repository(repo) if _verified_index is None else _verified_index
     selected: dict[str, dict] = {}
     names = {'filesystem', 'linux', 'glibc', 'binutils'}
     for record in index['packages']:
@@ -388,14 +392,17 @@ def install_native_linker_seed(repo: Path, destination: Path) -> Path:
                              selection='filesystem+linux+glibc+binutils')
 
 
-def resolve_native_compiler_seed(repo: Path) -> tuple[dict, ...]:
+def resolve_native_compiler_seed(repo: Path, *,
+                                 _verified_index: dict | None = None) -> tuple[dict, ...]:
     """Select exactly the published five-package compiler bootstrap closure.
 
     This is not a runnable native buildroot: Bash, Make, Coreutils and other
     tools remain absent. No Stage 1B file is imported into this root.
     """
-    base = resolve_native_linker_seed(repo)
-    index = verify_repository(repo)
+    # Resolve the linker and compiler identities from one verified index.
+    # Never bypass verification for public resolver/install entry points.
+    index = verify_repository(repo) if _verified_index is None else _verified_index
+    base = resolve_native_linker_seed(repo, _verified_index=index)
     gcc = [r for r in index['packages'] if r['identity']['name'] == 'gcc']
     if len(gcc) != 1:
         raise PackageError('native compiler seed needs exactly one GCC artifact')

@@ -264,8 +264,10 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
           flush=True)
     with _phase('isolated C/C++ compiler runtime smoke'):
         _smoke_native_compiler_seed(selected_compiler.root, workspace / 'compiler-smoke')
-    with _phase('reauthenticate Manage compiler seed after smoke'):
-        authenticate_managed_native_compiler_seed(compiler_seed, publication)
+    # The smoke runs with the already authenticated root read-only and uses
+    # a separate writable scratch. A second full authentication at this point
+    # only repeats repository and installed-root hashing. Actual package
+    # production still reauthenticates before publication (guard_transition).
 
     # Stage 1B construction utilities remain temporary and independently
     # authenticated. The compiler/runtime at / is entirely Manage-installed.

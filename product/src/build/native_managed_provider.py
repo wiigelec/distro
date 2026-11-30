@@ -76,8 +76,15 @@ def _authenticate_managed_root(root: Path, repository: Path, *,
         if (state['schema_version'] != 1 or state['status'] != expected_status
                 or state['selection'] != expected_selection):
             raise PackageError('not an authenticated Manage-installed FS-004 selection')
-        selected = resolver(repository)
-        verify_repository(repository)
+        # Exactly one complete repository verification per authentication.
+        # The compiler/linker selectors can consume this verified index; other
+        # selectors retain their public verification behavior. In either case
+        # no state record is accepted without validating the repository bytes.
+        if selection_kind in ('native-linker-seed', 'native-compiler-seed'):
+            verified_index = verify_repository(repository)
+            selected = resolver(repository, _verified_index=verified_index)
+        else:
+            selected = resolver(repository)
         expected = [
             {'identity': rec['identity'], 'relationships': rec['relationships'],
              'artifact': rec['artifact'], 'owned_paths': rec['paths']}
