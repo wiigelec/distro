@@ -14,3 +14,11 @@ cd "$DISTRO_BUILD_DIR"
 "$DISTRO_BOOTSTRAP_BASH" "$DISTRO_SOURCE_DIR/configure" --prefix=/usr --without-bash-malloc
 "$DISTRO_BOOTSTRAP_MAKE" SHELL="$DISTRO_BOOTSTRAP_BASH" -j"$DISTRO_JOBS"
 "$DISTRO_BOOTSTRAP_MAKE" SHELL="$DISTRO_BOOTSTRAP_BASH" DESTDIR="$DISTRO_ROOT_DIR" install
+# Bash owns the POSIX shell entrypoint. The filesystem package already
+# supplies /bin -> usr/bin; therefore /bin/sh resolves to this link.
+sh_link="$DISTRO_ROOT_DIR/usr/bin/sh"
+[[ ! -e "$sh_link" && ! -L "$sh_link" ]] || {
+    echo 'Bash sh alias already exists in independent stage' >&2
+    exit 1
+}
+ln -s bash "$sh_link"
