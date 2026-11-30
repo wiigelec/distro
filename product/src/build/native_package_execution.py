@@ -117,7 +117,8 @@ def execute_native_package(step: NativePackageStep, build: Path,
                            source: Path, construction: Path,
                            linux_headers: Path | None = None,
                            native_seed: Path | None = None,
-                           native_linker_seed: Path | None = None) -> dict:
+                           native_linker_seed: Path | None = None,
+                           bootstrap_tools: Path | None = None) -> dict:
     """Execute selected script in shared sandbox and inventory *independent* stage.
 
     Manage packaging/publication is deliberately absent. The restored root is
@@ -133,7 +134,14 @@ def execute_native_package(step: NativePackageStep, build: Path,
         raise SelectionError('native package stage/source/build directories invalid')
     if not isinstance(jobs, int) or isinstance(jobs, bool) or jobs < 1:
         raise SelectionError('native package parallelism must be positive')
+    if bootstrap_tools is not None:
+        # Bind destinations are empty directories only. Allocate these in the
+        # disposable Manage seed before taking its exact preservation snapshot.
+        from build.native_sandbox import _mountpoint
+        for mount_name in ('work', 'install', 'recipe'):
+            _mountpoint(verified_root, mount_name)
     baseline = snapshot_imported_root(verified_root)
+    tools_baseline = snapshot_imported_root(bootstrap_tools) if bootstrap_tools is not None else None
     try:
         run_native_recipe(build, verified_root, staging, step.recipe,
                           source_dir='/work/' + source.relative_to(build).as_posix(),
@@ -141,9 +149,12 @@ def execute_native_package(step: NativePackageStep, build: Path,
                           package=step.name, version=step.version, step_id=step.name,
                           target=TARGET, jobs=jobs, linux_headers=linux_headers,
                           native_seed=native_seed,
-                          native_linker_seed=native_linker_seed)
+                          native_linker_seed=native_linker_seed,
+                          bootstrap_tools=bootstrap_tools)
     finally:
         require_preserved_imports(verified_root, baseline)
+        if bootstrap_tools is not None:
+            require_preserved_imports(bootstrap_tools, tools_baseline)
     inventory = snapshot_imported_root(staging)
     if not inventory:
         raise SelectionError(f'{step.name}: native package staged an empty payload')

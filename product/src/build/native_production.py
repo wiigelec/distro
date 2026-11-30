@@ -21,6 +21,7 @@ from build.native_collection_controller import (
 )
 from build.selection import SelectionError
 from build.native_managed_provider import authenticate_managed_native_compiler_seed
+from build.native_imported_capabilities import authenticate_stage1b_provider
 from build.host_sandbox import _bwrap
 import os
 from manage.repository import verify_repository, INDEX, ARTIFACTS, LOCK
@@ -249,11 +250,28 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     _smoke_native_compiler_seed(selected_compiler.root, workspace / 'compiler-smoke')
     authenticate_managed_native_compiler_seed(compiler_seed, publication)
 
+    # Stage 1B construction utilities remain temporary and independently
+    # authenticated. The compiler/runtime at / is entirely Manage-installed.
+    # The Stage 1B mount is read-only and exposed only under /run/bootstrap.
+    def guard_transition() -> None:
+        authenticate_stage1b_provider(archive, plan.bootstrap_root)
+        authenticate_managed_native_compiler_seed(compiler_seed, publication)
+
+    guard_transition()
+    for name in ('bash', 'make'):
+        if skip(name):
+            continue
+        guard_transition()
+        build(name, selected_compiler.root, bootstrap_tools=plan.bootstrap_root,
+              before_publish=guard_transition)
+        guard_transition()
+        print(f'[distro-buildroot] Published verified native {name} {steps[name].version}', flush=True)
+
     # There are 19 payload identities; the five above are the foundation.
     # Stage 1B cannot masquerade as a complete native Build provider for the
     # remaining fourteen. Subsequent integration must create and authenticate
     # a Manage-installed provider able to execute these recipes correctly.
-    print('[distro-buildroot] Five prerequisite packages published. '
-          'Native provider for the remaining fourteen is not implemented; '
+    print('[distro-buildroot] Bash and Make bootstrap transition complete; '
+          'native provider for the remaining twelve is not implemented; '
           'collection has NOT been completed or promoted.', flush=True)
-    raise SelectionError('FS-004 package production incomplete: native provider for remaining fourteen')
+    raise SelectionError('FS-004 package production incomplete: native provider for remaining twelve')

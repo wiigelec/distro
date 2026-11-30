@@ -98,7 +98,8 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                jobs: int, linux_headers: Path | None = None,
                                native_seed: Path | None = None,
                                native_linker_seed: Path | None = None,
-                               before_publish: Callable[[], None] | None = None) -> Path:
+                               before_publish: Callable[[], None] | None = None,
+                               bootstrap_tools: Path | None = None) -> Path:
     """Produce one independent package; no staging merges or filesystem copies.
 
     This API is the per-step unit for the future Manage-driven collection runner.
@@ -123,7 +124,8 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     execute_native_package(step, build, selected_provider, exchange / 'payload',
                            jobs=jobs, source=source, construction=construction,
                            linux_headers=linux_headers, native_seed=native_seed,
-                           native_linker_seed=native_linker_seed)
+                           native_linker_seed=native_linker_seed,
+                           bootstrap_tools=bootstrap_tools)
     # Re-authenticate externally installed prerequisites *before* publishing.
     # The Build->Manage exchange must not be published with changed inputs.
     if before_publish is not None:
