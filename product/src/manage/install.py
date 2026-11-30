@@ -112,7 +112,8 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
     # Stream the compressed archive sequentially. getmembers()/extractfile()
     # with seekable XZ causes expensive repeated decompression on large GCC.
     with tarfile.open(archive, 'r|xz') as package:
-        first = next(package, None)
+        members = iter(package)
+        first = next(members, None)
         if (first is None or first.name != 'control/manifest.json'
                 or not first.isfile() or first.size > 8 * 1024 * 1024):
             raise PackageError('install archive control mismatch')
@@ -131,7 +132,7 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
             for n in range(1, len(parts)):
                 _directory(root, '/'.join(parts[:n]))
             target = root / rel
-            item = next(package, None)
+            item = next(members, None)
             if item is None or item.name != 'payload/' + raw:
                 raise PackageError(f'install archive member mismatch: {rel}')
             if item.mode != record['mode']:
@@ -173,7 +174,7 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
             else:
                 raise PackageError(f'unsupported candidate payload entry: {kind}')
             leaf_owners[rel] = identity
-        if next(package, None) is not None:
+        if next(members, None) is not None:
             raise PackageError('install archive has undeclared trailing entries')
 
 
