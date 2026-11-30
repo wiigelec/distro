@@ -7,14 +7,15 @@ No host package installer or tar extraction into an existing root is used.
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 from pathlib import Path
 import stat
 import tarfile
 import tempfile
 
-from manage.package import PackageError, _json_bytes, _regular_directory, verify
-from manage.repository import ARTIFACTS, _sync_dir, verify_repository
+from manage.package import PackageError, _json_bytes, _parse_json, _regular_directory, verify
+from manage.repository import ARTIFACTS, _digest, _sync_dir, verify_repository
 from manage.layout import LINKS, canonical_path, canonical_claims
 
 STATE_DIR = '.distro'
@@ -99,10 +100,25 @@ def _directory(root: Path, rel: str) -> Path:
 
 def _install_payload(archive: Path, records: list[dict], root: Path,
                      directory_modes: dict[str, int], leaf_owners: dict[str, tuple],
-                     identity: tuple, *, filesystem: bool = False) -> None:
-    """Apply verified members to a private root with no link traversal."""
-    with tarfile.open(archive, 'r:xz') as package:
-        members = {item.name: item for item in package.getmembers()[1:]}
+                     identity: tuple, *, filesystem: bool = False,
+                     expected_metadata: dict | None = None) -> None:
+    """Verify and materialize each selected payload in one XZ decode.
+
+    The authoritative repository was fully verified by the selector; verify
+    the same manifest, archive membership and per-file hashes again as bytes
+    are installed. The caller also verifies compressed artifact SHA-256 after
+    extraction, detecting input changes since repository selection.
+    """
+    # Stream the compressed archive sequentially. getmembers()/extractfile()
+    # with seekable XZ causes expensive repeated decompression on large GCC.
+    with tarfile.open(archive, 'r|xz') as package:
+        first = next(package, None)
+        if (first is None or first.name != 'control/manifest.json'
+                or not first.isfile() or first.size > 8 * 1024 * 1024):
+            raise PackageError('install archive control mismatch')
+        control = package.extractfile(first)
+        if control is None or expected_metadata is None or _parse_json(control.read()) != expected_metadata:
+            raise PackageError('install archive manifest differs from selected record')
         # Inventory path ownership is checked before writing each payload.
         for record in records:
             raw = record['path']
@@ -115,7 +131,14 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
             for n in range(1, len(parts)):
                 _directory(root, '/'.join(parts[:n]))
             target = root / rel
+            item = next(package, None)
+            if item is None or item.name != 'payload/' + raw:
+                raise PackageError(f'install archive member mismatch: {rel}')
+            if item.mode != record['mode']:
+                raise PackageError(f'install archive mode mismatch: {rel}')
             if kind == 'directory':
+                if not item.isdir() or item.size != 0:
+                    raise PackageError(f'install archive directory mismatch: {rel}')
                 current = directory_modes.setdefault(rel, record['mode'])
                 if current != record['mode']:
                     raise PackageError(f'incompatible directory modes: {rel}')
@@ -123,25 +146,35 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
                 continue
             if rel in leaf_owners or rel in directory_modes or target.exists() or target.is_symlink():
                 raise PackageError(f'candidate leaf ownership conflict: {rel}')
-            item = members['payload/' + raw]
             if kind == 'file':
+                if not item.isfile() or item.size != record['size']:
+                    raise PackageError(f'install archive file mismatch: {rel}')
                 stream = package.extractfile(item)
                 if stream is None:
                     raise PackageError(f'verified payload file absent: {rel}')
                 fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY |
                              getattr(os, 'O_NOFOLLOW', 0), 0o600)
+                digest = hashlib.sha256()
+                size = 0
                 with os.fdopen(fd, 'wb') as output:
                     for block in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(block)
+                        size += len(block)
                         output.write(block)
+                    if size != record['size'] or digest.hexdigest() != record['sha256']:
+                        raise PackageError(f'install archive content checksum mismatch: {rel}')
                     os.fchmod(output.fileno(), record['mode'])
                     output.flush()
                     os.fsync(output.fileno())
             elif kind == 'symlink':
-                # verify() already checks relative targets remain inside root.
+                if not item.issym() or item.linkname != record['target']:
+                    raise PackageError(f'install archive symlink mismatch: {rel}')
                 os.symlink(record['target'], target)
             else:
                 raise PackageError(f'unsupported candidate payload entry: {kind}')
             leaf_owners[rel] = identity
+        if next(package, None) is not None:
+            raise PackageError('install archive has undeclared trailing entries')
 
 
 def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
@@ -183,11 +216,20 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             for record in records:
                 key = _identity_key(record)
                 artifact = repo / ARTIFACTS / record['artifact']['filename']
-                metadata = verify(artifact)
-                if any(metadata[k] != record[k] for k in ('identity', 'relationships', 'paths')):
-                    raise PackageError('candidate artifact diverged from repository record')
+                expected_metadata = {
+                    'schema_version': 1, 'identity': record['identity'],
+                    'relationships': record['relationships'], 'paths': record['paths'],
+                }
                 _install_payload(artifact, record['paths'], root, modes, leaves, key,
-                                 filesystem=record['identity']['name'] == 'filesystem')
+                                 filesystem=record['identity']['name'] == 'filesystem',
+                                 expected_metadata=expected_metadata)
+                # Compressed SHA-256 binds the installed bytes to the exact
+                # previously verified Manage artifact. Never accept an archive
+                # that was replaced between repository verification and install.
+                if (_digest(artifact) != record['artifact']['sha256'] or
+                        artifact.stat().st_size != record['artifact']['size_bytes'] or
+                        artifact.is_symlink()):
+                    raise PackageError('install artifact changed since repository verification')
             # Implicit ancestors of historical FS-003 packages default to 0755;
             # explicitly owned directories retain their selected exact modes.
             for walk_base, dirs, _files in os.walk(root, followlinks=False):
