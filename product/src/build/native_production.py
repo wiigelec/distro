@@ -332,6 +332,34 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     print('[distro-buildroot] Authenticated and smoke-tested seven-package native '
           'provider; this is NOT a complete distro-buildroot.', flush=True)
 
+    # FS-004 first fully native construction attempt: Sed consumes only the
+    # exact, authenticated seven-package Manage root. This deliberately does
+    # NOT supply absent Coreutils/Grep/Gawk/Tar from Stage 1B or the host.
+    # A failed configure/build is an explicit construction capability failure;
+    # it must not create an artifact or imply collection acceptance.
+    if steps['sed'].version != '4.10' or steps['sed'].relationships != (
+            ('filesystem', '1'), ('glibc', '2.44')):
+        raise SelectionError('selected Sed identity/relationships changed')
+
+    def guard_native_sed() -> None:
+        # Reauthenticate before *any* publication, not merely at recipe start.
+        # Verification includes repository artifacts, installed ownership,
+        # exact identities, and every installed payload checksum.
+        with _phase('reauthenticate seven-package provider before Sed publication'):
+            current = authenticate_managed_native_seven_provider(seven_root, publication)
+        if current.root != selected_seven.root or current.identities != selected_seven.identities:
+            raise SelectionError('seven-package native construction provider changed')
+        # Execute the staged binary against only Manage-provided runtime.
+        from build.native_sandbox import verify_staged_sed
+        with _phase('isolated staged native Sed smoke'):
+            verify_staged_sed(selected_seven.root,
+                              workspace / 'packages/sed/exchange/sed/payload')
+
+    if not skip('sed'):
+        build('sed', selected_seven.root, before_publish=guard_native_sed)
+        print('[distro-buildroot] Published verified native Sed '
+              + steps['sed'].version, flush=True)
+
     # Final repository boundary: independently check all published artifacts
     # once after the resumed/produced prefix, not once per skipped package.
     with _phase('Manage repository final full verification'):
@@ -342,6 +370,6 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     # remaining fourteen. Subsequent integration must create and authenticate
     # a Manage-installed provider able to execute these recipes correctly.
     print('[distro-buildroot] Seven-package native provider established; '
-          'execution integration for the remaining twelve is not implemented; '
+          'native Sed construction integrated; remaining collection is incomplete; '
           'collection has NOT been completed or promoted.', flush=True)
-    raise SelectionError('FS-004 package production incomplete: seven-package provider ready; remaining twelve execution not implemented')
+    raise SelectionError('FS-004 package production incomplete: native Sed attempt integrated; collection not accepted')
