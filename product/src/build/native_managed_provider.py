@@ -17,7 +17,8 @@ from manage.package import _parse_json, _regular_directory, PackageError
 from manage.repository import verify_repository
 from manage.install import (resolve_candidate, resolve_prerequisites,
                             resolve_toolchain_seed, resolve_native_linker_seed,
-                            resolve_native_compiler_seed, STATE_DIR, STATE_NAME)
+                            resolve_native_compiler_seed, resolve_native_seven_provider,
+                            STATE_DIR, STATE_NAME)
 from manage.layout import LINKS, canonical_path, canonical_claims
 
 
@@ -69,6 +70,9 @@ def _authenticate_managed_root(root: Path, repository: Path, *,
             'native-compiler-seed': ('native-compiler-seed-not-accepted',
                                      'filesystem+linux+glibc+binutils+gcc',
                                      resolve_native_compiler_seed),
+            'native-seven-provider': ('native-seven-provider-not-accepted',
+                                      'filesystem+linux+glibc+binutils+gcc+bash+make',
+                                      resolve_native_seven_provider),
         }
         if selection_kind not in authorities:
             raise PackageError('unknown installed selection authority')
@@ -80,7 +84,8 @@ def _authenticate_managed_root(root: Path, repository: Path, *,
         # The compiler/linker selectors can consume this verified index; other
         # selectors retain their public verification behavior. In either case
         # no state record is accepted without validating the repository bytes.
-        if selection_kind in ('native-linker-seed', 'native-compiler-seed'):
+        if selection_kind in ('native-linker-seed', 'native-compiler-seed',
+                              'native-seven-provider'):
             verified_index = verify_repository(repository)
             selected = resolver(repository, _verified_index=verified_index)
         else:
@@ -225,4 +230,25 @@ def authenticate_managed_native_linker_seed(
                     ('glibc', '2.44', 'x86_64'),
                     ('binutils', '2.47', 'x86_64')}:
         raise SelectionError('installed native linker seed identity mismatch')
+    return provider
+
+
+def authenticate_managed_native_seven_provider(
+        root: Path, repository: Path) -> ManagedCandidateProvider:
+    """Authenticate seven exact Manage-installed packages; NOT Stage 1C closure."""
+    provider = _authenticate_managed_root(
+        root, repository, selection_kind='native-seven-provider')
+    selected = {(name, version, arch, revision)
+                for name, version, arch, revision in provider.identities}
+    expected = {
+        ('filesystem', '1', 'x86_64', 1),
+        ('linux', '7.1.8', 'x86_64', 1),
+        ('glibc', '2.44', 'x86_64', 1),
+        ('binutils', '2.47', 'x86_64', 1),
+        ('gcc', '16.2.0', 'x86_64', 1),
+        ('bash', '5.3', 'x86_64', 1),
+        ('make', '4.4.1', 'x86_64', 1),
+    }
+    if selected != expected or len(provider.identities) != len(expected):
+        raise SelectionError('native seven-package provider identities mismatch')
     return provider

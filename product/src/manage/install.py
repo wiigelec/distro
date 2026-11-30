@@ -472,3 +472,42 @@ def install_native_compiler_seed(repo: Path, destination: Path) -> Path:
     return _install_selected(repo, destination, resolve_native_compiler_seed(repo),
                              status='native-compiler-seed-not-accepted',
                              selection='filesystem+linux+glibc+binutils+gcc')
+
+
+def resolve_native_seven_provider(repo: Path, *,
+                                  _verified_index: dict | None = None) -> tuple[dict, ...]:
+    """Select the published seven-package construction prefix, never a collection.
+
+    Internal callers may pass an index returned by verify_repository in their
+    own authentication boundary. Public calls always verify independently.
+    """
+    index = verify_repository(repo) if _verified_index is None else _verified_index
+    base = resolve_native_compiler_seed(repo, _verified_index=index)
+    chosen = {}
+    for record in index['packages']:
+        name = record['identity']['name']
+        if name in {'bash', 'make'}:
+            if name in chosen:
+                raise PackageError(f'ambiguous seven-provider package: {name}')
+            chosen[name] = record
+    if set(chosen) != {'bash', 'make'}:
+        raise PackageError('seven-package provider needs published Bash and Make')
+    for name, version in (('bash', '5.3'), ('make', '4.4.1')):
+        identity = chosen[name]['identity']
+        if identity != {'name': name, 'version': version,
+                        'architecture': 'x86_64', 'revision': 1}:
+            raise PackageError(f'seven-provider identity mismatch: {name}')
+        if chosen[name]['relationships'] != [
+                {'name': 'filesystem', 'version': '1'},
+                {'name': 'glibc', 'version': '2.44'}]:
+            raise PackageError(f'seven-provider relationships mismatch: {name}')
+    selected = (*base, chosen['bash'], chosen['make'])
+    canonical_claims(list(selected))
+    return selected
+
+
+def install_native_seven_provider(repo: Path, destination: Path) -> Path:
+    """Install an unaccepted seven-package Build provider through Manage."""
+    return _install_selected(repo, destination, resolve_native_seven_provider(repo),
+                             status='native-seven-provider-not-accepted',
+                             selection='filesystem+linux+glibc+binutils+gcc+bash+make')

@@ -22,7 +22,10 @@ from build.native_collection_controller import (
     produce_gcc_with_native_linker_seed,
 )
 from build.selection import SelectionError
-from build.native_managed_provider import authenticate_managed_native_compiler_seed
+from build.native_managed_provider import (
+    authenticate_managed_native_compiler_seed,
+    authenticate_managed_native_seven_provider,
+)
 from build.host_sandbox import _bwrap
 import os
 from manage.repository import verify_repository, INDEX, ARTIFACTS, LOCK
@@ -115,6 +118,34 @@ def _smoke_native_compiler_seed(root: Path, scratch: Path) -> None:
             (scratch / name).unlink(missing_ok=True)
     print('[distro-buildroot] Native C/C++ compiler, linker and runtime smoke passed (isolated)',
           flush=True)
+
+
+
+def _smoke_native_seven_provider(root: Path) -> None:
+    """Execute Manage-owned native Bash and Make, with no host userspace."""
+    for name in ('bash', 'make'):
+        program = root / 'usr/bin' / name
+        if program.is_symlink() or not program.is_file():
+            raise SelectionError(f'seven-provider {name} executable is missing or unsafe')
+    cases = (
+        (('/usr/bin/bash', '-c', 'printf FS004_BASH_OK'), b'FS004_BASH_OK'),
+        (('/usr/bin/make', '--version'), b'GNU Make'),
+    )
+    for command, expected in cases:
+        args = [_bwrap(), '--die-with-parent', '--unshare-user', '--unshare-pid',
+                '--unshare-net', '--new-session', '--clearenv',
+                '--ro-bind', str(root), '/', '--dev', '/dev', '--proc', '/proc',
+                '--tmpfs', '/tmp', '--tmpfs', '/run',
+                '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LC_ALL', 'C',
+                '--', *command]
+        try:
+            result = subprocess.run(args, capture_output=True, timeout=120,
+                                    env={'PATH': os.defpath})
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise SelectionError(f'seven-provider runtime smoke unavailable: {exc}') from exc
+        if result.returncode or expected not in result.stdout:
+            raise SelectionError(f'seven-provider runtime smoke failed for {command[0]}: '
+                                 + result.stderr.decode('utf-8', 'replace')[-1000:])
 
 
 def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
@@ -288,6 +319,19 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
               before_publish=guard_transition)
         print(f'[distro-buildroot] Published verified native {name} {steps[name].version}', flush=True)
 
+    # Manage, never Build, materializes the authenticated seven-package root.
+    # Its Bash and Make are native published artifacts, not Stage 1B overlays.
+    seven_root = workspace / 'installed-native-seven-provider'
+    with _phase('Manage install-native-seven-provider'):
+        _manage(manage, 'install-native-seven-provider', '--repo', str(publication),
+                '--root', str(seven_root))
+    with _phase('authenticate Manage seven-package provider'):
+        selected_seven = authenticate_managed_native_seven_provider(seven_root, publication)
+    with _phase('isolated native Bash/Make provider smoke'):
+        _smoke_native_seven_provider(selected_seven.root)
+    print('[distro-buildroot] Authenticated and smoke-tested seven-package native '
+          'provider; this is NOT a complete distro-buildroot.', flush=True)
+
     # Final repository boundary: independently check all published artifacts
     # once after the resumed/produced prefix, not once per skipped package.
     with _phase('Manage repository final full verification'):
@@ -297,7 +341,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     # Stage 1B cannot masquerade as a complete native Build provider for the
     # remaining fourteen. Subsequent integration must create and authenticate
     # a Manage-installed provider able to execute these recipes correctly.
-    print('[distro-buildroot] Bash and Make bootstrap transition complete; '
-          'native provider for the remaining twelve is not implemented; '
+    print('[distro-buildroot] Seven-package native provider established; '
+          'execution integration for the remaining twelve is not implemented; '
           'collection has NOT been completed or promoted.', flush=True)
-    raise SelectionError('FS-004 package production incomplete: native provider for remaining twelve')
+    raise SelectionError('FS-004 package production incomplete: seven-package provider ready; remaining twelve execution not implemented')
