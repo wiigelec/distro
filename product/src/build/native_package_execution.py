@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Mapping
 import hashlib
+import time
 
 from build.selection import Step, SelectionError, _yaml
 from build.native_catalog import load_native_catalog
@@ -140,9 +141,13 @@ def execute_native_package(step: NativePackageStep, build: Path,
         from build.native_sandbox import _mountpoint
         for mount_name in ('work', 'install', 'recipe'):
             _mountpoint(verified_root, mount_name)
+    started = time.monotonic()
     baseline = snapshot_imported_root(verified_root)
     tools_baseline = snapshot_imported_root(bootstrap_tools) if bootstrap_tools is not None else None
+    print(f'[distro-buildroot] {step.name} provider baseline: '
+          f'{time.monotonic() - started:.1f}s', flush=True)
     try:
+        started = time.monotonic()
         run_native_recipe(build, verified_root, staging, step.recipe,
                           source_dir='/work/' + source.relative_to(build).as_posix(),
                           build_dir='/work/' + construction.relative_to(build).as_posix(),
@@ -152,10 +157,20 @@ def execute_native_package(step: NativePackageStep, build: Path,
                           native_linker_seed=native_linker_seed,
                           bootstrap_tools=bootstrap_tools)
     finally:
-        require_preserved_imports(verified_root, baseline)
-        if bootstrap_tools is not None:
-            require_preserved_imports(bootstrap_tools, tools_baseline)
+        print(f'[distro-buildroot] {step.name} recipe elapsed: '
+              f'{time.monotonic() - started:.1f}s', flush=True)
+        started = time.monotonic()
+        try:
+            require_preserved_imports(verified_root, baseline)
+            if bootstrap_tools is not None:
+                require_preserved_imports(bootstrap_tools, tools_baseline)
+        finally:
+            print(f'[distro-buildroot] {step.name} provider preservation check: '
+                  f'{time.monotonic() - started:.1f}s', flush=True)
+    started = time.monotonic()
     inventory = snapshot_imported_root(staging)
+    print(f'[distro-buildroot] {step.name} staged payload inventory: '
+          f'{time.monotonic() - started:.1f}s', flush=True)
     if not inventory:
         raise SelectionError(f'{step.name}: native package staged an empty payload')
     return inventory

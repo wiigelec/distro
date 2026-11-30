@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
 
 from build.bootstrap.cross_toolchain import _host_jobs
 from build.host_requirements import qualify_host
@@ -21,13 +23,24 @@ from build.native_collection_controller import (
 )
 from build.selection import SelectionError
 from build.native_managed_provider import authenticate_managed_native_compiler_seed
-from build.native_imported_capabilities import authenticate_stage1b_provider
 from build.host_sandbox import _bwrap
 import os
 from manage.repository import verify_repository, INDEX, ARTIFACTS, LOCK
 from manage.package import PackageError, _regular_directory
 
 EXPECTED = ('filesystem', 'linux', 'glibc', 'binutils', 'gcc')
+
+
+@contextmanager
+def _phase(label: str):
+    """Expose expensive I/O and construction phases without changing authority."""
+    start = time.monotonic()
+    print(f'[distro-buildroot] START {label}', flush=True)
+    try:
+        yield
+    finally:
+        print(f'[distro-buildroot] END {label}: {time.monotonic() - start:.1f}s',
+              flush=True)
 
 
 def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -> None:
@@ -41,8 +54,9 @@ def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -
 
 
 def _manage(manage: Path, *arguments: str) -> None:
-    subprocess.run([sys.executable, str(manage), *arguments],
-                   check=True, env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
+    with _phase('Manage ' + arguments[0]):
+        subprocess.run([sys.executable, str(manage), *arguments],
+                       check=True, env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
 
 
 def _smoke_native_compiler_seed(root: Path, scratch: Path) -> None:
@@ -138,7 +152,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     revision = subprocess.check_output(
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
-    plan = prepare_collection(workspace, archive, source, revision)
+    with _phase('Stage 1B verify and restore / native selection'):
+        plan = prepare_collection(workspace, archive, source, revision)
     steps = {step.name: step for step in plan.steps}
     if len(steps) != 19 or set(EXPECTED) - set(steps):
         raise SelectionError('incomplete native package selection')
@@ -151,7 +166,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         raise SelectionError('existing Manage publish lock; manual recovery required')
     if (publication / INDEX).exists() or (publication / INDEX).is_symlink():
         try:
-            records = verify_repository(publication)['packages']
+            with _phase('Manage repository initial full verification'):
+                records = verify_repository(publication)['packages']
         except (PackageError, OSError) as exc:
             raise SelectionError(f'existing Manage repository verification failed: {exc}') from exc
     elif any(publication.iterdir()):
@@ -179,13 +195,10 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     def skip(name: str) -> bool:
         if name not in published:
             return False
-        # Recheck for external mutation before bypassing the package recipe.
-        try:
-            verified = verify_repository(publication)['packages']
-        except (PackageError, OSError) as exc:
-            raise SelectionError(f'published package changed: {exc}') from exc
-        if not any(record == published[name] for record in verified):
-            raise SelectionError(f'published {name} changed during resume')
+        # These exact records were fully verified above. Every subsequent
+        # Manage install and publisher independently re-verifies repository
+        # artifacts; rechecking ALL packages per skip just duplicates that I/O.
+        # An indexed package is never trusted solely by its filename.
         print(f'[distro-buildroot] Skipping {name} {steps[name].version} '
               '(already Manage-verified in --publish)', flush=True)
         return True
@@ -196,17 +209,18 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         location = workspace / 'packages' / name
         location.mkdir(parents=True)
         print(f'[distro-buildroot] Producing {name} {steps[name].version}', flush=True)
-        produce_one_native_package(
-            steps[name], workspace=location, repository_root=publication,
-            selected_provider=provider, source_repository=source,
-            manage=manage, jobs=jobs, **kwargs)
+        with _phase(f'produce {name} {steps[name].version}'):
+            produce_one_native_package(
+                steps[name], workspace=location, repository_root=publication,
+                selected_provider=provider, source_repository=source,
+                manage=manage, jobs=jobs, **kwargs)
 
     for name in ('filesystem', 'linux'):
         build(name, plan.bootstrap_root)
     prerequisites = workspace / 'installed-prerequisites'
-    _manage(manage, 'install-prerequisites', '--repo', str(publication),
-            '--root', str(prerequisites))
     if not skip('glibc'):
+        _manage(manage, 'install-prerequisites', '--repo', str(publication),
+                '--root', str(prerequisites))
         glibc_workspace = workspace / 'packages/glibc'
         glibc_workspace.mkdir(parents=True)
         produce_glibc_with_prerequisites(
@@ -215,9 +229,9 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
             bootstrap_root=plan.bootstrap_root, source_repository=source,
             manage=manage, jobs=jobs)
     toolchain_seed = workspace / 'installed-toolchain-seed'
-    _manage(manage, 'install-toolchain-seed', '--repo', str(publication),
-            '--root', str(toolchain_seed))
     if not skip('binutils'):
+        _manage(manage, 'install-toolchain-seed', '--repo', str(publication),
+                '--root', str(toolchain_seed))
         binutils_workspace = workspace / 'packages/binutils'
         binutils_workspace.mkdir(parents=True)
         produce_binutils_with_seed(
@@ -226,9 +240,9 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
             bootstrap_root=plan.bootstrap_root, source_repository=source,
             manage=manage, jobs=jobs)
     linker_seed = workspace / 'installed-linker-seed'
-    _manage(manage, 'install-native-linker-seed', '--repo', str(publication),
-            '--root', str(linker_seed))
     if not skip('gcc'):
+        _manage(manage, 'install-native-linker-seed', '--repo', str(publication),
+                '--root', str(linker_seed))
         gcc_workspace = workspace / 'packages/gcc'
         gcc_workspace.mkdir(parents=True)
         produce_gcc_with_native_linker_seed(
@@ -243,29 +257,39 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     compiler_seed = workspace / 'installed-compiler-seed'
     _manage(manage, 'install-native-compiler-seed', '--repo', str(publication),
             '--root', str(compiler_seed))
-    selected_compiler = authenticate_managed_native_compiler_seed(compiler_seed, publication)
+    with _phase('authenticate Manage compiler seed'):
+        selected_compiler = authenticate_managed_native_compiler_seed(compiler_seed, publication)
     print('[distro-buildroot] Authenticated five-package Manage compiler seed: '
           + ', '.join(name for name, _version, _arch, _rev in selected_compiler.identities),
           flush=True)
-    _smoke_native_compiler_seed(selected_compiler.root, workspace / 'compiler-smoke')
-    authenticate_managed_native_compiler_seed(compiler_seed, publication)
+    with _phase('isolated C/C++ compiler runtime smoke'):
+        _smoke_native_compiler_seed(selected_compiler.root, workspace / 'compiler-smoke')
+    with _phase('reauthenticate Manage compiler seed after smoke'):
+        authenticate_managed_native_compiler_seed(compiler_seed, publication)
 
     # Stage 1B construction utilities remain temporary and independently
     # authenticated. The compiler/runtime at / is entirely Manage-installed.
     # The Stage 1B mount is read-only and exposed only under /run/bootstrap.
+    # prepare_collection already fully authenticated Stage 1B, including the
+    # archive SHA-256 and tar member validation. The shared recipe executor
+    # hashes and checks the restored Stage 1B tree before/after each recipe.
+    # Do not decompress/revalidate the *unchanged input archive* seven more
+    # times on the hot path. Manage seed authentication remains authoritative.
     def guard_transition() -> None:
-        authenticate_stage1b_provider(archive, plan.bootstrap_root)
-        authenticate_managed_native_compiler_seed(compiler_seed, publication)
+        with _phase('reauthenticate Manage compiler seed before publication'):
+            authenticate_managed_native_compiler_seed(compiler_seed, publication)
 
-    guard_transition()
     for name in ('bash', 'make'):
         if skip(name):
             continue
-        guard_transition()
         build(name, selected_compiler.root, bootstrap_tools=plan.bootstrap_root,
               before_publish=guard_transition)
-        guard_transition()
         print(f'[distro-buildroot] Published verified native {name} {steps[name].version}', flush=True)
+
+    # Final repository boundary: independently check all published artifacts
+    # once after the resumed/produced prefix, not once per skipped package.
+    with _phase('Manage repository final full verification'):
+        verify_repository(publication)
 
     # There are 19 payload identities; the five above are the foundation.
     # Stage 1B cannot masquerade as a complete native Build provider for the
