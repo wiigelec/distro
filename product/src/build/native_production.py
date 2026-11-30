@@ -44,26 +44,61 @@ def _manage(manage: Path, *arguments: str) -> None:
                    check=True, env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
 
 
-def _smoke_native_compiler_seed(root: Path) -> None:
-    """Compile C using only selected GCC, Binutils and Glibc in bwrap.
+def _smoke_native_compiler_seed(root: Path, scratch: Path) -> None:
+    """C and C++ compile, link, and execute using only Manage-owned runtime.
 
-    Bash and Make remain unavailable here: this is not a native buildroot.
+    Two processes share an *empty private* scratch bind. No host source, binary,
+    interpreter, library, or shell is exposed in either Bubblewrap namespace.
+    This is a compiler-seed gate, not evidence of a complete construction root.
     """
-    cmd = [
-        _bwrap(), '--die-with-parent', '--unshare-user', '--unshare-pid',
-        '--unshare-net', '--new-session', '--clearenv',
-        '--ro-bind', str(root), '/', '--dev', '/dev', '--proc', '/proc',
-        '--tmpfs', '/tmp', '--tmpfs', '/run',
-        '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LC_ALL', 'C',
-        '--', '/usr/bin/gcc', '-x', 'c', '-c', '-', '-o', '/tmp/fs004-probe.o',
-    ]
-    source = b'int fs004_compiler_probe(void) { return 42; }\n'
-    result = subprocess.run(cmd, input=source, capture_output=True,
-                            env={'PATH': os.defpath}, timeout=120)
-    if result.returncode:
-        raise SelectionError('isolated native compiler/assembler smoke failed: '
-                             + result.stderr.decode('utf-8', 'replace')[-2000:])
-    print('[distro-buildroot] Native compiler/assembler seed smoke passed (isolated)',
+    from build.host_sandbox import _workspace_mounts
+
+    scratch.mkdir(mode=0o700)
+    _workspace_mounts(root, scratch)
+    if any(scratch.iterdir()):
+        raise SelectionError('native compiler smoke scratch must be empty')
+
+    def isolated(command: list[str], *, input_bytes: bytes | None = None) -> bytes:
+        cmd = [
+            _bwrap(), '--die-with-parent', '--unshare-user', '--unshare-pid',
+            '--unshare-net', '--new-session', '--clearenv',
+            '--ro-bind', str(root), '/', '--dev', '/dev', '--proc', '/proc',
+            '--bind', str(scratch), '/tmp', '--tmpfs', '/run',
+            '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LC_ALL', 'C',
+            '--setenv', 'TMPDIR', '/tmp', '--', *command,
+        ]
+        try:
+            result = subprocess.run(cmd, input=input_bytes, capture_output=True,
+                                    env={'PATH': os.defpath}, timeout=180)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise SelectionError(f'isolated native compiler smoke did not finish: {exc}') from exc
+        if result.returncode:
+            raise SelectionError('isolated native compiler/link/runtime smoke failed: '
+                                 + result.stderr.decode('utf-8', 'replace')[-2000:])
+        return result.stdout
+
+    # A compiler that only produces .o files is not sufficient; prove that
+    # selected startup objects, dynamic loader, libc and C++ runtime work.
+    sources = (
+        ('c', 'gcc', b'#include <stdio.h>\nint main(void){puts("FS004_C_OK");return 0;}\n', b'FS004_C_OK\n'),
+        ('cpp', 'g++', b'#include <iostream>\nint main(){std::cout << "FS004_CPP_OK\\n";}\n', b'FS004_CPP_OK\n'),
+    )
+    try:
+        for kind, compiler, code, expected in sources:
+            output = '/tmp/fs004-' + kind
+            isolated(['/usr/bin/' + compiler, '-x', 'c' if kind == 'c' else 'c++',
+                      '-', '-o', output], input_bytes=code)
+            binary = scratch / ('fs004-' + kind)
+            if binary.is_symlink() or not binary.is_file():
+                raise SelectionError('native compiler did not create expected executable')
+            actual = isolated([output])
+            if actual != expected:
+                raise SelectionError(f'isolated {kind} runtime output mismatch: {actual!r}')
+    finally:
+        # Scratch is a disposable isolated test output; never enters a package.
+        for name in ('fs004-c', 'fs004-cpp'):
+            (scratch / name).unlink(missing_ok=True)
+    print('[distro-buildroot] Native C/C++ compiler, linker and runtime smoke passed (isolated)',
           flush=True)
 
 
@@ -211,7 +246,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     print('[distro-buildroot] Authenticated five-package Manage compiler seed: '
           + ', '.join(name for name, _version, _arch, _rev in selected_compiler.identities),
           flush=True)
-    _smoke_native_compiler_seed(selected_compiler.root)
+    _smoke_native_compiler_seed(selected_compiler.root, workspace / 'compiler-smoke')
     authenticate_managed_native_compiler_seed(compiler_seed, publication)
 
     # There are 19 payload identities; the five above are the foundation.
