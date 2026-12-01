@@ -1,0 +1,5 @@
+# FS-004 selected payload-free metapackage identity.
+packages:
+  - name: distro-buildroot
+    version: '1'
+    kind: local

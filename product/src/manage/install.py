@@ -69,12 +69,13 @@ def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[di
         order.append(record)
 
     visit(package, root_record['identity']['version'])
-    if len([r for r in order if r['identity']['name'] != package]) != 13:
-        raise PackageError('candidate does not select thirteen payload packages')
-    expected_names = {'filesystem', 'bash', 'coreutils', 'sed', 'grep', 'gawk',
-                      'make', 'diffutils', 'tar', 'binutils', 'gcc', 'linux', 'glibc'}
-    if {r['identity']['name'] for r in order if r['identity']['name'] != package} != expected_names:
-        raise PackageError('candidate package closure differs from FS-004 selection')
+    # The root metapackage's verified installed relationships are the selected
+    # collection authority. Manage does not infer or independently hard-code
+    # a Stage 1C inventory from the package-list or construction history.
+    direct = {r['name'] for r in root_record['relationships']}
+    actual = {r['identity']['name'] for r in order if r['identity']['name'] != package}
+    if direct != actual or not direct or 'filesystem' not in direct:
+        raise PackageError('candidate collection differs from declared metapackage closure')
     # Filesystem owns the selected directory/link policy before any other
     # payload is materialized, regardless of otherwise valid topo tie-breaks.
     filesystem = next(r for r in order if r['identity']['name'] == 'filesystem')

@@ -66,8 +66,8 @@ def _selection(step: NativePackageStep, *, revision: int = 1) -> dict:
             'relationships': [{'name': name, 'version': ver} for name, ver in step.relationships]}
 
 
-def _write_selection(exchange: Path, step: NativePackageStep) -> None:
-    data = json.dumps(_selection(step), sort_keys=True, separators=(',', ':'),
+def _write_selection(exchange: Path, step: NativePackageStep, *, revision: int = 1) -> None:
+    data = json.dumps(_selection(step, revision=revision), sort_keys=True, separators=(',', ':'),
                       ensure_ascii=True) + '\n'
     (exchange / 'selection.json').write_bytes(data.encode('ascii'))
 
@@ -87,7 +87,8 @@ def _manage_create_publish(step: NativePackageStep, exchange: Path,
 def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                repository_root: Path, selected_provider: Path,
                                source_repository: Path, manage: Path,
-                               jobs: int, linux_headers: Path | None = None,
+                               jobs: int, revision: int = 1,
+                               linux_headers: Path | None = None,
                                native_seed: Path | None = None,
                                native_linker_seed: Path | None = None,
                                before_publish: Callable[[], None] | None = None,
@@ -121,6 +122,6 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     # The Build->Manage exchange must not be published with changed inputs.
     if before_publish is not None:
         before_publish()
-    _write_selection(exchange, step)
+    _write_selection(exchange, step, revision=revision)
     _manage_create_publish(step, exchange, repository_root, manage)
     return exchange
