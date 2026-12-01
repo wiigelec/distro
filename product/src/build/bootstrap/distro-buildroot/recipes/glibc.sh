@@ -7,10 +7,10 @@ set -euo pipefail
 : "${DISTRO_JOBS:?missing bounded parallelism}"
 cd "$DISTRO_BUILD_DIR"
 # Target-native libc, not a Stage 1A cross-compiler recipe.
-: "${DISTRO_LINUX_HEADERS_DIR:?missing Manage-installed Linux headers mount}"
-[[ -d "$DISTRO_LINUX_HEADERS_DIR/linux" && -d "$DISTRO_LINUX_HEADERS_DIR/asm-generic" ]] || {
-    echo "selected Linux headers missing from native construction mount" >&2; exit 1;
+# The verified Stage 1B root supplies the selected temporary UAPI headers.
+[[ -d /usr/include/linux && -d /usr/include/asm-generic ]] || {
+    echo 'Stage 1B Linux UAPI headers unavailable' >&2; exit 1;
 }
-"$DISTRO_SOURCE_DIR/configure" --prefix=/usr --disable-werror --with-headers="$DISTRO_LINUX_HEADERS_DIR"
+"$DISTRO_SOURCE_DIR/configure" --prefix=/usr --disable-werror --with-headers=/usr/include
 make -j"$DISTRO_JOBS"
 make DESTDIR="$DISTRO_ROOT_DIR" install

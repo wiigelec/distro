@@ -11,7 +11,7 @@ import sys
 
 from build.bootstrap.cross_toolchain import _host_jobs
 from build.host_requirements import qualify_host
-from build.native_collection_controller import prepare_collection, produce_glibc_with_prerequisites
+from build.native_collection_controller import prepare_collection, produce_one_native_package
 from build.selection import SelectionError
 from build.native_managed_provider import authenticate_managed_prerequisites
 
@@ -45,12 +45,11 @@ def run_glibc_transition(workspace: Path, archive: Path, *, source_repository: P
     package_workspace.mkdir(parents=True)
     print('[distro-buildroot] GLIBC: authenticated headers and Stage 1B tools; '
           'starting target-native Bash recipe', flush=True)
-    result = produce_glibc_with_prerequisites(
+    result = produce_one_native_package(
         steps[0], workspace=package_workspace,
         repository_root=prerequisite_repository,
-        installed_root=installed_prerequisites,
-        bootstrap_root=plan.bootstrap_root, source_repository=source_repository,
-        manage=manage, jobs=_host_jobs())
+        selected_provider=plan.bootstrap_root,
+        source_repository=source_repository, manage=manage, jobs=_host_jobs())
     print('[distro-buildroot] Glibc artifact published; complete Stage 1C '
           'collection remains unaccepted', flush=True)
     return result

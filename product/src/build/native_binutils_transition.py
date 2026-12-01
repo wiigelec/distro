@@ -11,7 +11,7 @@ import sys
 from build.bootstrap.cross_toolchain import _host_jobs
 from build.host_requirements import qualify_host
 from build.native_collection_controller import (
-    prepare_collection, produce_binutils_with_seed,
+    prepare_collection, produce_one_native_package,
 )
 from build.native_managed_provider import authenticate_managed_toolchain_seed
 from build.selection import SelectionError
@@ -45,11 +45,11 @@ def run_binutils_transition(workspace: Path, archive: Path, *,
     package_workspace.mkdir(parents=True)
     print("[distro-buildroot] BINUTILS: using managed Glibc seed and Stage 1B tools",
           flush=True)
-    result = produce_binutils_with_seed(
+    result = produce_one_native_package(
         selected[0], workspace=package_workspace,
-        repository_root=seed_repository, installed_root=installed_seed,
-        bootstrap_root=plan.bootstrap_root, source_repository=source_repository,
-        manage=manage, jobs=_host_jobs())
+        repository_root=seed_repository,
+        selected_provider=plan.bootstrap_root,
+        source_repository=source_repository, manage=manage, jobs=_host_jobs())
     print("[distro-buildroot] Binutils package published; Stage 1C remains incomplete",
           flush=True)
     return result

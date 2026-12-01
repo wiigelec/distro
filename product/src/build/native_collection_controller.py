@@ -2,8 +2,8 @@
 
 Bootstrap handoff and source provenance are authenticated before any recipe.
 This module DOES NOT build or advertise a completed Stage 1C collection.
-A package-derived native root is required for construction that needs newly
-selected libraries; Stage 1B alone may never masquerade as that provider.
+Stage 1B is the common bootstrap construction provider; the later
+published closure uses the same shared executor with a Manage-installed root.
 """
 from __future__ import annotations
 
@@ -14,18 +14,10 @@ import os
 import subprocess
 from typing import Callable
 
-from build.bootstrap.cross_toolchain import _host_jobs
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root, require_preserved_imports
 from build.native_imported_capabilities import plan_native_packages_from_handoff
-from build.native_manifest import load_native_manifests
 from build.native_package_execution import NativePackageStep, prepare_native_package, execute_native_package
 from build.selection import SelectionError
-from build.native_managed_provider import (
-    authenticate_managed_candidate, authenticate_managed_prerequisites,
-    authenticate_managed_toolchain_seed,
-    authenticate_managed_native_linker_seed,
-)
 
 
 @dataclass(frozen=True)
@@ -100,11 +92,10 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                native_linker_seed: Path | None = None,
                                before_publish: Callable[[], None] | None = None,
                                bootstrap_tools: Path | None = None) -> Path:
-    """Produce one independent package; no staging merges or filesystem copies.
+    """Construct and publish exactly one package in the caller's verified root.
 
-    This API is the per-step unit for the future Manage-driven collection runner.
-    The caller must prove `selected_provider` is correct for this step; the
-    complete collection controller will only use an authenticated provider.
+    The constructor has no repository skip logic, package-name branching,
+    collection ordering, or dependency on other published packages.
     """
     workspace = Path(workspace).absolute()
     if workspace.is_symlink() or not workspace.is_dir() or workspace.resolve() != workspace:
@@ -133,129 +124,3 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     _write_selection(exchange, step)
     _manage_create_publish(step, exchange, repository_root, manage)
     return exchange
-
-
-def require_collection_provider(plan: CollectionPlan) -> None:
-    """Fail closed until Manage provides an independently verified root.
-
-    Stage 1B has bootstrap tools, but not installed Stage 1C Glibc/GCC closure.
-    There is deliberately no Stage 1B-only thirteen-package execution loop.
-    """
-    manifests = load_native_manifests()
-    installed_links = {s.name: manifests[s.name].build_link_dependencies
-                       for s in plan.steps}
-    if any(installed_links.values()):
-        raise SelectionError('Stage 1C requires verified Manage-installed construction dependencies; '
-                             'Stage 1B is insufficient for complete collection execution')
-    raise SelectionError('Manage-installed collection provider is not implemented')
-
-
-def produce_from_managed_candidate(step: NativePackageStep, *, workspace: Path,
-                                   repository_root: Path, installed_root: Path,
-                                   source_repository: Path, manage: Path,
-                                   jobs: int) -> Path:
-    """Build one selected native package through the ordinary shared executor.
-
-    The root is authenticated against Manage repository and installed state,
-    then re-authenticated before returning. This remains a candidate-mode
-    construction operation, not Stage 1C completion or promotion.
-    """
-    before = authenticate_managed_candidate(installed_root, repository_root)
-    if not any(name == step.name and version == step.version and arch == 'x86_64'
-               for name, version, arch, _revision in before.identities):
-        raise SelectionError('native package version is outside managed candidate selection')
-    result = produce_one_native_package(
-        step, workspace=workspace, repository_root=repository_root,
-        selected_provider=before.root, source_repository=source_repository,
-        manage=manage, jobs=jobs)
-    after = authenticate_managed_candidate(installed_root, repository_root)
-    if before.identities != after.identities or before.root != after.root:
-        raise SelectionError('managed construction provider changed during build')
-    return result
-
-def produce_glibc_with_prerequisites(step: NativePackageStep, *, workspace: Path,
-                                     repository_root: Path, installed_root: Path,
-                                     bootstrap_root: Path, source_repository: Path,
-                                     manage: Path, jobs: int) -> Path:
-    """Use Stage 1B tools with read-only Manage-installed Linux headers.
-
-    Only Glibc is authorized for this bootstrap transition. Every
-    package still executes its own reviewed Bash recipe.
-    """
-    if step.name != 'glibc' or step.version != '2.44':
-        raise SelectionError('prerequisite transition permits only selected Glibc')
-    provider = authenticate_managed_prerequisites(installed_root, repository_root)
-    if {entry[0] for entry in provider.identities} != {'filesystem', 'linux'}:
-        raise SelectionError('unexpected installed construction prerequisites')
-    headers = provider.root / 'usr/include'
-    def guard_headers() -> None:
-        current = authenticate_managed_prerequisites(installed_root, repository_root)
-        if current.identities != provider.identities or current.root != provider.root:
-            raise SelectionError('managed headers changed before Glibc publication')
-
-    result = produce_one_native_package(
-        step, workspace=workspace, repository_root=repository_root,
-        selected_provider=bootstrap_root, source_repository=source_repository,
-        manage=manage, jobs=jobs, linux_headers=headers, before_publish=guard_headers)
-    verified = authenticate_managed_prerequisites(installed_root, repository_root)
-    if verified.identities != provider.identities or verified.root != provider.root:
-        raise SelectionError('managed Linux headers provider changed during Glibc construction')
-    return result
-
-
-def produce_binutils_with_seed(step: NativePackageStep, *, workspace: Path,
-                               repository_root: Path, installed_root: Path,
-                               bootstrap_root: Path, source_repository: Path,
-                               manage: Path, jobs: int) -> Path:
-    """Bootstrap Binutils with Stage 1B tools and a verified read-only native seed.
-
-    The three-package seed is not installed as the runtime root. Build must
-    never merge or install package contents itself.
-    """
-    if step.name != "binutils":
-        raise SelectionError("native-seed transition permits only Binutils")
-    before = authenticate_managed_toolchain_seed(installed_root, repository_root)
-    def guard_seed() -> None:
-        current = authenticate_managed_toolchain_seed(installed_root, repository_root)
-        if current.identities != before.identities or current.root != before.root:
-            raise SelectionError('managed seed changed before Binutils publication')
-
-    result = produce_one_native_package(
-        step, workspace=workspace, repository_root=repository_root,
-        selected_provider=bootstrap_root, source_repository=source_repository,
-        manage=manage, jobs=jobs, native_seed=before.root, before_publish=guard_seed)
-    after = authenticate_managed_toolchain_seed(installed_root, repository_root)
-    if before.identities != after.identities or before.root != after.root:
-        raise SelectionError("managed native seed changed during Binutils construction")
-    return result
-
-
-def produce_gcc_with_native_linker_seed(step: NativePackageStep, *,
-                                        workspace: Path, repository_root: Path,
-                                        installed_root: Path, bootstrap_root: Path,
-                                        source_repository: Path, manage: Path,
-                                        jobs: int) -> Path:
-    """Build selected GCC against an authenticated four-package Manage seed.
-
-    The Stage 1B executor supplies bootstrap compiler/make only; the selected
-    Binutils, Linux headers and Glibc are supplied read-only. Each package is
-    independently staged and handed to Manage for creation and publication.
-    """
-    if step.name != 'gcc' or step.version != '16.2.0':
-        raise SelectionError('native linker seed construction permits only GCC 16.2.0')
-    if step.step is None or set(step.step.supplements) != {'gmp', 'mpfr', 'mpc'}:
-        raise SelectionError('native GCC supplement selection is incomplete')
-    before = authenticate_managed_native_linker_seed(installed_root, repository_root)
-
-    def guard() -> None:
-        after = authenticate_managed_native_linker_seed(installed_root, repository_root)
-        if after.root != before.root or after.identities != before.identities:
-            raise SelectionError('installed linker seed changed during GCC construction')
-
-    result = produce_one_native_package(
-        step, workspace=workspace, repository_root=repository_root,
-        selected_provider=bootstrap_root, source_repository=source_repository,
-        manage=manage, jobs=jobs, native_linker_seed=before.root,
-        before_publish=guard)
-    guard()
-    return result
