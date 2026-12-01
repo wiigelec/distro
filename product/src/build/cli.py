@@ -14,12 +14,18 @@ from build.native_glibc_transition import run_glibc_transition
 from build.native_binutils_transition import run_binutils_transition
 from build.native_gcc_transition import run_gcc_transition
 from build.native_production import run_package_production
-from build.native_closure import prove_candidate
+from build.native_closure import build_package
 from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The ordinary production form has flags only; preserve existing
+    # bootstrap subcommands without requiring a redundant "package" token.
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == '--package':
+        argv = ['package', *argv]
     parser = argparse.ArgumentParser(prog="build")
     commands = parser.add_subparsers(dest="operation", required=True)
     cross = commands.add_parser("cross-toolchain", help="construct the initial cross-toolchain")
@@ -38,14 +44,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Manage repository for verified FS-004 package artifacts")
     native.add_argument("--diagnose-native-sed", action="store_true",
                         help="run only native Sed construction/staging; always fail, never publish")
-    proof = commands.add_parser('distro-buildroot-proof',
-                                help='verify the published Stage 1C candidate using only Manage packages')
-    proof.add_argument('--root', required=True, type=Path,
-                       help='existing empty candidate-proof workspace')
-    proof.add_argument('--repo', required=True, type=Path,
-                       help='verified 19-package Manage repository')
-    proof.add_argument('--verification-repo', required=True, type=Path,
-                       help='absent separate repository for Sed revision 2')
+    package = commands.add_parser('package', help='produce one package in a fresh Manage-installed buildroot')
+    package.add_argument('--package', required=True, help='selected native package name')
+    package.add_argument('--root', required=True, type=Path, help='existing empty Build workspace')
+    package.add_argument('--repo', required=True, type=Path, help='verified input Manage repository')
+    package.add_argument('--publish', required=True, type=Path, help='output Manage repository')
     prefix = commands.add_parser('distro-buildroot-prefix',
                                  help='build only authenticated FS-004 filesystem and Linux headers')
     prefix.add_argument('--root', type=Path, required=True,
@@ -83,12 +86,12 @@ def main(argv: list[str] | None = None) -> int:
     gcc.add_argument('--linker-repo', required=True, type=Path)
     gcc.add_argument('--linker-root', required=True, type=Path)
     args = parser.parse_args(argv)
-    if args.operation == 'distro-buildroot-proof':
+    if args.operation == 'package':
         try:
-            prove_candidate(args.root, args.repo, args.verification_repo)
+            build_package(args.package, args.root, args.repo, args.publish)
             return 0
         except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL distro-buildroot-proof: {exc}', file=sys.stderr)
+            print(f'FAIL build --package {args.package}: {exc}', file=sys.stderr)
             return 1
     if args.operation == 'distro-buildroot-gcc':
         try:

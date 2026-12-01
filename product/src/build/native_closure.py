@@ -1,4 +1,4 @@
-"""FS-004 candidate proof: only Manage artifacts, no Stage 1B construction root.
+"""FS-004 production Build: only Manage artifacts, no Stage 1B construction root.
 
 This operation does not advertise or promote a completed distro-buildroot.
 The metapackage's relationships come from its checked-in manifest, not from
@@ -103,103 +103,115 @@ def _verify_repository_selection(repository: Path, selected: dict,
     return META_NAME in by_name
 
 
-def _publish_metapackage(source: Path, repository: Path, workspace: Path,
-                         selection: dict) -> None:
-    """Standard Build-to-Manage empty staging exchange; Manage owns archive bytes."""
-    exchange = workspace / 'metapackage' / META_NAME
-    exchange.mkdir(parents=True)
-    (exchange / 'payload').mkdir()
-    (exchange / 'selection.json').write_bytes(_json_bytes(selection))
-    manage = source / 'product/scripts/manage'
-    _run_manage(manage, 'create', '--package', META_NAME, '--build', str(exchange))
-    _run_manage(manage, 'publish', '--package', META_NAME,
-                '--repo', str(repository), '--build', str(exchange))
-    _run_manage(manage, 'verify-repo', '--repo', str(repository))
+def build_package(package: str, workspace: Path, repository: Path,
+                  publication: Path) -> None:
+    """Produce one selected native package through a fresh managed root.
 
-
-def prove_candidate(workspace: Path, repository: Path, verification_repository: Path) -> None:
-    """Install published closure, rebuild Sed without Stage 1B, remain unaccepted."""
+    --repo is read-only input; --publish is the output/reuse authority.
+    Neither this path nor its result promotes an FS-004 completion selector.
+    """
     if sys.platform != 'linux':
-        raise SelectionError('FS-004 candidate proof requires Linux')
+        raise SelectionError('native production Build requires Linux')
+    if not isinstance(package, str) or not package or '/' in package or package.startswith('.'):
+        raise SelectionError('invalid selected package name')
+    source = _regular_directory(Path(__file__).resolve().parents[3])
+    repository = _regular_directory(repository)
+    workspace = _regular_directory(Path(workspace).absolute(), empty=True)
+    publication = Path(publication).absolute()
+
+    # A simple pairwise disjointness rule prevents publication into source,
+    # workspace or --repo, and prevents ever mutating the input repository.
+    roots = (source, workspace, repository, publication)
+    for i, one in enumerate(roots):
+        for two in roots[i + 1:]:
+            if one == two or one.is_relative_to(two) or two.is_relative_to(one):
+                raise SelectionError('source, workspace, input and output repositories must be separate')
+    if publication.is_symlink() or not publication.parent.is_dir() or publication.parent.is_symlink():
+        raise SelectionError('unsafe publication destination or missing parent')
+    if publication.exists():
+        _regular_directory(publication)
+        if (publication / '.publish.lock').exists() or (publication / '.publish.lock').is_symlink():
+            raise SelectionError('publication lock exists; manual recovery required')
+        if (publication / 'index.json').exists() or (publication / 'index.json').is_symlink():
+            published = verify_repository(publication)['packages']
+        elif any(publication.iterdir()):
+            raise SelectionError('nonempty publication has no verified Manage index')
+        else:
+            published = []
+    else:
+        published = []
+
+    revision = subprocess.check_output(
+        ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
+        text=True, timeout=30).strip()
+    selected, expected, meta = _validated_selection(source, revision)
+    if package not in selected:
+        raise SelectionError(f'unselected native package: {package}')
+    if not _verify_repository_selection(repository, selected, expected, meta):
+        raise SelectionError('input repository is missing published distro-buildroot metapackage')
+    expected_identity = {'name': package, 'version': selected[package],
+                         'architecture': 'x86_64', 'revision': 1}
+    expected_relationships = expected[package]
+    for record in published:
+        identity = record['identity']
+        if identity['name'] != package:
+            continue
+        if identity != expected_identity or record['relationships'] != expected_relationships:
+            raise SelectionError('conflicting published identity or relationships; fail closed')
+        print(f'[build] Skipping verified {package} {selected[package]} r1 in --publish',
+              flush=True)
+        return
+
+    # No workspace mutation is permitted for an existing verified output.
+    # Otherwise require the caller's explicitly fresh workspace.
     from build.host_requirements import qualify_host
     qualify_host()
-    workspace = _regular_directory(workspace, empty=True)
-    repository = _regular_directory(repository)
-    verification_repository = Path(verification_repository).absolute()
-    source = Path(__file__).resolve().parents[3]
-    source = _regular_directory(source)
-    if (verification_repository == source or verification_repository.is_relative_to(source)
-            or source.is_relative_to(verification_repository) or
-            workspace == repository or workspace.is_relative_to(repository)
-            or repository.is_relative_to(workspace) or
-            workspace == source or workspace.is_relative_to(source) or
-            source.is_relative_to(workspace) or
-            verification_repository == repository or
-            verification_repository.is_relative_to(repository) or
-            repository.is_relative_to(verification_repository) or
-            verification_repository == workspace or
-            verification_repository.is_relative_to(workspace) or
-            workspace.is_relative_to(verification_repository)):
-        raise SelectionError('FS-004 source, workspaces and repositories must be separate')
-    revision = subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD^{commit}'],
-                                       text=True,timeout=30).strip()
-    selected, expected, meta = _validated_selection(source, revision)
-    already_published = _verify_repository_selection(repository, selected, expected, meta)
-    if not already_published:
-        _publish_metapackage(source, repository, workspace, meta)
-        if not _verify_repository_selection(repository, selected, expected, meta):
-            raise SelectionError('new metapackage not verified after publication')
+    from build.host_sandbox import probe_bubblewrap
+    probe_bubblewrap()
+    if not publication.exists():
+        publication.mkdir()
 
-    # This installs repository artifacts only. The Stage 1B path is never
-    # supplied to Manage or exposed to the native construction sandbox.
-    installed = workspace / 'candidate-root'
+    installed = workspace / 'managed-root'
     manage = source / 'product/scripts/manage'
     _run_manage(manage, 'install-candidate', '--repo', str(repository), '--root', str(installed))
-    # Native recipe mounts are empty, private destinations. They must exist
-    # before provider preservation baselines and the strict installed-root gate.
-    for name in ('dev','proc','tmp','run','work','install','recipe'):
+    for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
     initial = authenticate_managed_candidate(installed, repository)
     if len(initial.identities) != len(selected) + 1:
-        raise SelectionError('installed candidate identities do not cover selected closure')
-    print(f'[distro-buildroot] Authenticated Manage-installed candidate: {len(initial.identities)} identities', flush=True)
-
-    if verification_repository.exists() or verification_repository.is_symlink():
-        raise SelectionError('verification repository must not already exist')
-    try:
-        _regular_directory(verification_repository.parent)
-    except PackageError as exc:
-        raise SelectionError('verification repository parent missing or unsafe') from exc
-    verification_repository.mkdir()
-
-    binding = next((b for b in verify_native_recipe_revision(source, revision)
-                    if b.name == 'sed' and b.version == selected['sed']), None)
-    if binding is None or binding.checksum is None:
-        raise SelectionError('verified selected Sed recipe/source unavailable')
-    relationships = tuple((e['name'], e['version']) for e in expected['sed'])
-    sed_step = NativePackageStep(
-        Step('sed', 'sed', selected['sed'], binding.recipe, binding.checksum, {}),
-        'sed', selected['sed'], binding.recipe, relationships, 'upstream')
-    package_workspace = workspace / 'verification' / 'sed'
+        raise SelectionError('installed managed closure does not match source selection')
+    bindings = [b for b in verify_native_recipe_revision(source, revision)
+                if b.name == package and b.version == selected[package]]
+    if len(bindings) != 1:
+        raise SelectionError('missing or ambiguous selected native recipe')
+    binding = bindings[0]
+    catalog = {s.name: s for s in load_native_catalog(CATALOG)}
+    choice = catalog[package]
+    if choice.kind != 'upstream' or binding.checksum != choice.checksum:
+        raise SelectionError('production supports only selected verified upstream recipes')
+    relationships = tuple((item['name'], item['version']) for item in expected_relationships)
+    step = NativePackageStep(
+        Step(package, package, selected[package], binding.recipe, binding.checksum,
+             selected_gcc_supplements() if package == 'gcc' else {}), package, selected[package], binding.recipe, relationships, 'upstream')
+    package_workspace = workspace / 'packages' / package
     package_workspace.mkdir(parents=True)
 
     def before_publication() -> None:
         after = authenticate_managed_candidate(installed, repository)
         if after.identities != initial.identities or after.root != initial.root:
-            raise SelectionError('Manage-installed candidate changed during verification')
-        verify_staged_sed(installed, package_workspace / 'exchange/sed/payload')
+            raise SelectionError('Manage-installed provider changed during production')
+        if package == 'sed':
+            verify_staged_sed(installed, package_workspace / 'exchange/sed/payload')
 
-    # Packaging revision 2 and separate repository: the initial bootstrap Sed
-    # remains immutable. No complete-collection selector is promoted here.
     produce_one_native_package(
-        sed_step, workspace=package_workspace,
-        repository_root=verification_repository, selected_provider=installed,
-        source_repository=source, manage=manage, jobs=_host_jobs(),
-        revision=2, before_publish=before_publication)
-    result = verify_repository(verification_repository)['packages']
-    if len(result) != 1 or result[0]['identity'] != {
-            'name': 'sed', 'version': selected['sed'],
-            'architecture': 'x86_64', 'revision': 2}:
-        raise SelectionError('independent Sed verification artifact is missing or incorrect')
-    print('[distro-buildroot] Independent managed-root Sed build and publication PASS', flush=True)
-    print('[distro-buildroot] Candidate NOT promoted: completion selector and semantic acceptance remain pending', flush=True)
+        step, workspace=package_workspace, repository_root=publication,
+        selected_provider=installed, source_repository=source,
+        manage=manage, jobs=_host_jobs(), revision=1,
+        before_publish=before_publication)
+    final_records = verify_repository(publication)['packages']
+    matching = [r for r in final_records if r['identity']['name'] == package]
+    if len(matching) != 1 or matching[0]['identity'] != expected_identity or matching[0]['relationships'] != expected_relationships:
+        raise SelectionError('published native package identity or relationships mismatch')
+    print(f'[build] Published independently produced {package} {selected[package]} r1',
+          flush=True)
+    print('[build] FS-004 completed-collection promotion and acceptance remain separate gates',
+          flush=True)
