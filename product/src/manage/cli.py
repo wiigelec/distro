@@ -11,7 +11,8 @@ from pathlib import Path
 import sys
 
 from manage.package import PackageError, create, verify
-from manage.repository import publish, verify_repository
+from manage.repository import (publish, verify_repository,
+                               promote_completed_collection, verify_completed_collection)
 from manage.install import (install_candidate, install_prerequisites,
                             install_toolchain_seed, install_native_linker_seed,
                             install_native_compiler_seed, install_native_seven_provider)
@@ -32,6 +33,13 @@ def main(argv: list[str] | None = None) -> int:
                      help="source exchange holding created artifact and selection.json (FS-003 required locator)")
     repo_check = commands.add_parser("verify-repo", help="independently verify a local repository")
     repo_check.add_argument("--repo", required=True, type=Path)
+    completion = commands.add_parser('promote-collection',
+        help='promote completed collection after a fresh, successful Build proof')
+    completion.add_argument('--repo', required=True, type=Path)
+    completion.add_argument('--verification-repo', required=True, type=Path)
+    complete_check = commands.add_parser('verify-completed',
+        help='verify authoritative complete-collection pointer and package bytes')
+    complete_check.add_argument('--repo', required=True, type=Path)
     candidate = commands.add_parser("install-candidate", help="install unaccepted FS-004 candidate into an absent root")
     candidate.add_argument("--repo", required=True, type=Path)
     candidate.add_argument("--root", required=True, type=Path)
@@ -57,7 +65,13 @@ def main(argv: list[str] | None = None) -> int:
     seven.add_argument('--root', required=True, type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.operation == 'install-native-seven-provider':
+        if args.operation == 'promote-collection':
+            pointer = promote_completed_collection(args.repo, args.verification_repo)
+            print(f'[manage] Promoted completed collection {pointer}', flush=True)
+        elif args.operation == 'verify-completed':
+            selection = verify_completed_collection(args.repo)
+            print(f"[manage] Verified completed {selection['collection']} ({len(selection['packages'])} packages)", flush=True)
+        elif args.operation == 'install-native-seven-provider':
             root = install_native_seven_provider(args.repo, args.root)
             print(f'[manage] Installed unaccepted seven-package native provider {root}', flush=True)
         elif args.operation == 'install-native-compiler-seed':

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 from pathlib import Path
 import sys
 
@@ -49,6 +50,12 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument('--root', required=True, type=Path, help='existing empty Build workspace')
     package.add_argument('--repo', required=True, type=Path, help='verified input Manage repository')
     package.add_argument('--publish', required=True, type=Path, help='output Manage repository')
+    collection = commands.add_parser('complete-collection',
+        help='fresh production Sed rebuild followed by Manage collection promotion')
+    collection.add_argument('--root', type=Path, required=True, help='existing empty workspace')
+    collection.add_argument('--repo', type=Path, required=True, help='published source repository')
+    collection.add_argument('--publish', type=Path, required=True,
+                            help='initially empty separate verification repository')
     prefix = commands.add_parser('distro-buildroot-prefix',
                                  help='build only authenticated FS-004 filesystem and Linux headers')
     prefix.add_argument('--root', type=Path, required=True,
@@ -86,6 +93,21 @@ def main(argv: list[str] | None = None) -> int:
     gcc.add_argument('--linker-repo', required=True, type=Path)
     gcc.add_argument('--linker-root', required=True, type=Path)
     args = parser.parse_args(argv)
+    if args.operation == 'complete-collection':
+        try:
+            # A complete-collection gate always executes, never reuses a proof.
+            output = Path(args.publish).absolute()
+            if output.is_symlink() or (output.exists() and any(output.iterdir())):
+                raise ValueError('verification --publish must be absent or empty; fresh proof required')
+            build_package('sed', args.root, args.repo, output)
+            manage = Path(__file__).resolve().parents[2] / 'scripts' / 'manage'
+            subprocess.run([sys.executable, str(manage), 'promote-collection',
+                            '--repo', str(args.repo), '--verification-repo', str(output)],
+                           check=True)
+            return 0
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+            print(f'FAIL complete-collection: {exc}', file=sys.stderr)
+            return 1
     if args.operation == 'package':
         try:
             build_package(args.package, args.root, args.repo, args.publish)
