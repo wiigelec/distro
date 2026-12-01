@@ -78,7 +78,7 @@ Normal Build shall consume a Manage-installed package-derived root through the s
 **Classification: B**
 **State: Inactive**
 
-On a qualified host, a fresh root installed independently from published package artifacts, without the original Stage 1B or Build workspaces, shall execute a representative native package build through ordinary Build, and the staged and published result shall be functionally and structurally verified. Its verification publication shall preserve the immutable identity and artifact selection of the initial Sed package and shall verify actual native executable-interpreter and loader closure under the installed filesystem layout.
+On a qualified host, ordinary `build --package sed --root <empty-workspace> --repo <input-repository> --publish <verification-repository>` shall automatically provision a fresh Manage-installed root from published package artifacts, without the original Stage 1B or Build workspaces, execute the representative native package build through the shared production constructor, and functionally and structurally verify the staged and published result. Its verification publication shall preserve the initial Sed package identity, including revision r1, in a separate initially empty verification repository without overwriting or altering the bootstrap repository artifact and shall verify actual native executable-interpreter and loader closure under the installed filesystem layout.
 
 ### FS-004-NR-014 — Negative and Interruption Integrity
 **Classification: B**

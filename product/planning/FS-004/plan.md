@@ -6,7 +6,7 @@ Complete DP-006 Stage 1C, beginning from accepted FS-003 at `2d2f3773c208e7783ef
 
 ## Full package selection and dependency authority
 
-The initial Stage 1C package set is fixed by Planning to the ten Stage 1B selections, two foundational Stage 1A selections, and one Distro-owned filesystem package. Preserve the accepted versions, source identities and SHA-256 digests, but use independently reviewed Stage 1C target-native recipes.
+The Stage 1C selection is reconciled from the initial ten Stage 1B selections, two foundational Stage 1A selections, and one Distro-owned filesystem package to nineteen payload-bearing package identities. The additional six Stage 1B-provided native tools are explicitly selected below and remain subject to Semantic Planning Review. Preserve the accepted versions, source identities and SHA-256 digests, but use independently reviewed Stage 1C target-native recipes.
 
 | Package | Version | Selection origin |
 | --- | --- | --- |
@@ -23,16 +23,22 @@ The initial Stage 1C package set is fixed by Planning to the ten Stage 1B select
 | gcc | 16.2.0 | Stage 1B |
 | linux | 7.1.8 | Stage 1A, headers-only payload |
 | glibc | 2.44 | Stage 1A, native libc payload |
+| findutils | 4.10.0 | Stage 1B native tools |
+| rsync | 3.5.2 | Stage 1B native tools |
+| gzip | 1.15 | Stage 1B native tools |
+| m4 | 1.4.21 | Stage 1B native tools |
+| bison | 3.8.2 | Stage 1B native tools |
+| python | 3.13.11 | Stage 1B native tools |
 
 The exact source checksums are those in the accepted Stage 1B `cross-chroot.yaml` and Stage 1A `cross-toolchain.yaml` lists. GCC retains its selected GMP 6.3.0, MPFR 4.2.2 and MPC 1.4.1 supplements. Supplements do not automatically become separate package identities.
 
-Build shall create a distinct Stage 1C selection for these thirteen payload-bearing packages. Linux headers must be available before native Glibc construction. Glibc must be freshly constructed and independently staged, providing the target runtime, dynamic loader and development files required by the managed production environment. Stage 1A recipes are cross-compilation references and shall not be executed unchanged as Stage 1C-native recipes.
+Build shall create a distinct Stage 1C selection for these nineteen payload-bearing packages. Linux headers must be available before native Glibc construction. Glibc must be freshly constructed and independently staged, providing the target runtime, dynamic loader and development files required by the managed production environment. Stage 1A recipes are cross-compilation references and shall not be executed unchanged as Stage 1C-native recipes.
 
-The `distro-buildroot` metapackage is a separate, payload-free identity selecting the reviewed package closure through manifest-owned install relationships. Do not use a package-list-generated dependency graph as a competing authority.
+The `distro-buildroot` metapackage is a separate, payload-free published identity selecting the reviewed package closure through manifest-owned install relationships. Its archive does not concatenate or contain dependent package payloads; Manage installs and tracks each dependency individually. Do not use a package-list-generated dependency graph as a competing authority.
 
 The representative production workload is rebuilding Sed 4.10 from verified source using the normal Build execution path, with isolated staging and Manage package creation/publication.
 
-The thirteen selected payload packages are not automatically proof of dependency closure.
+The nineteen selected payload packages are not automatically proof of dependency closure.
 
 The `filesystem` package has initial selected identity `(filesystem, 1, x86_64, 1)` and is a Distro-owned local-source package, not an upstream source archive. Its one authoritative package manifest resides under `product/src/build/packages/`. The Stage 1C list selects version `1` and its directly executed Bash recipe. Build verifies that the selected local source definition and recipe are regular checked-in files from the selected repository revision and records their content digests in the build evidence. Neither a fictitious upstream URL/checksum nor an unverified mutable working-tree input may substitute for this identity. The existing upstream-archive source model remains unchanged for all other selections; introduce an explicit local-source variant in the shared selector, never a `filesystem` name-based exception or parallel recipe engine. The local source variant is a bounded extension for Distro-maintained definitions; if it cannot be represented under DP-003, return to Design before implementing it.
 
@@ -44,7 +50,7 @@ The selected filesystem directory hierarchy does not by itself
 establish every eventual Stage 2 filesystem policy. If an additional
 layout decision becomes necessary for Stage 1C, return to Planning.
 
-The thirteen selected payload packages are not automatically proof of dependency closure. Verify executable interpreters, libraries, compiler support files, development headers and all selected build-tool requirements in the fresh Manage-installed root. If independent verification demonstrates an additional necessary package or unresolved filesystem policy, return to Planning rather than copying files from Stage 1B or silently expanding the selection.
+The nineteen selected payload packages are not automatically proof of dependency closure. Verify executable interpreters, libraries, compiler support files, development headers and all selected build-tool requirements in the fresh Manage-installed root. If independent verification demonstrates an additional necessary package or unresolved filesystem policy, return to Planning rather than copying files from Stage 1B or silently expanding the selection.
 
 The current FS-003 Stage 1C implementation accepts only Sed. Do not expand its executable YAML selection until the generic multi-package runner and corresponding native recipes are introduced together in Build. Retain FS-003 validation during that transition.
 
@@ -64,7 +70,7 @@ For backward compatibility, the legacy manifest `dependencies` field remains rea
 
 Continue to allow Manage's ordinary `create` and `publish` operations to place independently verified immutable artifacts and individual package records in its repository. These operations do not advertise a completed `distro-buildroot`. A separate candidate selection document names an exact, unambiguous set of package identities and corresponding repository artifact digests, including `filesystem`, `glibc`, Linux headers, the ten Stage 1B-selected packages, and the `distro-buildroot` metapackage. The candidate must resolve its install relationships exclusively from verified Manage records and be rejected if any member is absent, ambiguous, corrupt, ownership-conflicting, or insufficient for the selected closure.
 
-Use the normal Manage resolver/installer to install this candidate into a fresh private root, then the ordinary Build root provider and native recipe executor to build and independently package Sed 4.10 without access to Stage 1B or the bootstrap construction workspace. The representative Sed 4.10 rebuild must not overwrite the immutable selected bootstrap Sed package identity. Produce its verification result in an isolated verification repository with a separately selected packaging revision or other explicitly distinct immutable identity; do not mutate the candidate closure while testing it. Only after this succeeds does Manage atomically replace the authoritative completed-collection selection pointer or file with one identifying the exact verified candidate. The authoritative repository package index may already contain individually selectable packages, but the completed-collection selector must never point at unverified closure. A local single-writer lock, same-filesystem temporary file, fsync of data/parent directory, and atomic rename protect promotion. Failures before promotion preserve the last usable complete selection; post-promotion durability/cleanup errors require explicit state verification, not assumed rollback or automatic retry. A candidate manifest or test evidence is not itself a second publisher or package artifact.
+Use the ordinary production Build entry point to request Sed 4.10. Build invokes the normal Manage resolver/installer to provision the selected metapackage closure in a fresh private root inside the explicitly empty `--root` workspace, then uses its ordinary managed-root provider and native recipe executor without access to Stage 1B or the bootstrap construction workspace. The representative Sed 4.10 rebuild retains the unchanged selected package identity, including packaging revision r1, because its recipe and package definition have not changed. Publish into a separate, initially empty verification repository so the verified existing r1 artifact in the source repository is neither skipped as the output nor overwritten. This demonstrates independent construction; identical archive bytes are not required unless reproducibility is separately specified. Do not mutate the candidate closure while testing it. Only after this succeeds does Manage atomically replace the authoritative completed-collection selection pointer or file with one identifying the exact verified candidate. The authoritative repository package index may already contain individually selectable packages, but the completed-collection selector must never point at unverified closure. A local single-writer lock, same-filesystem temporary file, fsync of data/parent directory, and atomic rename protect promotion. Failures before promotion preserve the last usable complete selection; post-promotion durability/cleanup errors require explicit state verification, not assumed rollback or automatic retry. A candidate manifest or test evidence is not itself a second publisher or package artifact.
 
 ## Generic native package production
 
@@ -84,13 +90,24 @@ Publishing individually valid package artifacts must not advertise `distro-build
 
 ## Production Build consumer and independent proof
 
+The normal production invocation (not a separate proof command) is:
+
+```sh
+./product/scripts/build --package sed \
+  --root /path/to/empty-workspace \
+  --repo /path/to/input-repository \
+  --publish /path/to/verification-repository
+```
+
+`--root` names an existing, empty Build workspace, not a preinstalled root. `--repo` identifies the verified package repository from which Manage resolves and installs the published, payload-free `distro-buildroot` metapackage and its independently packaged dependencies. `--publish` identifies the destination repository and is the authority for verified reuse: if that repository already contains the exact selected and valid Sed identity, Build skips construction before provisioning a root; corrupt or conflicting records fail closed. For acceptance, use a separate initially empty `--publish` repository to force the unchanged r1 package through the production constructor. Build delegates package creation and publication to Manage and must not use a proof-specific runner.
+
 Use the same target-native sandbox and directly executed Bash recipe path in both cases: Stage 1B handoff root provider during bootstrap, Manage-installed root provider during ordinary Build. Execute a representative selected native package build within an independently installed `distro-buildroot` collection, with explicit source and build mounts, clear environment, isolated writable DESTDIR and no host tools/libraries. The host may orchestrate source retrieval and isolation, but must not satisfy native construction requirements. Verify ELF interpreter/dependency closure, staged executable functionality, package creation and repository publication. Perform a fresh-root test from repository bytes alone, with original Stage 1B and construction workspace unavailable.
 
 ## Validation and milestone ordering
 
 1. Resolve and review package list/recipes, categorized dependencies, filesystem layout and representative workload. Return to Planning if closure requires a consequential new design decision.
 2. Implement generic multi-package Build selection/staging and fail-closed native execution; test independent package outputs and existing FS-003 behavior.
-3. Extend Manage package metadata for empty metapackages and implement local dependency resolution, fresh-root safe installation and installed state.
+3. Extend Manage package metadata for empty metapackages and implement local dependency resolution, fresh-root safe installation and installed state; integrate automatic provisioning through ordinary `build --package --root --repo --publish`.
 4. Implement candidate collection closure verification and coherent promotion; test corrupt/missing artifacts, ownership conflicts, unsafe links, missing dependencies, cycles, interrupted install/publish and stale locks.
 5. Prove a qualified-host full native build and then independently install and execute a native build from managed package outputs; register active mechanical task bindings, run canonical `scripts/validate`, conduct Semantic Build Review and accept only by intentional integration into `main`.
 

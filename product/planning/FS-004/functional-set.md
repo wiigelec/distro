@@ -12,11 +12,11 @@ The exact accepted Design state selected for reconciled Planning is `55506eb9163
 
 ## Functional Outcome
 
-On a qualified foreign Linux host, Build consumes a verified Stage 1B handoff, produces the complete explicitly selected Stage 1C native package collection using the shared target-native execution mechanism, and delegates package creation and coherent collection publication to Manage. Manage resolves and installs the published `distro-buildroot` metapackage closure into a fresh target root, recording verifiable installed state. Build then uses that managed root via the normal production buildroot path to construct a representative native package with no undeclared Stage 1B or foreign-host userspace dependency.
+On a qualified foreign Linux host, Build consumes a verified Stage 1B handoff, produces the complete explicitly selected Stage 1C native package collection using the shared target-native execution mechanism, and delegates package creation and coherent collection publication to Manage. Normal production Build obtains the published, payload-free `distro-buildroot` metapackage from the selected input repository and delegates its dependency-closure installation into a fresh workspace root to Manage, recording verifiable installed state. Build uses that managed root via the shared native execution path to construct a representative native package with no undeclared Stage 1B or foreign-host userspace dependency.
 
 ## Included Scope
 
-- The exact ten Stage 1B package names and versions, plus Linux headers 7.1.8 and Glibc 2.44 inherited as source selections from Stage 1A, rebuilt with Stage 1C-native recipes. The thirteen payload-bearing package identities, including the Distro-owned `filesystem` package, and the `distro-buildroot` metapackage must pass independent production-environment closure verification.
+- The exact ten Stage 1B package names and versions, plus Linux headers 7.1.8 and Glibc 2.44 inherited as source selections from Stage 1A, rebuilt with Stage 1C-native recipes. The nineteen payload-bearing package identities, including the Distro-owned `filesystem` package, plus the separate payload-free `distro-buildroot` metapackage, must pass independent production-environment closure verification. The six additional Stage 1B-provided native capabilities selected for Stage 1C are Findutils 4.10.0, Rsync 3.5.2, Gzip 1.15, M4 1.4.21, Bison 3.8.2, and Python 3.13.11; this selection expansion requires Semantic Planning Review.
 - Shared-manifest dependency semantics and selected relationship resolution; dependency-aware build order, per-package independent staging, and fixed package identities.
 - Manage support for metadata-only metapackages, verified dependency closure, safe package installation into a designated fresh target root, installed-state authority, and a failure-safe candidate-to-authoritative collection boundary.
 - Correct handling of required filesystem layout links and owned path collisions in the package model and managed root.
@@ -33,7 +33,7 @@ On a qualified foreign Linux host, Build consumes a verified Stage 1B handoff, p
 
 ## Completion Boundary
 
-FS-004 completes Stage 1C only when an independently verified, coherent `distro-buildroot` metapackage selection can be installed from Manage-published packages into a fresh root, and that root can run a representative production-mode native package build through the ordinary Build path without Stage 1B or undeclared host tools/libraries. Building the package list in the imported Stage 1B root alone does not meet this boundary. The selected collection must remain nonselectable as complete until its independent verification succeeds.
+FS-004 completes Stage 1C only when an independently verified, coherent `distro-buildroot` metapackage selection can be provisioned automatically by ordinary Build through Manage from a selected input repository into a fresh, initially empty workspace root, and that root can run a representative production-mode native package build through the ordinary Build path without Stage 1B or undeclared host tools/libraries. Building the package list in the imported Stage 1B root alone does not meet this boundary. The selected collection must remain nonselectable as complete until its independent verification succeeds.
 
 ## Planning State
 
