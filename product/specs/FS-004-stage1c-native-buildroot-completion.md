@@ -109,3 +109,9 @@ FS-004 shall undergo Semantic Review against its exact selected Design revision,
 **State: Inactive**
 
 On a qualified host, ordinary `build --package sed --root <empty-workspace> --repo <input-repository> --publish <verification-repository>` shall automatically provision a fresh Manage-installed root from published package artifacts, without the original Stage 1B or Build workspaces, execute the representative native package build through the shared production constructor, and functionally and structurally verify the staged and published result. Its verification publication shall preserve the initial Sed package identity, including revision r1, in a separate initially empty verification repository without overwriting or altering the bootstrap repository artifact and shall verify actual native executable-interpreter and loader closure under the installed filesystem layout.
+
+### FS-004-NR-019 — Ordinary Package Bootstrap Completion
+**Classification: B**
+**State: Inactive**
+
+The existing `build distro-buildroot --root <empty-workspace> --cross-chroot <verified-handoff> --publish <package-repository>` invocation shall return success only after all selected ordinary packages, including the payload-free `distro-buildroot` metapackage, have been independently published and verified through Manage; their exact manifest-derived relationships have been resolved and installed through Manage into a fresh root; and ordinary `build --package sed` has independently rebuilt and published the selected Sed r1 identity through the shared native constructor using only the managed package-derived environment. A failure in construction, publication, repository verification, dependency closure, fresh installation, or native functional verification shall produce a failing Build result. No separate completed-collection selector, collection promotion, or special Build completion command is required.
