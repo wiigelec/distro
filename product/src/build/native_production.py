@@ -1,14 +1,15 @@
 """FS-004 selected package loop using one verified Stage 1B provider.
 
 Every selected native recipe uses the same construction and Build-to-Manage
-exchange. Individual publication never constitutes completed collection
-selection, managed-root verification or Stage 1C acceptance.
+exchange. The Bootstrap command succeeds only after independent production
+construction from ordinary verified Manage packages has succeeded.
 """
 from __future__ import annotations
 
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 
@@ -51,11 +52,7 @@ def _manage(manage: Path, *arguments: str) -> None:
 
 
 def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
-    """Run authenticated production prefix and fail closed at unsupported handoff.
-
-    Publication holds independently verified ordinary packages, *not* a
-    completed-collection selector or an accepted Stage 1C buildroot.
-    """
+    """Produce selected packages and verify the independent production buildroot."""
     if sys.platform != 'linux':
         raise SelectionError('FS-004 native package production requires Linux')
     qualify_host()
@@ -175,10 +172,28 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     if len(final_records) != len(plan.steps):
         raise SelectionError('FS-004 collection incomplete: not all selected packages are published')
 
-    # Individual artifacts are not an accepted collection. Metapackage
-    # resolution, fresh Manage installation, independent native build and
-    # coherent selector promotion remain separate completion gates.
-    print('[distro-buildroot] All selected individual packages published; '
-          'full managed-root closure and collection promotion NOT implemented.',
-          flush=True)
-    raise SelectionError('FS-004 package collection not accepted: managed-root closure proof and promotion pending')
+    # Independent production proof uses the ordinary Build package constructor,
+    # which verifies/resolves the metapackage, installs a fresh Manage root,
+    # authenticates that root and rebuilds Sed without access to Stage 1B.
+    # Both proof paths live in the Build workspace, never in --publish.
+    from build.native_closure import build_package
+    with _phase('independent Manage-installed Sed r1 rebuild'):
+        proof_work = Path(tempfile.mkdtemp(prefix='fs004-proof-work-', dir=workspace))
+        proof_repo = Path(tempfile.mkdtemp(prefix='fs004-proof-publish-', dir=workspace))
+        baseline_index = (publication / INDEX).read_bytes()
+        build_package('sed', proof_work, publication, proof_repo)
+        proof_records = verify_repository(proof_repo)['packages']
+        if (len(proof_records) != 1 or proof_records[0]['identity'] != {
+                'name': 'sed', 'version': '4.10', 'architecture': 'x86_64', 'revision': 1}):
+            raise SelectionError('independent proof repository must contain only Sed 4.10 r1')
+        bootstrap_sed = [r for r in final_records if r['identity']['name'] == 'sed']
+        if (len(bootstrap_sed) != 1 or
+                proof_records[0]['relationships'] != bootstrap_sed[0]['relationships']):
+            raise SelectionError('independent Sed installed relationships mismatch')
+        if (publication / INDEX).read_bytes() != baseline_index:
+            raise SelectionError('production proof changed the input package repository index')
+        verify_repository(publication)
+
+    print('[distro-buildroot] PASS: selected ordinary packages verified; '
+          'fresh Manage-installed native Sed r1 rebuild published and verified.', flush=True)
+    print(f'[distro-buildroot] Independent proof repository: {proof_repo}', flush=True)

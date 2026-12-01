@@ -213,5 +213,5 @@ def build_package(package: str, workspace: Path, repository: Path,
         raise SelectionError('published native package identity or relationships mismatch')
     print(f'[build] Published independently produced {package} {selected[package]} r1',
           flush=True)
-    print('[build] FS-004 completed-collection promotion and acceptance remain separate gates',
+    print('[build] Native package publication verified; FS-004 Acceptance remains separate',
           flush=True)
