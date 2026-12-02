@@ -12,9 +12,7 @@ import sys
 
 from manage.package import PackageError, create, verify
 from manage.repository import publish, verify_repository
-from manage.install import (install_package, install_candidate, install_prerequisites,
-                            install_toolchain_seed, install_native_linker_seed,
-                            install_native_compiler_seed, install_native_seven_provider)
+from manage.install import install_package
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,52 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     install.add_argument("--package", required=True)
     install.add_argument("--repo", required=True, type=Path)
     install.add_argument("--root", required=True, type=Path)
-    candidate = commands.add_parser("install-candidate", help="install unaccepted FS-004 candidate into an absent root")
-    candidate.add_argument("--repo", required=True, type=Path)
-    candidate.add_argument("--root", required=True, type=Path)
-    prerequisite = commands.add_parser('install-prerequisites',
-                                      help='install unaccepted FS-004 filesystem and Linux headers')
-    prerequisite.add_argument('--repo', required=True, type=Path)
-    prerequisite.add_argument('--root', required=True, type=Path)
-    seed = commands.add_parser('install-toolchain-seed',
-                               help='install unaccepted filesystem/Linux/Glibc native seed')
-    seed.add_argument('--repo', required=True, type=Path)
-    seed.add_argument('--root', required=True, type=Path)
-    linker = commands.add_parser('install-native-linker-seed',
-                                 help='install unaccepted filesystem/Linux/Glibc/Binutils closure')
-    linker.add_argument('--repo', required=True, type=Path)
-    linker.add_argument('--root', required=True, type=Path)
-    compiler = commands.add_parser('install-native-compiler-seed',
-                                   help='install unaccepted five-package native compiler seed')
-    compiler.add_argument('--repo', required=True, type=Path)
-    compiler.add_argument('--root', required=True, type=Path)
-    seven = commands.add_parser('install-native-seven-provider',
-                                help='install unaccepted seven-package native provider')
-    seven.add_argument('--repo', required=True, type=Path)
-    seven.add_argument('--root', required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.operation == 'install':
             root = install_package(args.repo, args.root, args.package)
             print(f'[manage] Installed {args.package} and dependencies into {root}', flush=True)
-        elif args.operation == 'install-native-seven-provider':
-            root = install_native_seven_provider(args.repo, args.root)
-            print(f'[manage] Installed unaccepted seven-package native provider {root}', flush=True)
-        elif args.operation == 'install-native-compiler-seed':
-            root = install_native_compiler_seed(args.repo, args.root)
-            print(f'[manage] Installed unaccepted native compiler seed {root}', flush=True)
-        elif args.operation == 'install-native-linker-seed':
-            root = install_native_linker_seed(args.repo, args.root)
-            print(f'[manage] Installed unaccepted native linker seed {root}', flush=True)
-        elif args.operation == 'install-toolchain-seed':
-            root = install_toolchain_seed(args.repo, args.root)
-            print(f'[manage] Installed unaccepted native toolchain seed {root}', flush=True)
-        elif args.operation == 'install-prerequisites':
-            root = install_prerequisites(args.repo, args.root)
-            print(f'[manage] Installed unaccepted prerequisite root {root}', flush=True)
-        elif args.operation == "install-candidate":
-            root = install_candidate(args.repo, args.root)
-            print(f"[manage] Installed unaccepted candidate {root}", flush=True)
         elif args.operation == "create":
             artifact = create(args.package, args.build)
             print(f"[manage] Created and verified {artifact}", flush=True)

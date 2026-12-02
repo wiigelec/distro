@@ -88,11 +88,7 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                repository_root: Path, selected_provider: Path,
                                source_repository: Path, manage: Path,
                                jobs: int, revision: int = 1,
-                               linux_headers: Path | None = None,
-                               native_seed: Path | None = None,
-                               native_linker_seed: Path | None = None,
-                               before_publish: Callable[[], None] | None = None,
-                               bootstrap_tools: Path | None = None) -> Path:
+                               before_publish: Callable[[], None] | None = None) -> Path:
     """Construct and publish exactly one package in the caller's verified root.
 
     The constructor has no repository skip logic, package-name branching,
@@ -114,12 +110,8 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
         raise SelectionError('refusing to reuse native package exchange')
     source, construction = prepare_native_package(step, build, cache, source_repository)
     execute_native_package(step, build, selected_provider, exchange / 'payload',
-                           jobs=jobs, source=source, construction=construction,
-                           linux_headers=linux_headers, native_seed=native_seed,
-                           native_linker_seed=native_linker_seed,
-                           bootstrap_tools=bootstrap_tools)
-    # Re-authenticate externally installed prerequisites *before* publishing.
-    # The Build->Manage exchange must not be published with changed inputs.
+                           jobs=jobs, source=source, construction=construction)
+    # Re-authenticate the provider before publication; never publish with changed inputs.
     if before_publish is not None:
         before_publish()
     _write_selection(exchange, step, revision=revision)

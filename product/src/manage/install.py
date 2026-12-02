@@ -68,31 +68,16 @@ def resolve_package(repo: Path, package: str) -> tuple[dict, ...]:
     return tuple(order)
 
 
-def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[dict, ...]:
-    """Legacy diagnostic selector; production uses ordinary resolve_package."""
-    if package != 'distro-buildroot':
-        raise PackageError('candidate installation requires distro-buildroot metapackage')
-    order = resolve_package(repo, package)
-    root_record = order[-1]
-    if root_record['paths'] or not root_record['relationships']:
-        raise PackageError('invalid metadata-only collection root')
-    direct = {r['name'] for r in root_record['relationships']}
-    actual = {r['identity']['name'] for r in order[:-1]}
-    if direct != actual or not direct or 'filesystem' not in direct:
-        raise PackageError('candidate collection differs from declared metapackage closure')
-    return order
-
-
 def _directory(root: Path, rel: str) -> Path:
     """Create or inspect a real directory without following any symlink ancestor."""
     node = root
     for part in rel.split('/'):
         node = node / part
         if node.is_symlink():
-            raise PackageError(f'candidate path has symlink ancestor: {rel}')
+            raise PackageError(f'installation path has symlink ancestor: {rel}')
         if node.exists():
             if not node.is_dir():
-                raise PackageError(f'candidate path has non-directory ancestor: {rel}')
+                raise PackageError(f'installation path has non-directory ancestor: {rel}')
         else:
             node.mkdir(mode=0o700)
     return node
@@ -148,7 +133,7 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
                 _directory(root, rel)
                 continue
             if rel in leaf_owners or rel in directory_modes or target.exists() or target.is_symlink():
-                raise PackageError(f'candidate leaf ownership conflict: {rel}')
+                raise PackageError(f'installation leaf ownership conflict: {rel}')
             if kind == 'file':
                 if not item.isfile() or item.size != record['size']:
                     raise PackageError(f'install archive file mismatch: {rel}')
@@ -174,14 +159,14 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
                     raise PackageError(f'install archive symlink mismatch: {rel}')
                 os.symlink(record['target'], target)
             else:
-                raise PackageError(f'unsupported candidate payload entry: {kind}')
+                raise PackageError(f'unsupported installation payload entry: {kind}')
             leaf_owners[rel] = identity
         if next(members, None) is not None:
             raise PackageError('install archive has undeclared trailing entries')
 
 
 def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
-                      *, status: str, selection: str) -> Path:
+                      *, selection: str) -> Path:
     """Install a previously resolved, verified package selection privately.
 
     The destination must not exist. Nothing is exposed on partial failure; a
@@ -192,16 +177,16 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
     destination = Path(destination).absolute()
     parent = _regular_directory(destination.parent)
     if destination.name in ('', '.', '..') or destination.exists() or destination.is_symlink():
-        raise PackageError('candidate destination must not exist')
+        raise PackageError('installation destination must not exist')
     if repo == parent or repo.is_relative_to(destination) or destination.is_relative_to(repo):
-        raise PackageError('candidate root must be outside repository')
+        raise PackageError('installation root must be outside repository')
     canonical_claims(list(records))
     lock = parent / ('.' + destination.name + '.install.lock')
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY |
                      getattr(os, 'O_NOFOLLOW', 0), 0o600)
     except FileExistsError as exc:
-        raise PackageError('candidate installation lock exists') from exc
+        raise PackageError('installation lock exists') from exc
     published = False
     try:
         with os.fdopen(fd, 'w') as handle:
@@ -249,7 +234,7 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             root.chmod(0o755)
             state = {
                 'schema_version': 1,
-                'status': status,
+                'status': 'installed',
                 'selection': selection,
                 'packages': [
                     {'identity': r['identity'], 'relationships': r['relationships'],
@@ -268,13 +253,13 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             _sync_dir(state_dir)
             _sync_dir(root)
             if destination.exists() or destination.is_symlink():
-                raise PackageError('candidate destination became occupied')
+                raise PackageError('installation destination became occupied')
             root.rename(destination)
             published = True
             _sync_dir(parent)
     except Exception as exc:
         if published:
-            raise PackageError('candidate root promoted; inspect state before retry') from exc
+            raise PackageError('installation root promoted; inspect state before retry') from exc
         raise
     finally:
         try:
@@ -282,242 +267,12 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             _sync_dir(parent)
         except OSError as exc:
             if published:
-                raise PackageError('candidate promoted but install lock cleanup failed') from exc
+                raise PackageError('installation promoted but install lock cleanup failed') from exc
             raise
     return destination
-
-
-def resolve_prerequisites(repo: Path) -> tuple[dict, ...]:
-    """Resolve only the selected FS-004 filesystem and Linux-headers prefix.
-
-    An incomplete prefix is not a shell, compiler, or native construction root.
-    It supplies independently packaged data for the bootstrap transition.
-    """
-    index = verify_repository(repo)
-    records = index['packages']
-    selected = {record['identity']['name']: record for record in records}
-    if not {'filesystem', 'linux'}.issubset(selected):
-        raise PackageError('prerequisite repository lacks filesystem or linux')
-    if sum(r['identity']['name'] == 'filesystem' for r in records) != 1 or sum(
-            r['identity']['name'] == 'linux' for r in records) != 1:
-        raise PackageError('ambiguous selected prerequisite identities')
-    if (selected['filesystem']['identity']['version'] != '1' or
-            selected['linux']['identity']['version'] != '7.1.8'):
-        raise PackageError('incorrect FS-004 prerequisite package versions')
-    if any(record['identity']['architecture'] != 'x86_64' for record in records):
-        raise PackageError('prerequisites must have x86_64 architecture')
-    fs = selected['filesystem']
-    linux = selected['linux']
-    if fs['relationships'] or linux['relationships'] != [
-            {'name': 'filesystem', 'version': '1'}]:
-        raise PackageError('prerequisites must form the exact installed dependency closure')
-    if not linux['paths'] or not all(
-            (p['path'].startswith('usr/include/') or
-             p['path'] in {'usr', 'usr/include'}) and
-            p['type'] in {'file', 'directory', 'symlink'}
-            for p in linux['paths']):
-        raise PackageError('Linux prerequisite is not a headers-only payload')
-    ordered = (fs, linux)
-    canonical_claims(list(ordered))
-    return ordered
-
-
-def install_prerequisites(repo: Path, destination: Path) -> Path:
-    """Install Manage-verified prerequisites without advertising full closure."""
-    records = resolve_prerequisites(repo)
-    return _install_selected(repo, destination, records,
-                             status='prerequisites-not-accepted',
-                             selection='filesystem+linux-headers')
 
 
 def install_package(repo: Path, destination: Path, package: str) -> Path:
     """Install the requested package and its dependencies into an absent root."""
     records = resolve_package(repo, package)
-    return _install_selected(repo, destination, records,
-                             status='installed', selection=package)
-
-
-def install_candidate(repo: Path, destination: Path) -> Path:
-    """Install the complete unaccepted distro-buildroot candidate."""
-    records = resolve_candidate(repo)
-    return _install_selected(repo, destination, records,
-                             status='candidate-not-accepted',
-                             selection='distro-buildroot')
-
-
-def resolve_toolchain_seed(repo: Path) -> tuple[dict, ...]:
-    """Select exact independently published filesystem, Linux and Glibc artifacts.
-
-    This three-package seed is *not* a runnable native toolchain or accepted
-    distro-buildroot. No relationship may be invented from bootstrap provenance.
-    """
-    index = verify_repository(repo)
-    records = index['packages']
-    chosen = {}
-    for record in records:
-        name = record['identity']['name']
-        if name in {'filesystem', 'linux', 'glibc'}:
-            if name in chosen:
-                raise PackageError(f'ambiguous toolchain seed package: {name}')
-            chosen[name] = record
-    if set(chosen) != {'filesystem', 'linux', 'glibc'}:
-        raise PackageError('toolchain seed requires selected filesystem, linux, glibc')
-    versions = {'filesystem': '1', 'linux': '7.1.8', 'glibc': '2.44'}
-    for name, version in versions.items():
-        identity = chosen[name]['identity']
-        if identity['version'] != version or identity['architecture'] != 'x86_64':
-            raise PackageError(f'wrong toolchain seed identity: {name}')
-    if chosen['filesystem']['relationships']:
-        raise PackageError('filesystem seed has installed dependencies')
-    if chosen['linux']['relationships'] != [{'name': 'filesystem', 'version': '1'}]:
-        raise PackageError('Linux seed relationship mismatch')
-    if chosen['glibc']['relationships'] != [
-            {'name': 'filesystem', 'version': '1'},
-            {'name': 'linux', 'version': '7.1.8'}]:
-        raise PackageError('Glibc seed relationship mismatch')
-    # The complete selected repository may also contain subsequently built
-    # artifacts. Resolve only the explicit, dependency-closed seed.
-    records = (chosen['filesystem'], chosen['linux'], chosen['glibc'])
-    canonical_claims(list(records))
-    return records
-
-
-def install_toolchain_seed(repo: Path, destination: Path) -> Path:
-    """Install the unaccepted three-package seed through Manage alone."""
-    return _install_selected(repo, destination, resolve_toolchain_seed(repo),
-                             status='toolchain-seed-not-accepted',
-                             selection='filesystem+linux+glibc')
-
-
-def resolve_native_linker_seed(repo: Path, *,
-                               _verified_index: dict | None = None) -> tuple[dict, ...]:
-    """Resolve the exact unaccepted filesystem/Linux/Glibc/Binutils closure.
-
-    Only published artifact records are authoritative. The installed Binutils
-    dependency edges come from its selected FS-004 manifest; Stage 1B compiler
-    provenance is never represented as a native installation relationship.
-    This is data/dependency staging, not a complete executable buildroot.
-    """
-    # An index supplied by the immediately enclosing Manage authentication
-    # has already undergone full artifact and ownership verification. Public
-    # callers still independently verify their repository here.
-    index = verify_repository(repo) if _verified_index is None else _verified_index
-    selected: dict[str, dict] = {}
-    names = {'filesystem', 'linux', 'glibc', 'binutils'}
-    for record in index['packages']:
-        name = record['identity']['name']
-        if name in names:
-            if name in selected:
-                raise PackageError(f'ambiguous native linker seed identity: {name}')
-            selected[name] = record
-    if set(selected) != names:
-        raise PackageError('native linker seed requires four published packages')
-    versions = {'filesystem': '1', 'linux': '7.1.8',
-                'glibc': '2.44', 'binutils': '2.47'}
-    for name, version in versions.items():
-        identity = selected[name]['identity']
-        if (identity['version'] != version or identity['architecture'] != 'x86_64'
-                or type(identity['revision']) is not int or identity['revision'] < 1):
-            raise PackageError(f'invalid native linker seed identity: {name}')
-    expected_relationships = {
-        'filesystem': [],
-        'linux': [{'name': 'filesystem', 'version': '1'}],
-        'glibc': [{'name': 'filesystem', 'version': '1'},
-                  {'name': 'linux', 'version': '7.1.8'}],
-        'binutils': [{'name': 'filesystem', 'version': '1'},
-                     {'name': 'glibc', 'version': '2.44'}],
-    }
-    for name, relationships in expected_relationships.items():
-        if selected[name]['relationships'] != relationships:
-            raise PackageError(f'native linker seed relationships differ: {name}')
-    # Preserve dependency order: filesystem first; the two independent
-    # prerequisites before Binutils. Manage still owns all installation IO.
-    ordered = tuple(selected[name] for name in
-                    ('filesystem', 'linux', 'glibc', 'binutils'))
-    canonical_claims(list(ordered))
-    return ordered
-
-
-def install_native_linker_seed(repo: Path, destination: Path) -> Path:
-    """Manage-install the unaccepted four-package native linker seed."""
-    return _install_selected(repo, destination, resolve_native_linker_seed(repo),
-                             status='native-linker-seed-not-accepted',
-                             selection='filesystem+linux+glibc+binutils')
-
-
-def resolve_native_compiler_seed(repo: Path, *,
-                                 _verified_index: dict | None = None) -> tuple[dict, ...]:
-    """Select exactly the published five-package compiler bootstrap closure.
-
-    This is not a runnable native buildroot: Bash, Make, Coreutils and other
-    tools remain absent. No Stage 1B file is imported into this root.
-    """
-    # Resolve the linker and compiler identities from one verified index.
-    # Never bypass verification for public resolver/install entry points.
-    index = verify_repository(repo) if _verified_index is None else _verified_index
-    base = resolve_native_linker_seed(repo, _verified_index=index)
-    gcc = [r for r in index['packages'] if r['identity']['name'] == 'gcc']
-    if len(gcc) != 1:
-        raise PackageError('native compiler seed needs exactly one GCC artifact')
-    compiler = gcc[0]
-    ident = compiler['identity']
-    if (ident['version'] != '16.2.0' or ident['architecture'] != 'x86_64'
-            or type(ident['revision']) is not int or ident['revision'] != 1):
-        raise PackageError('native compiler seed GCC identity mismatch')
-    expected = [
-        {'name': 'binutils', 'version': '2.47'},
-        {'name': 'filesystem', 'version': '1'},
-        {'name': 'glibc', 'version': '2.44'},
-        {'name': 'linux', 'version': '7.1.8'},
-    ]
-    if compiler['relationships'] != expected:
-        raise PackageError('native compiler seed GCC relationships mismatch')
-    selected = (*base, compiler)
-    canonical_claims(list(selected))
-    return selected
-
-
-def install_native_compiler_seed(repo: Path, destination: Path) -> Path:
-    """Manage-install the exact five-package seed, without claiming closure."""
-    return _install_selected(repo, destination, resolve_native_compiler_seed(repo),
-                             status='native-compiler-seed-not-accepted',
-                             selection='filesystem+linux+glibc+binutils+gcc')
-
-
-def resolve_native_seven_provider(repo: Path, *,
-                                  _verified_index: dict | None = None) -> tuple[dict, ...]:
-    """Select the published seven-package construction prefix, never a collection.
-
-    Internal callers may pass an index returned by verify_repository in their
-    own authentication boundary. Public calls always verify independently.
-    """
-    index = verify_repository(repo) if _verified_index is None else _verified_index
-    base = resolve_native_compiler_seed(repo, _verified_index=index)
-    chosen = {}
-    for record in index['packages']:
-        name = record['identity']['name']
-        if name in {'bash', 'make'}:
-            if name in chosen:
-                raise PackageError(f'ambiguous seven-provider package: {name}')
-            chosen[name] = record
-    if set(chosen) != {'bash', 'make'}:
-        raise PackageError('seven-package provider needs published Bash and Make')
-    for name, version in (('bash', '5.3'), ('make', '4.4.1')):
-        identity = chosen[name]['identity']
-        if identity != {'name': name, 'version': version,
-                        'architecture': 'x86_64', 'revision': 1}:
-            raise PackageError(f'seven-provider identity mismatch: {name}')
-        if chosen[name]['relationships'] != [
-                {'name': 'filesystem', 'version': '1'},
-                {'name': 'glibc', 'version': '2.44'}]:
-            raise PackageError(f'seven-provider relationships mismatch: {name}')
-    selected = (*base, chosen['bash'], chosen['make'])
-    canonical_claims(list(selected))
-    return selected
-
-
-def install_native_seven_provider(repo: Path, destination: Path) -> Path:
-    """Install an unaccepted seven-package Build provider through Manage."""
-    return _install_selected(repo, destination, resolve_native_seven_provider(repo),
-                             status='native-seven-provider-not-accepted',
-                             selection='filesystem+linux+glibc+binutils+gcc+bash+make')
+    return _install_selected(repo, destination, records, selection=package)

@@ -9,10 +9,6 @@ import sys
 from build.bootstrap.cross_toolchain import run_stage, selected_steps
 from build.bootstrap.cross_chroot import prepare_stage
 from build.bootstrap.distro_buildroot import run_diagnostic, run_stage as run_native_stage
-from build.native_bootstrap_prefix import run_bootstrap_prefix
-from build.native_glibc_transition import run_glibc_transition
-from build.native_binutils_transition import run_binutils_transition
-from build.native_gcc_transition import run_gcc_transition
 from build.native_production import run_package_production
 from build.native_closure import build_package
 from build.host_requirements import qualify_host
@@ -49,42 +45,6 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument('--root', required=True, type=Path, help='existing empty Build workspace')
     package.add_argument('--repo', required=True, type=Path, help='verified input Manage repository')
     package.add_argument('--publish', required=True, type=Path, help='output Manage repository')
-    prefix = commands.add_parser('distro-buildroot-prefix',
-                                 help='build only authenticated FS-004 filesystem and Linux headers')
-    prefix.add_argument('--root', type=Path, required=True,
-                        help='existing, empty construction workspace')
-    prefix.add_argument('--cross-chroot', type=Path, required=True,
-                        help='verified Stage 1B handoff archive')
-    prefix.add_argument('--source-repo', type=Path, required=True,
-                        help='selected source repository root')
-    prefix.add_argument('--revision', required=True,
-                        help='immutable source repository Git revision')
-    glibc = commands.add_parser('distro-buildroot-glibc',
-                                help='build Glibc using verified Stage 1B and Manage-installed Linux headers')
-    glibc.add_argument('--root', required=True, type=Path)
-    glibc.add_argument('--cross-chroot', required=True, type=Path)
-    glibc.add_argument('--source-repo', required=True, type=Path)
-    glibc.add_argument('--revision', required=True)
-    glibc.add_argument('--prerequisite-repo', required=True, type=Path)
-    glibc.add_argument('--prerequisite-root', required=True, type=Path)
-    binutils = commands.add_parser(
-        'distro-buildroot-binutils',
-        help='bootstrap native Binutils with Stage 1B tools and Manage-installed Glibc seed')
-    binutils.add_argument('--root', required=True, type=Path)
-    binutils.add_argument('--cross-chroot', required=True, type=Path)
-    binutils.add_argument('--source-repo', required=True, type=Path)
-    binutils.add_argument('--revision', required=True)
-    binutils.add_argument('--seed-repo', required=True, type=Path)
-    binutils.add_argument('--seed-root', required=True, type=Path)
-    gcc = commands.add_parser(
-        'distro-buildroot-gcc',
-        help='build native GCC 16.2.0 with authenticated Manage-installed linker seed')
-    gcc.add_argument('--root', required=True, type=Path)
-    gcc.add_argument('--cross-chroot', required=True, type=Path)
-    gcc.add_argument('--source-repo', required=True, type=Path)
-    gcc.add_argument('--revision', required=True)
-    gcc.add_argument('--linker-repo', required=True, type=Path)
-    gcc.add_argument('--linker-root', required=True, type=Path)
     args = parser.parse_args(argv)
     if args.operation == 'package':
         try:
@@ -92,46 +52,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, RuntimeError, ValueError) as exc:
             print(f'FAIL build --package {args.package}: {exc}', file=sys.stderr)
-            return 1
-    if args.operation == 'distro-buildroot-gcc':
-        try:
-            run_gcc_transition(
-                args.root, args.cross_chroot,
-                source_repository=args.source_repo, revision=args.revision,
-                linker_repository=args.linker_repo,
-                installed_linker=args.linker_root)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL distro-buildroot-gcc: {exc}', file=sys.stderr)
-            return 1
-    if args.operation == 'distro-buildroot-binutils':
-        try:
-            run_binutils_transition(
-                args.root, args.cross_chroot,
-                source_repository=args.source_repo, revision=args.revision,
-                seed_repository=args.seed_repo, installed_seed=args.seed_root)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL distro-buildroot-binutils: {exc}', file=sys.stderr)
-            return 1
-    if args.operation == 'distro-buildroot-glibc':
-        try:
-            run_glibc_transition(args.root, args.cross_chroot,
-                                 source_repository=args.source_repo, revision=args.revision,
-                                 prerequisite_repository=args.prerequisite_repo,
-                                 installed_prerequisites=args.prerequisite_root)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL distro-buildroot-glibc: {exc}', file=sys.stderr)
-            return 1
-    if args.operation == 'distro-buildroot-prefix':
-        try:
-            run_bootstrap_prefix(args.root, args.cross_chroot,
-                                 source_repository=args.source_repo,
-                                 revision=args.revision)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL distro-buildroot-prefix: {exc}', file=sys.stderr)
             return 1
     if args.operation == "distro-buildroot":
         try:

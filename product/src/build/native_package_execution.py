@@ -118,11 +118,7 @@ def prepare_native_package(step: NativePackageStep, build: Path, cache: Path,
 
 def execute_native_package(step: NativePackageStep, build: Path,
                            verified_root: Path, staging: Path, *, jobs: int,
-                           source: Path, construction: Path,
-                           linux_headers: Path | None = None,
-                           native_seed: Path | None = None,
-                           native_linker_seed: Path | None = None,
-                           bootstrap_tools: Path | None = None) -> dict:
+                           source: Path, construction: Path) -> dict:
     """Execute selected script in shared sandbox and inventory *independent* stage.
 
     Manage packaging/publication is deliberately absent. The restored root is
@@ -138,15 +134,8 @@ def execute_native_package(step: NativePackageStep, build: Path,
         raise SelectionError('native package stage/source/build directories invalid')
     if not isinstance(jobs, int) or isinstance(jobs, bool) or jobs < 1:
         raise SelectionError('native package parallelism must be positive')
-    if bootstrap_tools is not None:
-        # Bind destinations are empty directories only. Allocate these in the
-        # disposable Manage seed before taking its exact preservation snapshot.
-        from build.native_sandbox import _mountpoint
-        for mount_name in ('work', 'install', 'recipe'):
-            _mountpoint(verified_root, mount_name)
     started = time.monotonic()
     baseline = snapshot_imported_root(verified_root)
-    tools_baseline = snapshot_imported_root(bootstrap_tools) if bootstrap_tools is not None else None
     print(f'[distro-buildroot] {step.name} provider baseline: '
           f'{time.monotonic() - started:.1f}s', flush=True)
     try:
@@ -155,18 +144,13 @@ def execute_native_package(step: NativePackageStep, build: Path,
                           source_dir='/work/' + source.relative_to(build).as_posix(),
                           build_dir='/work/' + construction.relative_to(build).as_posix(),
                           package=step.name, version=step.version, step_id=step.name,
-                          target=TARGET, jobs=jobs, linux_headers=linux_headers,
-                          native_seed=native_seed,
-                          native_linker_seed=native_linker_seed,
-                          bootstrap_tools=bootstrap_tools)
+                          target=TARGET, jobs=jobs)
     finally:
         print(f'[distro-buildroot] {step.name} recipe elapsed: '
               f'{time.monotonic() - started:.1f}s', flush=True)
         started = time.monotonic()
         try:
             require_preserved_imports(verified_root, baseline)
-            if bootstrap_tools is not None:
-                require_preserved_imports(bootstrap_tools, tools_baseline)
         finally:
             print(f'[distro-buildroot] {step.name} provider preservation check: '
                   f'{time.monotonic() - started:.1f}s', flush=True)
