@@ -99,10 +99,13 @@ def prepare_native_package(step: NativePackageStep, build: Path, cache: Path,
     if step.source_kind == 'upstream' and step.step is not None:
         manifest = load_native_manifests()[step.name]
         return prepare_step(step.step, manifest, build, cache)
-    if step.name != 'filesystem' or step.source_kind != 'local' or step.step is not None:
+    if step.source_kind != 'local' or step.step is not None:
         raise SelectionError('unsupported native local source selection')
-    # The selected source files live in the verified repository, not this empty
-    # source directory. The filesystem Bash recipe does not consume source files.
+    manifest = load_native_manifests()[step.name]
+    if manifest.source.kind != 'local':
+        raise SelectionError('local source selection differs from manifest')
+    # The selected local definition is verified against Git before execution.
+    # FS-004 local recipes construct their payload in a fresh workspace.
     location = build / 'steps' / step.name
     if location.exists() or location.is_symlink():
         raise SelectionError('native package workspace already exists')

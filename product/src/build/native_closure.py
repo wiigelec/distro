@@ -16,7 +16,7 @@ from build.native_catalog import load_native_catalog
 from build.native_collection_controller import produce_one_native_package
 from build.native_managed_provider import authenticate_managed_candidate
 from build.native_manifest import load_native_manifests
-from build.native_package_execution import NativePackageStep
+from build.native_package_execution import NativePackageStep, selected_gcc_supplements
 from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
 from build.native_sandbox import _mountpoint, verify_staged_sed
 from build.selection import Source, Step, SelectionError, load_manifests, _yaml
@@ -214,12 +214,19 @@ def build_package(package: str, workspace: Path, repository: Path,
     binding = bindings[0]
     catalog = {s.name: s for s in load_native_catalog(CATALOG)}
     choice = catalog[package]
-    if choice.kind != 'upstream' or binding.checksum != choice.checksum:
-        raise SelectionError('production supports only selected verified upstream recipes')
+    if binding.checksum != choice.checksum:
+        raise SelectionError('production recipe binding checksum mismatch')
     relationships = tuple((item['name'], item['version']) for item in expected_relationships)
-    step = NativePackageStep(
-        Step(package, package, selected[package], binding.recipe, binding.checksum,
-             selected_gcc_supplements() if package == 'gcc' else {}), package, selected[package], binding.recipe, relationships, 'upstream')
+    if choice.kind == 'local':
+        source_step = None
+    elif choice.kind == 'upstream':
+        source_step = Step(package, package, selected[package], binding.recipe,
+                           binding.checksum,
+                           selected_gcc_supplements() if package == 'gcc' else {})
+    else:
+        raise SelectionError('unsupported selected source kind')
+    step = NativePackageStep(source_step, package, selected[package], binding.recipe,
+                             relationships, choice.kind)
     package_workspace = workspace / 'packages' / package
     package_workspace.mkdir(parents=True)
 

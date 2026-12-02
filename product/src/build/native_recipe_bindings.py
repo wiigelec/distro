@@ -67,6 +67,11 @@ def verify_native_recipe_revision(root: Path, revision: str) -> tuple[NativeReci
             raise SelectionError('native recipe is outside repository') from exc
         relative.append(rel)
     evidence = verify_local_source(Source('', 'git-tree', 'local', tuple(relative)), root, revision)
+    manifests = load_manifests(root / 'product/src/build/packages')
+    for binding in bindings:
+        manifest = manifests[binding.name]
+        if manifest.source.kind == 'local':
+            verify_local_source(manifest.source, root, revision)
     for binding, rel in zip(bindings, relative):
         if evidence[rel] != binding.recipe_sha256:
             raise SelectionError('native recipe content digest mismatch')
