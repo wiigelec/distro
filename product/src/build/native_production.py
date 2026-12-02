@@ -87,6 +87,12 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     steps = {step.name: step for step in plan.steps}
     if len(steps) != len(plan.steps):
         raise SelectionError('duplicate native package selection')
+    # The metapackage is an ordinary publication, but not a native recipe
+    # step. Authenticate its manifest-selected identity/relationships.
+    from build.native_closure import _validated_selection, _verify_repository_selection
+    selected, expected_relationships, metapackage = _validated_selection(source, revision)
+    if set(selected) != set(steps) or any(steps[n].version != v for n, v in selected.items()):
+        raise SelectionError('bootstrap steps differ from reviewed package selection')
     jobs = _host_jobs()
     if not publication.exists():
         publication.mkdir()
@@ -107,9 +113,17 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     else:
         records = []
     published = {}
+    metapackage_present = False
     for record in records:
         ident = record['identity']
         name = ident['name']
+        if name == metapackage['identity']['name']:
+            if (metapackage_present or ident != metapackage['identity']
+                    or record['relationships'] != metapackage['relationships']
+                    or record['paths']):
+                raise SelectionError('published metapackage differs from manifest selection')
+            metapackage_present = True
+            continue
         if name not in steps or name in published:
             raise SelectionError(f'unselected or duplicate published native package: {name}')
         expected = {'name': name, 'version': steps[name].version,
@@ -169,8 +183,10 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
 
     with _phase('Manage repository final full verification'):
         final_records = verify_repository(publication)['packages']
-    if len(final_records) != len(plan.steps):
-        raise SelectionError('FS-004 collection incomplete: not all selected packages are published')
+    if len(final_records) != len(plan.steps) + 1:
+        raise SelectionError('FS-004 package repository incomplete: expected 19 payload packages plus metapackage')
+    if not _verify_repository_selection(publication, selected, expected_relationships, metapackage):
+        raise SelectionError('published distro-buildroot metapackage is missing')
 
     # Independent production proof uses the ordinary Build package constructor,
     # which verifies/resolves the metapackage, installs a fresh Manage root,
