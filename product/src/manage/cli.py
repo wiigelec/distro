@@ -12,7 +12,7 @@ import sys
 
 from manage.package import PackageError, create, verify
 from manage.repository import publish, verify_repository
-from manage.install import (install_candidate, install_prerequisites,
+from manage.install import (install_package, install_candidate, install_prerequisites,
                             install_toolchain_seed, install_native_linker_seed,
                             install_native_compiler_seed, install_native_seven_provider)
 
@@ -32,6 +32,10 @@ def main(argv: list[str] | None = None) -> int:
                      help="source exchange holding created artifact and selection.json (FS-003 required locator)")
     repo_check = commands.add_parser("verify-repo", help="independently verify a local repository")
     repo_check.add_argument("--repo", required=True, type=Path)
+    install = commands.add_parser("install", help="install a package and its dependencies into an absent root")
+    install.add_argument("--package", required=True)
+    install.add_argument("--repo", required=True, type=Path)
+    install.add_argument("--root", required=True, type=Path)
     candidate = commands.add_parser("install-candidate", help="install unaccepted FS-004 candidate into an absent root")
     candidate.add_argument("--repo", required=True, type=Path)
     candidate.add_argument("--root", required=True, type=Path)
@@ -57,7 +61,10 @@ def main(argv: list[str] | None = None) -> int:
     seven.add_argument('--root', required=True, type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.operation == 'install-native-seven-provider':
+        if args.operation == 'install':
+            root = install_package(args.repo, args.root, args.package)
+            print(f'[manage] Installed {args.package} and dependencies into {root}', flush=True)
+        elif args.operation == 'install-native-seven-provider':
             root = install_native_seven_provider(args.repo, args.root)
             print(f'[manage] Installed unaccepted seven-package native provider {root}', flush=True)
         elif args.operation == 'install-native-compiler-seed':

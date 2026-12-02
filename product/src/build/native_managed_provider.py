@@ -1,8 +1,7 @@
-"""Authenticated Manage-installed candidate as a production native Build provider.
+"""Authenticate the Manage-installed native Build provider.
 
-This authenticates a candidate for construction diagnostics; it NEVER promotes
-or labels that candidate as an accepted distro-buildroot collection.
 The repository index and installed ownership state must agree with disk bytes.
+This gate does not perform repository-level Acceptance or prove runtime closure.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ import stat
 from build.selection import SelectionError
 from manage.package import _parse_json, _regular_directory, PackageError
 from manage.repository import verify_repository
-from manage.install import (resolve_candidate, resolve_prerequisites,
+from manage.install import (resolve_package, resolve_candidate, resolve_prerequisites,
                             resolve_toolchain_seed, resolve_native_linker_seed,
                             resolve_native_compiler_seed, resolve_native_seven_provider,
                             STATE_DIR, STATE_NAME)
@@ -59,6 +58,8 @@ def _authenticate_managed_root(root: Path, repository: Path, *,
         if set(state) != {'schema_version', 'status', 'selection', 'packages'}:
             raise PackageError('unsupported Manage installed-state fields')
         authorities = {
+            'installed': ('installed', 'distro-buildroot',
+                          lambda repo: resolve_package(repo, 'distro-buildroot')),
             'candidate': ('candidate-not-accepted', 'distro-buildroot', resolve_candidate),
             'prerequisites': ('prerequisites-not-accepted', 'filesystem+linux-headers',
                               resolve_prerequisites),
@@ -168,6 +169,11 @@ def _authenticate_managed_root(root: Path, repository: Path, *,
         return ManagedCandidateProvider(root, repository, identities)
     except (PackageError, OSError, ValueError, TypeError, KeyError) as exc:
         raise SelectionError(f'Manage-installed provider authentication failed: {exc}') from exc
+
+def authenticate_installed_buildroot(root: Path, repository: Path) -> ManagedCandidateProvider:
+    """Authenticate the ordinary Manage-installed distro-buildroot selection."""
+    return _authenticate_managed_root(root, repository, selection_kind='installed')
+
 
 def authenticate_managed_candidate(root: Path, repository: Path) -> ManagedCandidateProvider:
     """Authenticate an installed, complete but unaccepted collection candidate."""

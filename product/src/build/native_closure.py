@@ -14,7 +14,7 @@ from build.bootstrap.cross_toolchain import _host_jobs
 from build.local_provenance import verify_local_source
 from build.native_catalog import load_native_catalog
 from build.native_collection_controller import produce_one_native_package
-from build.native_managed_provider import authenticate_managed_candidate
+from build.native_managed_provider import authenticate_installed_buildroot
 from build.native_manifest import load_native_manifests
 from build.native_package_execution import NativePackageStep, selected_gcc_supplements
 from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
@@ -201,10 +201,11 @@ def build_package(package: str, workspace: Path, repository: Path,
 
     installed = workspace / 'managed-root'
     manage = source / 'product/scripts/manage'
-    _run_manage(manage, 'install-candidate', '--repo', str(repository), '--root', str(installed))
+    _run_manage(manage, 'install', '--package', META_NAME,
+                '--repo', str(repository), '--root', str(installed))
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
-    initial = authenticate_managed_candidate(installed, repository)
+    initial = authenticate_installed_buildroot(installed, repository)
     if len(initial.identities) != len(selected) + 1:
         raise SelectionError('installed managed closure does not match source selection')
     bindings = [b for b in verify_native_recipe_revision(source, revision)
@@ -231,7 +232,7 @@ def build_package(package: str, workspace: Path, repository: Path,
     package_workspace.mkdir(parents=True)
 
     def before_publication() -> None:
-        after = authenticate_managed_candidate(installed, repository)
+        after = authenticate_installed_buildroot(installed, repository)
         if after.identities != initial.identities or after.root != initial.root:
             raise SelectionError('Manage-installed provider changed during production')
         if package == 'sed':

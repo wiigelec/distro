@@ -1,8 +1,7 @@
-"""Manage candidate-only dependency closure and fresh-root installation.
+"""Manage dependency resolution and fresh-root package installation.
 
-An installed candidate is NOT an accepted distro-buildroot collection. Only a
-future independent closure gate can promote a completed collection selection.
-No host package installer or tar extraction into an existing root is used.
+Installed state records the completed package operation, not repository-level
+Acceptance. No host package installer or extraction into an existing root is used.
 """
 from __future__ import annotations
 
@@ -27,24 +26,20 @@ def _identity_key(record: dict) -> tuple:
     return (identity['name'], identity['version'], identity['architecture'], identity['revision'])
 
 
-def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[dict, ...]:
-    """Resolve exact immutable records from a verified Manage repository.
+def resolve_package(repo: Path, package: str) -> tuple[dict, ...]:
+    """Resolve one unambiguous package and its declared installed closure.
 
-    Ambiguous package versions/revisions, missing edges, and cycles fail closed.
-    This resolution does not advertise an accepted collection selector.
+    Repository integrity, versions, architectures, cycles and ownership are
+    checked before installation. Dependencies precede their dependents.
     """
     index = verify_repository(repo)
     records = index['packages']
     by_name: dict[str, list[dict]] = {}
     for record in records:
         by_name.setdefault(record['identity']['name'], []).append(record)
-    if package != 'distro-buildroot':
-        raise PackageError('candidate installation requires distro-buildroot metapackage')
     if not by_name.get(package) or len(by_name[package]) != 1:
-        raise PackageError('missing or ambiguous candidate metapackage')
+        raise PackageError(f'missing or ambiguous selected package: {package}')
     root_record = by_name[package][0]
-    if root_record['paths'] or not root_record['relationships']:
-        raise PackageError('invalid metadata-only collection root')
     visiting: set[str] = set()
     finished: set[str] = set()
     order: list[dict] = []
@@ -56,9 +51,9 @@ def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[di
             raise PackageError(f'missing or ambiguous selected dependency: {name} {version}')
         record = options[0]
         if record['identity']['architecture'] != target_arch:
-            raise PackageError(f'mixed architectures in candidate: {name}')
+            raise PackageError(f'mixed architectures in installation: {name}')
         if name in visiting:
-            raise PackageError(f'candidate dependency cycle at {name}')
+            raise PackageError(f'installed dependency cycle at {name}')
         if name in finished:
             return
         visiting.add(name)
@@ -69,19 +64,23 @@ def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[di
         order.append(record)
 
     visit(package, root_record['identity']['version'])
-    # The root metapackage's verified installed relationships are the selected
-    # collection authority. Manage does not infer or independently hard-code
-    # a Stage 1C inventory from the package-list or construction history.
-    direct = {r['name'] for r in root_record['relationships']}
-    actual = {r['identity']['name'] for r in order if r['identity']['name'] != package}
-    if direct != actual or not direct or 'filesystem' not in direct:
-        raise PackageError('candidate collection differs from declared metapackage closure')
-    # Filesystem owns the selected directory/link policy before any other
-    # payload is materialized, regardless of otherwise valid topo tie-breaks.
-    filesystem = next(r for r in order if r['identity']['name'] == 'filesystem')
-    order = [filesystem] + [r for r in order if r is not filesystem]
     canonical_claims(order)  # Preflight all ownership before a private root exists.
     return tuple(order)
+
+
+def resolve_candidate(repo: Path, package: str = 'distro-buildroot') -> tuple[dict, ...]:
+    """Legacy diagnostic selector; production uses ordinary resolve_package."""
+    if package != 'distro-buildroot':
+        raise PackageError('candidate installation requires distro-buildroot metapackage')
+    order = resolve_package(repo, package)
+    root_record = order[-1]
+    if root_record['paths'] or not root_record['relationships']:
+        raise PackageError('invalid metadata-only collection root')
+    direct = {r['name'] for r in root_record['relationships']}
+    actual = {r['identity']['name'] for r in order[:-1]}
+    if direct != actual or not direct or 'filesystem' not in direct:
+        raise PackageError('candidate collection differs from declared metapackage closure')
+    return order
 
 
 def _directory(root: Path, rel: str) -> Path:
@@ -101,7 +100,7 @@ def _directory(root: Path, rel: str) -> Path:
 
 def _install_payload(archive: Path, records: list[dict], root: Path,
                      directory_modes: dict[str, int], leaf_owners: dict[str, tuple],
-                     identity: tuple, *, filesystem: bool = False,
+                     identity: tuple, *, filesystem: bool = False, merged_usr: bool = False,
                      expected_metadata: dict | None = None) -> None:
     """Verify and materialize each selected payload in one XZ decode.
 
@@ -127,7 +126,9 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
             # Only filesystem itself creates the literal selected alias links.
             # Other packages install through approved aliases into canonical
             # /usr paths, never by traversing a symlink on the host filesystem.
-            rel = raw if filesystem and raw in LINKS else canonical_path(raw)
+            # Without the selected filesystem package, preserve literal paths.
+            rel = (canonical_path(raw) if merged_usr and not (filesystem and raw in LINKS)
+                   else raw)
             kind = record['type']
             parts = rel.split('/')
             for n in range(1, len(parts)):
@@ -204,17 +205,18 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
     published = False
     try:
         with os.fdopen(fd, 'w') as handle:
-            handle.write('Manage candidate-only install\n')
+            handle.write('Manage package install\n')
             handle.flush()
             os.fsync(handle.fileno())
         # Private root shares a filesystem with the final destination.
-        with tempfile.TemporaryDirectory(dir=parent, prefix='.candidate-root-') as private:
+        with tempfile.TemporaryDirectory(dir=parent, prefix='.manage-root-') as private:
             root = Path(private) / 'root'
             root.mkdir(mode=0o700)
             modes: dict[str, int] = {}
             leaves: dict[str, tuple] = {}
             # Snapshot all intended canonical ownership before any writes.
             canonical_claims(list(records))
+            merged_usr = any(r['identity']['name'] == 'filesystem' for r in records)
             for record in records:
                 key = _identity_key(record)
                 artifact = repo / ARTIFACTS / record['artifact']['filename']
@@ -224,7 +226,7 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
                 }
                 _install_payload(artifact, record['paths'], root, modes, leaves, key,
                                  filesystem=record['identity']['name'] == 'filesystem',
-                                 expected_metadata=expected_metadata)
+                                 merged_usr=merged_usr, expected_metadata=expected_metadata)
                 # Compressed SHA-256 binds the installed bytes to the exact
                 # previously verified Manage artifact. Never accept an archive
                 # that was replaced between repository verification and install.
@@ -326,6 +328,13 @@ def install_prerequisites(repo: Path, destination: Path) -> Path:
     return _install_selected(repo, destination, records,
                              status='prerequisites-not-accepted',
                              selection='filesystem+linux-headers')
+
+
+def install_package(repo: Path, destination: Path, package: str) -> Path:
+    """Install the requested package and its dependencies into an absent root."""
+    records = resolve_package(repo, package)
+    return _install_selected(repo, destination, records,
+                             status='installed', selection=package)
 
 
 def install_candidate(repo: Path, destination: Path) -> Path:
