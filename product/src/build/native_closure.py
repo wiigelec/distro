@@ -103,6 +103,34 @@ def _verify_repository_selection(repository: Path, selected: dict,
     return META_NAME in by_name
 
 
+
+def publish_buildroot_metapackage(*, workspace: Path, repository: Path,
+                                  manage: Path, selection: dict) -> None:
+    """Publish one manifest-derived, payload-free ordinary package via Manage.
+
+    Caller authenticates selection against the selected Git revision and verifies
+    all payload packages before reaching this step. No alternate archive writer.
+    """
+    if selection.get('identity') != {
+            'name': META_NAME, 'version': META_VERSION,
+            'architecture': 'x86_64', 'revision': 1}:
+        raise SelectionError('invalid selected buildroot metapackage identity')
+    if not selection.get('relationships'):
+        raise SelectionError('missing manifest-derived metapackage relationships')
+    exchange = workspace / 'packages' / META_NAME / 'exchange' / META_NAME
+    if exchange.exists() or exchange.is_symlink():
+        raise SelectionError('refusing to reuse metapackage exchange')
+    exchange.mkdir(parents=True)
+    (exchange / 'payload').mkdir()
+    (exchange / 'selection.json').write_bytes(_json_bytes(selection))
+    for arguments in (
+            ('create', '--package', META_NAME, '--build', str(exchange)),
+            ('publish', '--package', META_NAME, '--repo', str(repository),
+             '--build', str(exchange)),
+            ('verify-repo', '--repo', str(repository))):
+        _run_manage(manage, *arguments)
+
+
 def build_package(package: str, workspace: Path, repository: Path,
                   publication: Path) -> None:
     """Produce one selected native package through a fresh managed root.

@@ -181,6 +181,27 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         print(f'[distro-buildroot] Published verified native {step.name} '
               f'{step.version}', flush=True)
 
+    # The metapackage has no compiled payload and therefore no native recipe
+    # step. Publish it using the same ordinary Manage create/publish interface.
+    # Do not publish it until all nineteen payload identities have verified.
+    from build.native_closure import publish_buildroot_metapackage
+    if not metapackage_present:
+        with _phase('publish ordinary distro-buildroot metapackage'):
+            if len(published) != len(steps):
+                # Newly built steps are absent from the initial reuse map.
+                # Verify the current full payload set from repository bytes.
+                current = verify_repository(publication)['packages']
+                payload_names = {r['identity']['name'] for r in current}
+                if payload_names != set(steps) or len(current) != len(steps):
+                    raise SelectionError('cannot publish metapackage before all payloads')
+            else:
+                current = verify_repository(publication)['packages']
+                if len(current) != len(steps):
+                    raise SelectionError('unexpected package records before metapackage publication')
+            publish_buildroot_metapackage(workspace=workspace,
+                                          repository=publication, manage=manage,
+                                          selection=metapackage)
+
     with _phase('Manage repository final full verification'):
         final_records = verify_repository(publication)['packages']
     if len(final_records) != len(plan.steps) + 1:
