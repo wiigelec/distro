@@ -39,7 +39,7 @@ Package creation and application reject unsafe paths, inappropriate archive memb
 
 The initial repository may be a local directory containing package artifacts and an authoritative index; no package server or remote transport is required merely to bootstrap. The index is the publication authority for selectable package identities and their corresponding verified artifacts. Publication must not expose a package index entry before its referenced artifact is complete and integrity-verifiable. A failed publication must not leave an authoritative index that points to absent, incomplete, or unverified artifacts. Replacing an existing published selection must not invalidate the previously usable selection before the replacement is ready.
 
-The initial Bootstrap collection is a coherent selectable `distro-buildroot` environment only after its package closure has been published and independently verified as usable. Individually valid packages may be created or published before this gate, but an incomplete or unverified collection must not be presented as a completed, selectable `distro-buildroot` environment. Verification may operate on an isolated candidate collection before that collection is made authoritative; this is not an alternate package format or publisher. The exact visibility and promotion mechanism is left to Planning. Failure must preserve the last usable authoritative selection, if one exists.
+The initial Bootstrap output consists of ordinary published package artifacts and their authoritative repository records. A complete, usable buildroot is established by verifying and resolving the selected package dependencies, safely installing them into a fresh managed root, and executing the required representative production workload. This is a Build verification result, not another kind of Manage-published object or a second repository-selection authority. A partially published repository may contain independently valid packages, but a failed Bootstrap operation must not report overall success. Manage must always reject missing, conflicting, or corrupt packages when resolving or installing the selected dependencies. The package index remains the sole publication authority for ordinary packages.
 
 Manage owns both `create` and `publish` as distinct operations under DP-004. Build may orchestrate those operations but does not implement an alternative publisher. Exact repository files, index serialization, concurrency policy and atomic-update mechanisms are left to Planning when required.
 
@@ -51,7 +51,7 @@ A package database and a target's installed-state database have distinct authori
 
 ## Bootstrap metapackages
 
-A metapackage is an ordinary package identity with no required payload and dependency relationships that select a coherent package collection. `distro-buildroot` is such a metapackage. Its dependency meaning originates in its authoritative manifest, and its concrete selected closure is resolved through the same package model as other packages. It is not a chroot archive or a separate construction engine.
+A metapackage is an ordinary package identity with no required payload and dependency relationships that select other packages. `distro-buildroot` is such a package. Its dependency meaning originates in its authoritative manifest and is resolved through the same package model as any other package. A metapackage does not represent a special publication state, completed-collection selector, chroot archive, or separate construction engine.
 
 ## Design limits
 
