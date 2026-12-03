@@ -30,6 +30,8 @@ from fs004_tasks import (
     production_dispatch_contract as fs004_production_dispatch,
     payload_policy_contract as fs004_payload_policy,
     publication_integrity_contract as fs004_publication_integrity,
+    qualified_host_evidence_contract as fs004_qualified_host_evidence,
+    traceability_contract as fs004_traceability,
 )
 
 TASKS: dict[str, Callable[[], bool | None]] = {
@@ -40,6 +42,8 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs004-production-dispatch": fs004_production_dispatch,
     "fs004-payload-policy": fs004_payload_policy,
     "fs004-publication-integrity": fs004_publication_integrity,
+    "fs004-qualified-host-evidence": fs004_qualified_host_evidence,
+    "fs004-traceability": fs004_traceability,
     "fs003-invocation-selection": fs003_invocation_selection,
     "fs003-import-workspace": fs003_import_workspace,
     "fs003-native-staging": fs003_native_staging,

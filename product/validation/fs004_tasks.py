@@ -306,3 +306,98 @@ def publication_integrity_contract() -> bool:
     """Retain ordinary publication interruption and ownership coverage."""
     from fs003_tasks import publication_integrity_contract as ordinary_contract
     return ordinary_contract()
+
+def qualified_host_evidence_contract() -> bool:
+    """Check the recorded evidence, not replay the qualified-host build."""
+    path = ROOT / 'product/validation/fs004-qualified-host-evidence.json'
+    try:
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != 'ef3c0cb9be13baf689b057891c521472014ca49fa9acf1c2b140adb2af81ce62':
+            return False
+        data = json.loads(raw)
+        clean = data['clean_production']
+        standalone = data['standalone_production']
+        elf = data['elf_audit']
+        output = data['representative_output']
+        negative = data['negative_tests']
+        return (
+            data['functional_set'] == 'FS-004'
+            and data['source_revision'] == '1f535a1b3f329478671dc1edd781e3b9a724347d'
+            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
+            and clean['published_payloads_reused'] == 0
+            and clean['payload_packages_published'] == 19
+            and len(clean['artifact_sha256']) == 20
+            and clean['controller_pass_marker_observed'] is True
+            and clean['shell_exit_status'] is None
+            and standalone['exit_status'] == 0
+            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
+            and standalone['verified_installed_packages'] == 20
+            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
+            and standalone['output'] == clean['independent_proof']
+            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
+            and elf['reported_files_checked'] > 0
+            and elf['reported_failures'] == 0
+            and elf['reported_pipeline_statuses'] == [0, 0]
+            and output['staged_executable_sha256'] == output['published_executable_sha256']
+            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
+            and output['archive_member'] == 'payload/usr/bin/sed'
+            and output['archive_member_mode'] == 0o755
+            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
+            and output['needed'] == ['libc.so.6']
+            and output['functional_substitution_passed'] is True
+            and output['published_repository_verified'] is True
+            and output['verified_provider_packages'] == 20
+            and output['runtime_pipeline_statuses'] == output['correspondence_pipeline_statuses'] == [0, 0]
+            and negative['input_index_preserved'] is True
+            and negative['verified_original_packages'] == 20
+            and negative['pipeline_statuses'] == [0, 0]
+            and len(data['supplemental_transcript_sha256']) == 5
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def traceability_contract() -> bool:
+    """Require exact active mechanical coverage, without binding semantic-only requirements."""
+    import re
+    from validate_product import TASKS, manifest_tasks
+    try:
+        spec = (ROOT / 'product/specs/FS-004-stage1c-native-buildroot-completion.md').read_text(encoding='utf-8')
+        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
+        sections = re.split(r'(?=^### FS-004-NR-\d{3})', spec, flags=re.M)
+        classified = {}
+        active = set()
+        for section in sections:
+            match = re.match(r'### (FS-004-NR-\d{3})', section)
+            if not match:
+                continue
+            name = match.group(1)
+            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
+            state = re.findall(r'^\*\*State: (Active|Inactive)\*\*$', section, re.M)
+            if name in classified or len(classification) != 1 or len(state) != 1:
+                return False
+            classified[name] = classification[0]
+            if state[0] == 'Active' and classification[0] in ('M', 'B'):
+                active.add(name)
+        expected = {f'FS-004-NR-{n:03d}': ('S' if n in (16, 17) else 'M' if n == 15 else 'B') for n in range(1, 20)}
+        if classified != expected:
+            return False
+        bound = {}
+        for binding in bindings:
+            name = binding['requirement']
+            if not name.startswith('FS-004-'):
+                continue
+            required = binding['tasks']
+            if name in bound or not required or len(required) != len(set(required)):
+                return False
+            if not all(t in TASKS and t.startswith('fs004-') for t in required):
+                return False
+            bound[name] = required
+        if set(bound) != active:
+            return False
+        if 'FS-004-NR-015' in active and bound['FS-004-NR-015'] != ['fs004-traceability']:
+            return False
+        scheduled = set(manifest_tasks())
+        return all(set(required) <= scheduled for required in bound.values())
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
