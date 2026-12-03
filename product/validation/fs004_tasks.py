@@ -257,3 +257,52 @@ with patch('build.cli.run_package_production') as bootstrap:
 with patch('build.cli.run_package_production',side_effect=RuntimeError('injected failure')):
     assert main(args)!=0
 ''')
+
+
+
+def payload_policy_contract() -> bool:
+    """Exercise the real shared constructor with a simulated recipe boundary."""
+    return _check('''
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from build.native_collection_controller import produce_one_native_package
+from build.native_package_execution import NativePackageStep
+from build.selection import SelectionError
+import json
+with TemporaryDirectory(prefix='fs004-payload-') as d:
+    base=Path(d).resolve(); provider=base/'provider';provider.mkdir()
+    manage=base/'manage';manage.touch(); repo=base/'repo';repo.mkdir()
+    (provider/'sentinel').write_text('unchanged')
+    for i,(policy,emit,mutate,success) in enumerate([
+            ('empty',False,False,True),('required',True,False,True),
+            ('empty',True,False,False),('required',False,False,False),
+            ('required',True,True,False)]):
+        work=base/str(i);work.mkdir()
+        step=NativePackageStep(None,'sample','1',base/'recipe',(), 'local',policy)
+        def prepare(step,build,cache,repository):
+            source=build/'source'; construction=build/'construction'
+            source.mkdir();construction.mkdir();return source,construction
+        def recipe(build,root,stage,selected,**kwargs):
+            if emit:(stage/'output').write_text('payload')
+            if mutate:(root/'sentinel').write_text('modified')
+        with patch('build.native_collection_controller.prepare_native_package',side_effect=prepare), patch('build.native_package_execution.run_native_recipe',side_effect=recipe) as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
+            try:
+                exchange=produce_one_native_package(step,workspace=work,repository_root=repo,selected_provider=provider,source_repository=base,manage=manage,jobs=1)
+            except (SelectionError,RuntimeError,ValueError):
+                assert not success
+                publish.assert_not_called()
+            else:
+                assert success
+                publish.assert_called_once()
+                assert bool(list((exchange/'payload').iterdir()))==emit
+                assert json.loads((exchange/'selection.json').read_text())['identity']['name']=='sample'
+            execute.assert_called_once()
+        (provider/'sentinel').write_text('unchanged')
+''')
+
+
+def publication_integrity_contract() -> bool:
+    """Retain ordinary publication interruption and ownership coverage."""
+    from fs003_tasks import publication_integrity_contract as ordinary_contract
+    return ordinary_contract()
