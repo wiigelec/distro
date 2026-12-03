@@ -373,11 +373,11 @@ def traceability_contract() -> bool:
                 continue
             name = match.group(1)
             classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
-            state = re.findall(r'^\*\*State: (Active|Inactive)\*\*$', section, re.M)
-            if name in classified or len(classification) != 1 or len(state) != 1:
+            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
+            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
                 return False
             classified[name] = classification[0]
-            if state[0] == 'Active' and classification[0] in ('M', 'B'):
+            if not state and classification[0] in ('M', 'B'):
                 active.add(name)
         expected = {f'FS-004-NR-{n:03d}': ('S' if n in (16, 17) else 'M' if n == 15 else 'B') for n in range(1, 20)}
         if classified != expected:
