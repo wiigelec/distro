@@ -17,7 +17,20 @@ ROOT = Path(__file__).resolve().parents[2]
 def selection_contract() -> bool:
     return _check('''
 from dataclasses import replace
-from build.native_catalog import VERSIONS, load_native_catalog
+from build.native_catalog import load_native_catalog
+VERSIONS = {
+    'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
+    'grep': '3.12', 'gawk': '5.4.0', 'make': '4.4.1',
+    'diffutils': '3.12', 'tar': '1.35', 'binutils': '2.47',
+    'gcc': '16.2.0', 'linux': '7.1.8', 'glibc': '2.44',
+    'findutils': '4.10.0',
+    'rsync': '3.5.2',
+    'gzip': '1.15',
+    'm4': '1.4.21',
+    'bison': '3.8.2',
+    'python': '3.13.11',
+
+}
 from build.native_manifest import CATALOG, load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import inspect_native_recipe_bindings
 from build.native_selection import resolve_native_dependencies

@@ -69,6 +69,7 @@ class Manifest:
     build_link_dependencies: tuple[str, ...] = ()
     runtime_dependencies: tuple[str, ...] = ()
     native: NativeCategories | None = None
+    categorized: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,7 +151,8 @@ def load_manifests(directory: Path) -> dict[str, Manifest]:
         found[name] = Manifest(name, _source(d["source"]), tuple(deps), tuple(hosts),
                                {k: _source(v) for k,v in supp.items()},
                                categorized["build_tools"], categorized["build_link_dependencies"],
-                               categorized["runtime_dependencies"], native_categories)
+                               categorized["runtime_dependencies"], native_categories,
+                               all(field in d for field in categories))
     if not found:
         raise SelectionError("no package manifests")
     return found

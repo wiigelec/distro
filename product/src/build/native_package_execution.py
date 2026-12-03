@@ -33,28 +33,6 @@ class NativePackageStep:
     source_kind: str
 
 
-def selected_gcc_supplements(path: Path = STAGE1B) -> dict[str, tuple[str, str]]:
-    """Read accepted upstream supplement pins; never synthesize checksum bytes."""
-    steps = _yaml(path).get('steps')
-    if not isinstance(steps, list):
-        raise SelectionError('invalid Stage 1B supplement authority')
-    matching = [s for s in steps if isinstance(s, dict) and s.get('id') == 'native-gcc'
-                and s.get('name') == 'gcc' and s.get('version') == '16.2.0']
-    if len(matching) != 1 or set(matching[0].get('supplements', {})) != {'gmp', 'mpfr', 'mpc'}:
-        raise SelectionError('missing authoritative Stage 1B GCC supplement pins')
-    output = {}
-    for name, item in matching[0]['supplements'].items():
-        if not isinstance(item, dict) or set(item) != {'version', 'checksum'}:
-            raise SelectionError('invalid GCC supplement selection')
-        version, digest = item['version'], item['checksum']
-        if not isinstance(version, str) or not isinstance(digest, str) or len(digest) != 64:
-            raise SelectionError('invalid GCC supplement identity')
-        try: int(digest, 16)
-        except ValueError as exc: raise SelectionError('invalid GCC supplement checksum') from exc
-        output[name] = (version, digest.lower())
-    return output
-
-
 def plan_native_package_steps(repository: Path, revision: str, *,
                               verified_imported: Mapping[str, str]) -> tuple[NativePackageStep, ...]:
     """Plan an immutable recipe/identity schedule; no host or target execution.
@@ -72,9 +50,6 @@ def plan_native_package_steps(repository: Path, revision: str, *,
     by_name = {binding.name: binding for binding in bindings}
     if set(by_name) != set(catalog) or set(manifests) != set(catalog):
         raise SelectionError('native selection/recipe/manifest disagreement')
-    supplements = selected_gcc_supplements()
-    if set(supplements) != set(manifests['gcc'].supplements):
-        raise SelectionError('GCC supplement manifest mismatch')
     result = []
     for name in plan.construction_order:
         selected, binding = catalog[name], by_name[name]
@@ -84,7 +59,7 @@ def plan_native_package_steps(repository: Path, revision: str, *,
             step = None
         else:
             step = Step(name, name, selected.version, binding.recipe,
-                        selected.checksum, supplements if name == 'gcc' else {})
+                        selected.checksum, selected.supplements)
         result.append(NativePackageStep(step, name, selected.version, binding.recipe,
                                         plan.installed_relationships[name], selected.kind))
     return tuple(result)

@@ -42,7 +42,9 @@ def inspect_native_recipe_bindings(*, stage: Path = STAGE,
                 raise SelectionError(f'{item.name}: missing verified upstream source')
         elif not manifest.source.paths or manifest.source.verification != 'git-tree':
             raise SelectionError(f'{item.name}: missing immutable local source')
-        recipe = stage / 'recipes' / (item.name + '.sh')
+        if set(item.supplements) != set(manifest.supplements):
+            raise SelectionError(f'{item.name}: supplementary source selection mismatch')
+        recipe = stage / item.recipe
         if recipe.is_symlink() or not recipe.is_file() or recipe.resolve() != recipe.absolute():
             raise SelectionError(f'{item.name}: missing/unsafe native recipe')
         data = recipe.read_bytes()
@@ -50,8 +52,6 @@ def inspect_native_recipe_bindings(*, stage: Path = STAGE,
             raise SelectionError(f'{item.name}: invalid native Bash recipe source')
         bindings.append(NativeRecipeBinding(item.name, item.version, item.checksum,
                                             recipe, hashlib.sha256(data).hexdigest()))
-    if len(bindings) != 19 or len({b.name for b in bindings}) != 19:
-        raise SelectionError('native recipe inventory incomplete')
     return tuple(bindings)
 
 
@@ -60,6 +60,9 @@ def verify_native_recipe_revision(root: Path, revision: str) -> tuple[NativeReci
     bindings = inspect_native_recipe_bindings()
     root = Path(root)
     relative = []
+    configuration = [CATALOG.relative_to(root).as_posix()]
+    configuration.extend((PACKAGES / (b.name + ".yaml")).relative_to(root).as_posix() for b in bindings)
+    verify_local_source(Source("", "git-tree", "local", tuple(configuration)), root, revision)
     for binding in bindings:
         try:
             rel = binding.recipe.relative_to(root).as_posix()
