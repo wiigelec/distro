@@ -207,3 +207,56 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
         raise failure
     assert result is not None
     return result
+
+
+def verified_publication_records(repo: Path) -> list[dict]:
+    """Inspect an output repository without creating or repairing it."""
+    repo = Path(repo).absolute()
+    _regular_directory(repo.parent)
+    if repo.is_symlink():
+        raise PackageError('publication repository is a symlink')
+    if not repo.exists():
+        return []
+    _regular_directory(repo)
+    lock = repo / LOCK
+    if lock.exists() or lock.is_symlink():
+        raise PackageError('publication lock exists; manual recovery required')
+    index = repo / INDEX
+    if index.exists() or index.is_symlink():
+        return verify_repository(repo)['packages']
+    if any(repo.iterdir()):
+        raise PackageError('nonempty publication has no authoritative index')
+    return []
+
+
+def match_selected_records(records: list[dict], selections: dict,
+                           *, require_all: bool = False) -> dict:
+    """Match Build-supplied exact identities, relationships and payload policy.
+
+    Records must come from Manage verification. Unrelated names are permitted;
+    ambiguity for a selected name is rejected, as in installed resolution.
+    """
+    matched = {}
+    for record in records:
+        name = record['identity']['name']
+        if name not in selections:
+            continue
+        identity, relationships, policy = selections[name]
+        if (name in matched or record['identity'] != identity
+                or record['relationships'] != relationships
+                or policy not in ('required', 'empty')
+                or bool(record['paths']) != (policy == 'required')):
+            raise PackageError(f'conflicting selected package: {name}')
+        matched[name] = record
+    if require_all and set(matched) != set(selections):
+        raise PackageError('missing selected packages: ' + ', '.join(sorted(set(selections) - set(matched))))
+    return matched
+
+
+def repository_index_digest(repo: Path) -> str:
+    """Return the current authoritative index byte identity."""
+    repo = _regular_directory(repo)
+    index = repo / INDEX
+    if index.is_symlink() or not index.is_file():
+        raise PackageError('missing or unsafe repository index')
+    return _digest(index)

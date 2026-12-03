@@ -19,8 +19,8 @@ from build.native_collection_controller import prepare_collection, produce_one_n
 from build.bootstrap.cross_chroot_ownership import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import _mountpoint
 from build.selection import SelectionError
-from manage.repository import verify_repository, INDEX, LOCK
-from manage.package import PackageError, _regular_directory
+from manage.repository import (verify_repository, verified_publication_records,
+                               match_selected_records, repository_index_digest)
 
 
 @contextmanager
@@ -66,15 +66,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         raise SelectionError('invalid selected source repository')
     if archive.is_symlink() or not archive.is_file():
         raise SelectionError('Stage 1B handoff must be a real archive')
-    if publication.is_symlink():
-        raise SelectionError('publish destination must not be a symlink')
-    if publication.exists():
-        try:
-            _regular_directory(publication)
-        except PackageError as exc:
-            raise SelectionError(f'unsafe existing publish repository: {exc}') from exc
-    if not publication.parent.is_dir() or publication.parent.is_symlink():
-        raise SelectionError('publish parent must be an existing real directory')
+    with _phase('Manage repository initial full verification'):
+        records = verified_publication_records(publication)
     _separate(workspace, source, publication, archive)
     manage = source / 'product/scripts/manage'
     if manage.is_symlink() or not manage.is_file():
@@ -88,50 +81,20 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     if len(steps) != len(plan.steps):
         raise SelectionError('duplicate native package selection')
     # Authenticate the separately selected payload-free recipe and relationships.
-    from build.native_closure import _validated_selection, _verify_repository_selection
+    from build.native_closure import _validated_selection, _payload_selections
     selected, expected_relationships, metapackage = _validated_selection(source, revision)
     if set(selected) != set(steps) or any(steps[n].version != v for n, v in selected.items()):
         raise SelectionError('bootstrap steps differ from reviewed package selection')
     jobs = _host_jobs()
+    payloads = _payload_selections(selected, expected_relationships)
+    meta_name = metapackage['identity']['name']
+    all_selections = {**payloads, meta_name: (metapackage['identity'],
+                                              metapackage['relationships'], 'empty')}
+    matched = match_selected_records(records, all_selections)
     if not publication.exists():
         publication.mkdir()
-    # Manage's index, not the presence of an artifact filename, is publication
-    # authority. Verify the entire repository before selecting any reuse.
-    if (publication / LOCK).exists() or (publication / LOCK).is_symlink():
-        raise SelectionError('existing Manage publish lock; manual recovery required')
-    if (publication / INDEX).exists() or (publication / INDEX).is_symlink():
-        try:
-            with _phase('Manage repository initial full verification'):
-                records = verify_repository(publication)['packages']
-        except (PackageError, OSError) as exc:
-            raise SelectionError(f'existing Manage repository verification failed: {exc}') from exc
-    elif any(publication.iterdir()):
-        # An orphan archive, unindexed payload or interrupted first publish
-        # is never eligible for automatic recovery or filename-based skipping.
-        raise SelectionError('nonempty publish destination has no Manage index')
-    else:
-        records = []
-    published = {}
-    metapackage_present = False
-    for record in records:
-        ident = record['identity']
-        name = ident['name']
-        if name == metapackage['identity']['name']:
-            if (metapackage_present or ident != metapackage['identity']
-                    or record['relationships'] != metapackage['relationships']
-                    or record['paths']):
-                raise SelectionError('published metapackage differs from manifest selection')
-            metapackage_present = True
-            continue
-        if name not in steps or name in published:
-            raise SelectionError(f'unselected or duplicate published native package: {name}')
-        expected = {'name': name, 'version': steps[name].version,
-                    'architecture': 'x86_64', 'revision': 1}
-        relationships = [{'name': n, 'version': v} for n, v in steps[name].relationships]
-        if ident != expected or record['relationships'] != relationships:
-            raise SelectionError(f'published {name} differs from selected identity/relationships; '
-                                 'new packaging revision required')
-        published[name] = record
+    metapackage_present = meta_name in matched
+    published = {name: record for name, record in matched.items() if name in steps}
     print(f'[distro-buildroot] Reusing {len(published)} verified published package(s)',
           flush=True)
 
@@ -187,17 +150,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     from build.native_package_execution import NativePackageStep
     if not metapackage_present:
         with _phase('publish ordinary distro-buildroot metapackage'):
-            if len(published) != len(steps):
-                # Newly built steps are absent from the initial reuse map.
-                # Verify the current full payload set from repository bytes.
-                current = verify_repository(publication)['packages']
-                payload_names = {r['identity']['name'] for r in current}
-                if payload_names != set(steps) or len(current) != len(steps):
-                    raise SelectionError('cannot publish metapackage before all payloads')
-            else:
-                current = verify_repository(publication)['packages']
-                if len(current) != len(steps):
-                    raise SelectionError('unexpected package records before metapackage publication')
+            match_selected_records(verify_repository(publication)['packages'],
+                                   payloads, require_all=True)
             choice, = load_native_catalog(source / META_SELECTION)
             meta_step = NativePackageStep(
                 None, choice.name, choice.version,
@@ -207,11 +161,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
             build(meta_step)
 
     with _phase('Manage repository final full verification'):
-        final_records = verify_repository(publication)['packages']
-    if len(final_records) != len(plan.steps) + 1:
-        raise SelectionError('FS-004 package repository incomplete: expected 19 payload packages plus metapackage')
-    if not _verify_repository_selection(publication, selected, expected_relationships, metapackage):
-        raise SelectionError('published distro-buildroot metapackage is missing')
+        final_records = match_selected_records(verify_repository(publication)['packages'],
+                                               all_selections, require_all=True)
 
     # Independent production proof uses the ordinary Build package constructor,
     # which verifies/resolves the metapackage, installs a fresh Manage root,
@@ -221,17 +172,16 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     with _phase('independent Manage-installed Sed r1 rebuild'):
         proof_work = Path(tempfile.mkdtemp(prefix='fs004-proof-work-', dir=workspace))
         proof_repo = Path(tempfile.mkdtemp(prefix='fs004-proof-publish-', dir=workspace))
-        baseline_index = (publication / INDEX).read_bytes()
+        baseline_index = repository_index_digest(publication)
         build_package('sed', proof_work, publication, proof_repo)
         proof_records = verify_repository(proof_repo)['packages']
         if (len(proof_records) != 1 or proof_records[0]['identity'] != {
                 'name': 'sed', 'version': '4.10', 'architecture': 'x86_64', 'revision': 1}):
             raise SelectionError('independent proof repository must contain only Sed 4.10 r1')
-        bootstrap_sed = [r for r in final_records if r['identity']['name'] == 'sed']
-        if (len(bootstrap_sed) != 1 or
-                proof_records[0]['relationships'] != bootstrap_sed[0]['relationships']):
+        bootstrap_sed = final_records['sed']
+        if proof_records[0]['relationships'] != bootstrap_sed['relationships']:
             raise SelectionError('independent Sed installed relationships mismatch')
-        if (publication / INDEX).read_bytes() != baseline_index:
+        if repository_index_digest(publication) != baseline_index:
             raise SelectionError('production proof changed the input package repository index')
         verify_repository(publication)
 

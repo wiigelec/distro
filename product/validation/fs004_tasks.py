@@ -139,7 +139,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from manage.package import create, verify, PackageError, _json_bytes
-from manage.repository import publish, verify_repository
+from manage.repository import publish, verify_repository, verified_publication_records, match_selected_records, repository_index_digest
 from manage.install import install_package, resolve_package
 from manage.installed_state import verify_installed_package
 from manage.layout import LINKS,DIRECTORIES,canonical_claims
@@ -182,12 +182,31 @@ with TemporaryDirectory(prefix='fs004-manage-') as d:
     # Cygwin cannot supply the Linux fsync contract; keep actual filesystem
     # operations and test transaction ordering, not durability on this host.
     with patch('manage.repository.os.fsync',return_value=None):
-        for name,needs,payload in [('alpha',(),True),('beta',('alpha',),True),('distro-buildroot',('beta',),False)]:
+        for name,needs,payload in [('alpha',(),True),('beta',('alpha',),True),('distro-buildroot',('beta',),False),('unrelated',(),True)]:
             e=exchange(name,needs,payload);artifact=create(name,e)
             if not payload:assert verify(artifact)['paths']==[]
             publish(name,repo,e)
         rejects(lambda:create('empty',exchange('empty',payload=False)))
         before=(repo/'index.json').read_bytes();root=base/'installed'
+        records=verified_publication_records(repo)
+        wanted={'alpha':(identity('alpha'),[],'required'),
+                'distro-buildroot':(identity('distro-buildroot'),
+                 [dict(name='beta',version='1')],'empty')}
+        assert set(match_selected_records(records,wanted,require_all=True))==set(wanted)
+        assert len(records)==4
+        rejects(lambda:match_selected_records(records+[
+            next(r for r in records if r['identity']['name']=='alpha')],wanted))
+        rejects(lambda:match_selected_records(records,{'alpha':(identity('alpha','2'),[],'required')}))
+        rejects(lambda:match_selected_records(records,{'alpha':(identity('alpha'),[],'empty')}))
+        rejects(lambda:match_selected_records(records,{'alpha':(identity('alpha'),[dict(name='beta',version='1')],'required')}))
+        rejects(lambda:match_selected_records(records,{'missing':(identity('missing'),[],'required')},require_all=True))
+        assert not match_selected_records(records,{'missing':(identity('missing'),[],'required')})
+        assert verified_publication_records(base/'absent')==[] and not (base/'absent').exists()
+        blocked=base/'blocked';blocked.mkdir();(blocked/'.publish.lock').write_text('stale')
+        rejects(lambda:verified_publication_records(blocked))
+        (blocked/'.publish.lock').unlink();(blocked/'orphan').write_text('orphan')
+        rejects(lambda:verified_publication_records(blocked))
+        assert repository_index_digest(repo)==__import__('hashlib').sha256(before).hexdigest()
         assert main(['install','--package','distro-buildroot','--repo',str(repo),'--root',str(root)])==0
         state=json.loads((root/'.distro/installed.json').read_text())
         assert state['status']=='installed' and state['selection']=='distro-buildroot'
