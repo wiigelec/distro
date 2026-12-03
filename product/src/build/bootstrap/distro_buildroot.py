@@ -11,7 +11,7 @@ import sys
 from build.bootstrap.cross_toolchain import PACKAGES, _host_jobs
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot
 from build.host_requirements import qualify_host
-from build.native_sandbox import _mountpoint, verify_staged_sed
+from build.native_sandbox import _mountpoint
 from build.native_collection_controller import produce_one_native_package
 from build.native_package_execution import NativePackageStep
 from build.selection import SelectionError, load_manifests, select_steps
@@ -52,7 +52,6 @@ def run_stage(root: Path, archive: Path, *, diagnostic: bool = False) -> Path | 
         NativePackageStep(step, step.name, step.version, step.recipe, (), 'upstream'),
         workspace=root, repository_root=repository, selected_provider=imported,
         source_repository=source, manage=manage, jobs=_host_jobs(),
-        before_publish=lambda: verify_staged_sed(imported, stage),
         diagnostic_stage=stage if diagnostic else None)
     if diagnostic:
         raise RuntimeError("FS-003 diagnostic reached native Sed staging; no package created or published")

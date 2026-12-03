@@ -104,7 +104,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import inspect
-from build.native_sandbox import native_recipe_command,verify_staged_sed
+from build.native_sandbox import native_recipe_command
 from build.bootstrap.distro_buildroot import STAGE,run_stage
 with TemporaryDirectory(prefix='fs003-native-') as d:
     base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
@@ -124,8 +124,11 @@ assert distro_buildroot.produce_one_native_package is produce_one_native_package
 source=inspect.getsource(execute_native_package)
 assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
 assert 'require_preserved_imports(verified_root, baseline)' in source
-runtime=inspect.getsource(verify_staged_sed)
-assert 'subprocess.run' in runtime and '--ro-bind' in runtime and 's/foo/bar/' in runtime
+recipe=(STAGE/'recipes/sed.sh').read_text()
+assert 'set -euo pipefail' in recipe
+assert recipe.index('make DESTDIR=') < recipe.index('timeout 60 "$program"')
+assert 's/foo/bar/' in recipe and 'cmp "$DISTRO_BUILD_DIR/sed-proof-expected"' in recipe
+assert 'DISTRO_ROOT_DIR/usr/bin/sed' in recipe
 ''')
 
 

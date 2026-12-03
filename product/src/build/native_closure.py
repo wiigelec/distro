@@ -18,7 +18,7 @@ from build.native_managed_provider import authenticate_installed_buildroot
 from build.native_manifest import load_native_manifests
 from build.native_package_execution import NativePackageStep
 from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
-from build.native_sandbox import _mountpoint, verify_staged_sed
+from build.native_sandbox import _mountpoint
 from build.selection import Source, Step, SelectionError, load_manifests, _yaml
 from manage.repository import verify_repository, verified_publication_records, match_selected_records
 
@@ -191,8 +191,6 @@ def build_package(package: str, workspace: Path, repository: Path,
         after = authenticate_installed_buildroot(installed, repository)
         if after.identities != initial.identities or after.root != initial.root:
             raise SelectionError('Manage-installed provider changed during production')
-        if package == 'sed':
-            verify_staged_sed(installed, package_workspace / 'exchange/sed/payload')
 
     produce_one_native_package(
         step, workspace=package_workspace, repository_root=publication,
