@@ -120,8 +120,45 @@
     "Clean controller PASS marker observed; original clean shell exit status not supplied.",
     "Source revision matches; untracked Python bytecode caches reported after build, no tracked modifications reported. hostname command absent; uname identified host.",
     "Standalone test removed original input paths, not every possible copy on host.",
-    "ELF audit concerns installed regular EXEC/DYN files, not every optional dynamic load or script interpreter. Separate staged and published representative output verification must be established before activation of NR-013/018.",
+    "ELF audit concerns installed regular EXEC/DYN files, not every optional dynamic load or script interpreter. Supplemental staged executable execution and archive member digest correspondence are recorded for the standalone proof; this is not a full upstream test suite.",
     "Negative suite does not simulate all crashes; mechanical contracts supplement it.",
     "Semantic review, requirement activation and Acceptance remain separate."
-  ]
+  ],
+  "representative_output": {
+    "verification_revision": "df6460abd396e336c1e0fdbe94e63f137d3c4962",
+    "archive_member": "payload/usr/bin/sed",
+    "archive_member_mode": 493,
+    "staged_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "published_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "elf_class": "ELF64",
+    "machine": "x86-64",
+    "byte_order": "little endian",
+    "elf_type": "EXEC",
+    "interpreter": "/lib64/ld-linux-x86-64.so.2",
+    "needed": [
+      "libc.so.6"
+    ],
+    "resolved_library": "/lib64/libc.so.6",
+    "rpath_runpath_reported": false,
+    "version": "4.10",
+    "functional_substitution_passed": true,
+    "verified_provider_packages": 20,
+    "published_repository_verified": true,
+    "runtime_pipeline_statuses": [
+      0,
+      0
+    ],
+    "correspondence_pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "supplemental_transcript_sha256": {
+    "build.log": "7647cbaa1a742eba438a61eafe80b39606bf5d6335b4b917b1180d0327ca8aa2",
+    "runtime-evidence.txt": "f959fc4891f7c057abc51c4f0071ee276be5e464465846bc602535ae472e1775",
+    "elf-evidence-corrected.txt": "2dca99cec164cc2cb24a4481dca3efdb98c2029f8ea1ca9e3c62c47234eaf1a1",
+    "negative-evidence.txt": "4d7a8ed894dcaae75383c1b347cecac53fa0fabb15ac30c4a41a9a8444107242",
+    "representative-output-evidence.txt": "7eef715e0c0dbcca6f084c17abab1b322945c6b273a5c66bdcb0074181e06f35"
+  }
 }
