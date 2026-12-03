@@ -141,6 +141,7 @@ from unittest.mock import patch
 from manage.package import create, verify, PackageError, _json_bytes
 from manage.repository import publish, verify_repository
 from manage.install import install_package, resolve_package
+from manage.installed_state import verify_installed_package
 from manage.layout import LINKS,DIRECTORIES,canonical_claims
 from manage.cli import main
 from build.native_managed_provider import authenticate_installed_buildroot
@@ -193,9 +194,12 @@ with TemporaryDirectory(prefix='fs004-manage-') as d:
         assert [r['identity']['name'] for r in state['packages']]==['alpha','beta','distro-buildroot']
         assert (root/'usr/bin/alpha').read_bytes()==b'alpha'
         assert (root/'usr/bin/beta').read_bytes()==b'beta'
-        authenticate_installed_buildroot(root,repo)
+        assert verify_installed_package(root,repo,"distro-buildroot")==authenticate_installed_buildroot(root,repo)
+        assert main(["verify-installed","--package","distro-buildroot","--repo",str(repo),"--root",str(root)])==0
         (root/'usr/bin/alpha').write_bytes(b'tampered')
+        rejects(lambda:verify_installed_package(root,repo,'distro-buildroot'))
         rejects(lambda:authenticate_installed_buildroot(root,repo),SelectionError)
+        assert main(['verify-installed','--package','distro-buildroot','--repo',str(repo),'--root',str(root)])!=0
         rejects(lambda:install_package(repo,root,'distro-buildroot'))
         assert (root/'usr/bin/alpha').read_bytes()==b'tampered'
         interrupted=base/'interrupted'

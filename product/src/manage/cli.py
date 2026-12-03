@@ -13,6 +13,7 @@ import sys
 from manage.package import PackageError, create, verify
 from manage.repository import publish, verify_repository
 from manage.install import install_package
+from manage.installed_state import verify_installed_package
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,11 +35,18 @@ def main(argv: list[str] | None = None) -> int:
     install.add_argument("--package", required=True)
     install.add_argument("--repo", required=True, type=Path)
     install.add_argument("--root", required=True, type=Path)
+    installed_check = commands.add_parser("verify-installed", help="verify an installed package selection against repository bytes")
+    installed_check.add_argument("--package", required=True)
+    installed_check.add_argument("--repo", required=True, type=Path)
+    installed_check.add_argument("--root", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.operation == 'install':
             root = install_package(args.repo, args.root, args.package)
             print(f'[manage] Installed {args.package} and dependencies into {root}', flush=True)
+        elif args.operation == "verify-installed":
+            result = verify_installed_package(args.root, args.repo, args.package)
+            print(f"[manage] Verified {len(result.identities)} installed package(s)", flush=True)
         elif args.operation == "create":
             artifact = create(args.package, args.build)
             print(f"[manage] Created and verified {artifact}", flush=True)
