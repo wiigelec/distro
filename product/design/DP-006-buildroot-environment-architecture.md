@@ -13,7 +13,7 @@ depends_on:
 
 ## Purpose
 
-Stage 1C converts the verified Stage 1B temporary target-native filesystem into Distro's first published package collection capable of establishing its production package-construction environment. Stage 1C is a Bootstrap configuration of the existing Build engine, not a parallel engine or ongoing special package format. The produced `distro-buildroot` package collection becomes the source for subsequent production Build operations and Stage 2.
+Stage 1C converts the verified Stage 1B temporary target-native filesystem into independently published ordinary Distro packages from which Manage can install a production package-construction environment. Stage 1C is a Bootstrap configuration of the existing Build engine, not a parallel engine or special package format. The published packages, resolved through their ordinary manifest-derived relationships, supply subsequent production Build operations and Stage 2.
 
 ## Stage 1C input and operation
 
@@ -43,7 +43,7 @@ Package identities and manifest-derived dependencies are not reconstructed from 
 
 The `distro-buildroot` metapackage declares the intended production environment requirements through the authoritative package model. The published closure must contain the native tools, runtime libraries, headers, executable interpreters and other capabilities necessary to run the chosen Build construction workload, including dependencies needed by the Build executor where that executor runs. The exact package inventory, version selections and representative workload belong to Planning. The Stage 1B baseline alone does not establish this closure.
 
-Stage 1C's product output is the initial Bootstrap package collection created and published through Manage. Stage completion additionally requires independent verification that the collection is installable into a fresh managed root and can establish an isolated production buildroot without importing undeclared files or tools from Stage 1B or the foreign host. An isolated candidate collection may be tested before it becomes the authoritative selectable collection; a successful test does not itself publish or accept the collection. Verification evidence establishes the completion gate and is not a separate package artifact, publication authority, or repository-governance acceptance record.
+Stage 1C's product output is the selected ordinary Bootstrap packages created and published through Manage. Successful Stage 1C Build execution requires independently verifying that all selected packages are published and their dependency closure installs into a fresh managed root that can execute the required isolated production workload without importing undeclared files or tools from Stage 1B or the foreign host. A failure of construction, package verification, installation, or representative execution must produce a failing Build result. Build success is evidence for later Semantic Review, not a new package artifact, special collection authority, or substitute for intentional FS-004 Acceptance.
 
 ## Independent verification
 
@@ -51,7 +51,7 @@ Verification must distinguish:
 
 1. **Bootstrap-input capability:** the verified Stage 1B environment can execute the selected native construction workload.
 2. **Package correctness:** selected package artifacts have valid identity, integrity, dependency and ownership information and can be consumed independently by Manage.
-3. **Production-environment closure:** a fresh root assembled from the complete `distro-buildroot` package closure can execute a representative native package build using the normal production Build environment-assembly and recipe-execution path, with no undeclared host userspace or temporary-bootstrap dependency. The test may use a candidate local package collection, but must use the same Manage-resolved package installation and Build execution behavior required for subsequent production builds, not a Stage 1C-only assembly or execution substitute.
+3. **Production-environment closure:** a fresh root assembled by Manage from the selected published packages can execute a representative native package build using the normal production Build environment-assembly and recipe-execution path, with no undeclared host userspace or temporary-bootstrap dependency. The test must use the same Manage-resolved package installation and Build execution behavior required for subsequent production builds, not a Stage 1C-only assembly or execution substitute.
 
 Static dependency/ELF inspection supports the third condition but is not sufficient alone; representative execution is required. Tests must not claim that a successful Stage 1B handoff establishes full Stage 1C readiness or that one representative build establishes universal package buildability.
 
@@ -59,7 +59,7 @@ Stage 1C does **not** perform the final Distro-host generation-to-generation sel
 
 ## Failure and publication boundaries
 
-A failed source verification, native construction, package creation, publication, dependency closure or independent managed-root test must not present Stage 1C as successfully completed. Published selections must remain internally consistent under failure as defined by DP-005. Stage 1C's completion result must distinguish packages merely constructed or staged from a verified, installable published collection.
+A failed source verification, native construction, package creation, publication, dependency resolution, fresh Manage installation, or independent managed-root test must cause the Stage 1C Build invocation to fail. Manage's repository index and immutable artifact-integrity rules protect already published individual packages during failed or interrupted publication. Stage 1C must not return success merely because some or all package artifacts have been staged or published; it returns success only after the required installation and functional verification gates pass. No separate completed-collection promotion or selector is required.
 
 ## Progressive implementation
 
