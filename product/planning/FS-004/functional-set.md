@@ -1,14 +1,14 @@
 ---
 functional_set: FS-004
 title: Stage 1C Native Buildroot Completion
-design_revision: 55506eb916345317a5d24853ffcbbba3a9fc5375
+design_revision: 78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2
 ---
 
 # FS-004 — Stage 1C Native Buildroot Completion
 
 ## Selected Design
 
-The exact accepted Design state selected for reconciled Planning is `55506eb916345317a5d24853ffcbbba3a9fc5375`, integrating PR #13 after FS-003 Acceptance at `2d2f3773c208e7783efa3e2160f2fd524cf5d91a`. This includes the accepted DP-003/DP-005 Distro-maintained source and package-version amendments. Selected Product Design is `product/design/DP-001` through `DP-006`, especially DP-003 (shared manifests, dependency categories and recipe authority), DP-004 (Manage installed package operations), DP-005 (artifact, repository, installed-state and metapackage semantics) and DP-006 (complete native buildroot closure and verification).
+The exact accepted Design state selected for reconciled Planning is `78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2`, integrating PR #24 (packages-only DP-005/DP-006 amendment). It retains the accepted DP-003/DP-005 Distro-maintained source and package-version amendments integrated by PR #13 at `55506eb916345317a5d24853ffcbbba3a9fc5375`, after FS-003 Acceptance at `2d2f3773c208e7783efa3e2160f2fd524cf5d91a`. Selected Product Design is `product/design/DP-001` through `DP-006`, especially DP-003 (shared manifests, dependency categories and recipe authority), DP-004 (Manage installed package operations), DP-005 (artifact, repository, installed-state and metapackage semantics) and DP-006 (complete native buildroot closure and verification).
 
 ## Functional Outcome
 
@@ -16,7 +16,7 @@ On a qualified foreign Linux host, Build consumes the verified Stage 1B handoff 
 
 ## Included Scope
 
-- The exact ten Stage 1B package names and versions, plus Linux headers 7.1.8 and Glibc 2.44 inherited as source selections from Stage 1A, rebuilt with Stage 1C-native recipes. The nineteen payload-bearing package identities, including the Distro-owned `filesystem` package, plus the separate payload-free `distro-buildroot` metapackage, must pass independent production-environment closure verification. The six additional Stage 1B-provided native capabilities selected for Stage 1C are Findutils 4.10.0, Rsync 3.5.2, Gzip 1.15, M4 1.4.21, Bison 3.8.2, and Python 3.13.11; this selection expansion requires Semantic Planning Review.
+- The original ten Stage 1B package names and versions, plus Linux headers 7.1.8 and Glibc 2.44 inherited as source selections from Stage 1A, rebuilt with Stage 1C-native recipes. The nineteen payload-bearing package identities, including the Distro-owned `filesystem` package, plus the separate payload-free `distro-buildroot` metapackage, must pass independent production-environment closure verification. The six additional Stage 1B-provided native capabilities selected for Stage 1C are Findutils 4.10.0, Rsync 3.5.2, Gzip 1.15, M4 1.4.21, Bison 3.8.2, and Python 3.13.11; these are bounded selections for the native construction environment, subject to verification of their actual necessity and closure.
 - Shared-manifest dependency semantics and selected relationship resolution; dependency-aware build order, per-package independent staging, and fixed package identities.
 - Manage support for metadata-only metapackages, verified dependency closure, safe package installation into a designated fresh target root, installed-state authority, and rejection of missing, conflicting or corrupt package records.
 - Correct handling of required filesystem layout links and owned path collisions in the package model and managed root.
@@ -37,4 +37,4 @@ The existing `build distro-buildroot --root ... --cross-chroot ... --publish ...
 
 ## Planning State
 
-The previously selected accepted Design baseline `55506eb916345317a5d24853ffcbbba3a9fc5375` remains recorded in `design_revision` for historical provenance. The packages-only DP-005/DP-006 amendment is presently on the FS-004 working branch at `3a7177e7353e167754a50a3d354d6ba74e555f7e`, **not yet accepted into `main`**. Its selection and exact accepted revision must be reconciled through Semantic Design and Planning Review before activation and acceptance; do not silently repoint `design_revision` to an unaccepted branch commit. All FS-004 requirements remain inactive pending registered mechanical bindings, qualified-host checks and intentional integration.
+The packages-only DP-005/DP-006 amendment was accepted into `main` by PR #24 at `78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2`. This is the selected Design baseline; PR #13 and the FS-003 baseline remain historical provenance. The complete reconciled Functional Set, Plan and normative requirements require Semantic Planning Review before Build activation. All FS-004 requirements remain inactive pending registered mechanical bindings where applicable, qualified-host checks and intentional integration.

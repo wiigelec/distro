@@ -24,7 +24,7 @@ Initial Stage 1C construction shall consume and safely restore only the verified
 **Classification: B**
 **State: Inactive**
 
-All selected packages shall execute directly selected native Bash recipes through the common fail-closed target-native Build path with no undeclared foreign-host executable or runtime-library dependencies; changing the root provider shall not change the construction engine.
+All selected packages, including explicitly payload-free selections, shall execute directly selected native Bash recipes through the common fail-closed target-native Build path with no undeclared foreign-host executable or runtime-library dependencies; changing the root provider shall not change the construction engine.
 
 ### FS-004-NR-005 — Independent Package Staging
 **Classification: B**
@@ -62,29 +62,29 @@ Manage shall resolve an exact, closed installable `distro-buildroot` selection f
 
 Manage shall safely install the resolved closure into a fresh target root and durably record installed identities, relationships, artifact integrity and owned paths in a Manage-owned installed-state database distinct from the package repository index; a partial failure shall not be reported as a completed installation.
 
-### FS-004-NR-011 — Coherent Collection Publication
+### FS-004-NR-011 — Ordinary Package Publication Integrity
 **Classification: B**
 **State: Inactive**
 
-Incomplete or unverified package selections shall not be advertised as a complete selectable `distro-buildroot`; coherent promotion shall occur only after candidate-collection verification and shall preserve any previously usable authoritative selection on failure.
+Manage shall maintain ordinary package publication integrity throughout Stage 1C construction and verification. Failed or interrupted construction or publication shall not invalidate previously published valid package artifacts or authoritative repository records. No separate collection publication, promotion, or completion-selection authority shall be introduced.
 
 ### FS-004-NR-012 — Production Root Provider Integration
 **Classification: B**
 **State: Inactive**
 
-Normal Build shall consume a Manage-installed package-derived root through the same native recipe execution mode used for Bootstrap, without replacing it with a special Stage 1C-only root assembler.
+Normal Build shall consume a Manage-installed and Manage-verified package-derived root through the same native recipe execution mode used for Bootstrap, without replacing it with a special Stage 1C-only root assembler or duplicating Manage-owned installed-state verification.
 
 ### FS-004-NR-013 — Independent Managed-Root Functional Proof
 **Classification: B**
 **State: Inactive**
 
-On a qualified host, a fresh root installed independently from published package artifacts, without the original Stage 1B or Build workspaces, shall execute a representative native package build through ordinary Build, and the staged and published result shall be functionally and structurally verified. Its verification publication shall preserve the immutable identity and artifact selection of the initial Sed package and shall verify actual native executable-interpreter and loader closure under the installed filesystem layout.
+On a qualified host, independently verify the fresh Manage-installed production root and the representative staged and published native output for functional and structural correctness, including actual executable-interpreter, loader and shared-library closure under the selected filesystem layout. The independent ordinary production invocation and immutable Sed r1 publication are specified in NR-018.
 
 ### FS-004-NR-014 — Negative and Interruption Integrity
 **Classification: B**
 **State: Inactive**
 
-Required tests shall reject missing/corrupt packages, dependency conflicts/cycles, unsafe archive and link paths, ownership collisions, host-userspace exposure and incomplete installation/publication; interrupted operations shall not advertise an invalid complete collection.
+Required tests shall reject missing/corrupt packages, dependency conflicts/cycles, unsafe archive and link paths, ownership collisions, host-userspace exposure and incomplete installation/publication; interrupted operations shall preserve valid authoritative package records and shall not report successful incomplete installation or Bootstrap completion.
 
 ### FS-004-NR-015 — Mechanical Traceability
 **Classification: M**
@@ -96,7 +96,7 @@ Every active mechanically classified FS-004 requirement shall bind exactly to re
 **Classification: S**
 **State: Inactive**
 
-FS-004 shall complete DP-006 Stage 1C without claiming Stage 2, bootable installation or final generation-to-generation self-replication; it shall preserve Design component boundaries and use no parallel engine, package format or publisher.
+FS-004 shall complete DP-006 Stage 1C without claiming Stage 2, bootable installation or final generation-to-generation self-replication; it shall preserve Design component boundaries and use no parallel engine, package format or publisher. Package-specific instructions and selections belong in authoritative configuration and recipes, not package-name branches in generic Build application code.
 
 ### FS-004-NR-017 — Semantic Review and Acceptance
 **Classification: S**
@@ -114,4 +114,4 @@ On a qualified host, ordinary `build --package sed --root <empty-workspace> --re
 **Classification: B**
 **State: Inactive**
 
-The existing `build distro-buildroot --root <empty-workspace> --cross-chroot <verified-handoff> --publish <package-repository>` invocation shall return success only after all selected ordinary packages, including the payload-free `distro-buildroot` metapackage, have been independently published and verified through Manage; their exact manifest-derived relationships have been resolved and installed through Manage into a fresh root; and ordinary `build --package sed` has independently rebuilt and published the selected Sed r1 identity through the shared native constructor using only the managed package-derived environment. A failure in construction, publication, repository verification, dependency closure, fresh installation, or native functional verification shall produce a failing Build result. No separate completed-collection selector, collection promotion, or special Build completion command is required.
+The existing `build distro-buildroot --root <empty-workspace> --cross-chroot <verified-handoff> --publish <package-repository>` invocation shall return success only after all selected ordinary packages, including the payload-free `distro-buildroot` metapackage, have been independently published and verified through Manage; their exact manifest-derived relationships have been resolved and installed through Manage into a fresh root; and ordinary `build --package sed` has independently rebuilt and published the selected Sed r1 identity through the shared native constructor using only the managed package-derived environment. A failure in construction, publication, repository verification, dependency closure, fresh installation, or native functional verification shall produce a failing Build result. Qualified-host acceptance evidence shall include a complete clean publication without reuse, with recorded input and output integrity identities. No separate completed-collection selector, collection promotion, or special Build completion command is required.
