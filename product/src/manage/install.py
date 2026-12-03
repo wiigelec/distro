@@ -209,6 +209,10 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
                     'schema_version': 1, 'identity': record['identity'],
                     'relationships': record['relationships'], 'paths': record['paths'],
                 }
+                # Repository verification authenticates the explicit empty policy
+                # in the archive; the index inventory is bound to those bytes.
+                if not record['paths']:
+                    expected_metadata['payload_policy'] = 'empty'
                 _install_payload(artifact, record['paths'], root, modes, leaves, key,
                                  filesystem=record['identity']['name'] == 'filesystem',
                                  merged_usr=merged_usr, expected_metadata=expected_metadata)

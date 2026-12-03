@@ -173,20 +173,39 @@ rejects(lambda:canonical_claims([fs,rec('alpha',paths=[dict(path='usr/bin',type=
 rejects(lambda:canonical_claims([leaf('alpha','.distro/installed.json')]))
 with TemporaryDirectory(prefix='fs004-manage-') as d:
     base=Path(d).resolve();repo=base/'repo';repo.mkdir()
-    def exchange(name,needs=(),payload=True):
+    def exchange(name,needs=(),payload=True,policy=None):
         p=base/('exchange-'+name);(p/'payload').mkdir(parents=True)
         if payload:
             f=p/'payload/usr/bin'/name;f.parent.mkdir(parents=True);f.write_bytes(name.encode())
-        (p/'selection.json').write_bytes(_json_bytes(dict(schema_version=1,identity=identity(name),relationships=[dict(name=n,version='1') for n in sorted(needs)])))
+        selection=dict(schema_version=1,identity=identity(name),relationships=[dict(name=n,version='1') for n in sorted(needs)])
+        if policy is not None:selection['payload_policy']=policy
+        (p/'selection.json').write_bytes(_json_bytes(selection))
         return p
     # Cygwin cannot supply the Linux fsync contract; keep actual filesystem
     # operations and test transaction ordering, not durability on this host.
     with patch('manage.repository.os.fsync',return_value=None):
         for name,needs,payload in [('alpha',(),True),('beta',('alpha',),True),('distro-buildroot',('beta',),False),('unrelated',(),True)]:
-            e=exchange(name,needs,payload);artifact=create(name,e)
-            if not payload:assert verify(artifact)['paths']==[]
+            e=exchange(name,needs,payload,'empty' if not payload else None);artifact=create(name,e)
+            if not payload:assert verify(artifact)['paths']==[] and verify(artifact)['payload_policy']=='empty'
             publish(name,repo,e)
         rejects(lambda:create('empty',exchange('empty',payload=False)))
+        rejects(lambda:create('missing-policy',exchange('missing-policy',('alpha',),False)))
+        rejects(lambda:create('bad-policy',exchange('bad-policy',('alpha',),False,'invalid')))
+        rejects(lambda:create('no-deps',exchange('no-deps',(),False,'empty')))
+        rejects(lambda:create('unexpected-payload',exchange('unexpected-payload',('alpha',),True,'empty')))
+        alternate=exchange('alternate-meta',('alpha',),False,'empty')
+        assert verify(create('alternate-meta',alternate))['payload_policy']=='empty'
+        # A valid alternate metapackage can publish and install by ordinary name.
+        alternate_repo=base/'alternate-repo';alternate_repo.mkdir()
+        publish('alpha',alternate_repo,base/'exchange-alpha')
+        publish('alternate-meta',alternate_repo,alternate)
+        alternate_root=base/'alternate-root'
+        install_package(alternate_repo,alternate_root,'alternate-meta')
+        assert (alternate_root/'usr/bin/alpha').read_bytes()==b'alpha'
+        selection=json.loads((alternate/'selection.json').read_bytes())
+        selection.pop('payload_policy')
+        (alternate/'selection.json').write_bytes(_json_bytes(selection))
+        rejects(lambda:publish('alternate-meta',repo,alternate))
         before=(repo/'index.json').read_bytes();root=base/'installed'
         records=verified_publication_records(repo)
         wanted={'alpha':(identity('alpha'),[],'required'),
@@ -296,7 +315,9 @@ with TemporaryDirectory(prefix='fs004-payload-') as d:
                 assert success
                 publish.assert_called_once()
                 assert bool(list((exchange/'payload').iterdir()))==emit
-                assert json.loads((exchange/'selection.json').read_text())['identity']['name']=='sample'
+                selection=json.loads((exchange/'selection.json').read_text())
+                assert selection['identity']['name']=='sample'
+                assert selection.get('payload_policy','required')==policy
             execute.assert_called_once()
         (provider/'sentinel').write_text('unchanged')
 ''')

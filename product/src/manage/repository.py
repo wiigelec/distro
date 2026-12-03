@@ -109,8 +109,9 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
     if source.is_symlink() or not source.is_file():
         raise PackageError("verified package artifact is missing from Build exchange")
     metadata = verify(source)
-    if metadata['identity'] != ident or metadata['relationships'] != selection['relationships']:
-        raise PackageError("artifact identity or relationships differ from Build selection")
+    if (metadata['identity'] != ident or metadata['relationships'] != selection['relationships']
+            or metadata.get('payload_policy', 'required') != selection.get('payload_policy', 'required')):
+        raise PackageError("artifact identity, relationships or payload policy differ from Build selection")
     # A lock is exclusive, persistent on interruption, and deliberately
     # requires manual resolution if stale; no unsafe automatic lock takeover.
     try:

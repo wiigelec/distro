@@ -50,7 +50,7 @@ def _regular_directory(path: Path, *, empty: bool = False) -> Path:
 
 
 def _identity(selection: dict) -> dict:
-    if not isinstance(selection, dict) or set(selection) != {"schema_version", "identity", "relationships"} or selection["schema_version"] != 1:
+    if not isinstance(selection, dict) or set(selection) not in ({"schema_version", "identity", "relationships"}, {"schema_version", "identity", "relationships", "payload_policy"}) or selection["schema_version"] != 1:
         raise PackageError("unsupported selection schema")
     identity = selection["identity"]
     if not isinstance(identity, dict) or set(identity) != {"name", "version", "architecture", "revision"}:
@@ -67,7 +67,18 @@ def _identity(selection: dict) -> dict:
         raise PackageError("invalid selected relationships")
     if len({x["name"] for x in relationships}) != len(relationships) or relationships != sorted(relationships, key=lambda x: x["name"]):
         raise PackageError("relationships must be uniquely named and sorted")
+    if selection.get("payload_policy", "required") not in ("required", "empty"):
+        raise PackageError("invalid selected payload policy")
     return identity
+
+
+def _check_payload_policy(selection: dict, entries: list) -> None:
+    policy = selection.get("payload_policy", "required")
+    if policy == "empty":
+        if entries or not selection["relationships"]:
+            raise PackageError("empty payload policy requires no payload and selected dependencies")
+    elif policy != "required" or not entries:
+        raise PackageError("required payload policy requires nonempty inventory")
 
 
 def _member(name: str) -> str:
@@ -153,15 +164,14 @@ def create(package: str, exchange: Path) -> Path:
         raise PackageError("CLI package differs from selected identity")
     payload = _regular_directory(exchange / "payload")
     entries = inventory(payload)
-    if not entries and (ident["name"] != "distro-buildroot" or not selection["relationships"]):
-        raise PackageError("only a dependency-bearing distro-buildroot metapackage may be empty")
-    if entries and ident["name"] == "distro-buildroot":
-        raise PackageError("distro-buildroot metapackage must be payload-free")
+    _check_payload_policy(selection, entries)
     basename = f"{ident['name']}-{ident['version']}-{ident['architecture']}-r{ident['revision']}.tar.xz"
     destination = exchange / basename
     if destination.exists() or destination.is_symlink():
         raise PackageError("refusing to replace an existing package candidate")
     metadata = {"schema_version": 1, "identity": ident, "relationships": selection["relationships"], "paths": entries}
+    if selection.get("payload_policy") == "empty":
+        metadata["payload_policy"] = "empty"
     manifest_bytes = _json_bytes(metadata)
     with tempfile.NamedTemporaryFile(dir=exchange, prefix=".package-", suffix=".tar.xz", delete=False) as tmp:
         candidate = Path(tmp.name)
@@ -213,17 +223,16 @@ def verify(archive: Path) -> dict:
             if stream is None:
                 raise PackageError("missing control bytes")
             metadata = _parse_json(stream.read())
-            if set(metadata) != {"schema_version", "identity", "relationships", "paths"}:
+            fields = {"schema_version", "identity", "relationships", "paths"}
+            if set(metadata) not in (fields, fields | {"payload_policy"}):
                 raise PackageError("invalid package metadata fields")
-            _identity({"schema_version": metadata["schema_version"], "identity": metadata["identity"], "relationships": metadata["relationships"]})
+            if "payload_policy" in metadata and metadata["payload_policy"] != "empty":
+                raise PackageError("invalid explicit archive payload policy")
+            _identity({key: value for key, value in metadata.items() if key != "paths"})
             entries = metadata["paths"]
             if not isinstance(entries, list) or entries != sorted(entries, key=lambda x: x.get("path", "") if isinstance(x, dict) else ""):
                 raise PackageError("invalid ordered path inventory")
-            if not entries:
-                if metadata["identity"]["name"] != "distro-buildroot" or not metadata["relationships"]:
-                    raise PackageError("empty payload requires dependency-bearing distro-buildroot")
-            elif metadata["identity"]["name"] == "distro-buildroot":
-                raise PackageError("distro-buildroot metapackage must be payload-free")
+            _check_payload_policy(metadata, entries)
             if len(members) != len(entries) + 1:
                 raise PackageError("archive and metadata path count mismatch")
             seen = set()
@@ -283,7 +292,7 @@ def restore(archive: Path, destination: Path) -> dict:
     destination = _regular_directory(destination, empty=True)
     records = metadata["paths"]
     if not records:
-        return metadata  # metadata-only distro-buildroot
+        return metadata  # metadata-only package
     with tarfile.open(archive, "r:xz") as tar:
         members = {member.name: member for member in tar.getmembers()[1:]}
         directory_names = set()

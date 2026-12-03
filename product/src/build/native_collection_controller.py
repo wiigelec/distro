@@ -60,10 +60,15 @@ def _selection(step: NativePackageStep, *, revision: int = 1) -> dict:
     names = [name for name, _ in step.relationships]
     if names != sorted(set(names)) or step.name in names:
         raise SelectionError('invalid native installed relationships')
-    return {'schema_version': 1,
+    if step.payload_policy not in ('required', 'empty'):
+        raise SelectionError('invalid selected payload policy')
+    selection = {'schema_version': 1,
             'identity': {'name': step.name, 'version': step.version,
                          'architecture': 'x86_64', 'revision': revision},
             'relationships': [{'name': name, 'version': ver} for name, ver in step.relationships]}
+    if step.payload_policy == 'empty':
+        selection['payload_policy'] = 'empty'
+    return selection
 
 
 def _write_selection(exchange: Path, step: NativePackageStep, *, revision: int = 1) -> None:
