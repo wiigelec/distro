@@ -87,8 +87,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     steps = {step.name: step for step in plan.steps}
     if len(steps) != len(plan.steps):
         raise SelectionError('duplicate native package selection')
-    # The metapackage is an ordinary publication, but not a native recipe
-    # step. Authenticate its manifest-selected identity/relationships.
+    # Authenticate the separately selected payload-free recipe and relationships.
     from build.native_closure import _validated_selection, _verify_repository_selection
     selected, expected_relationships, metapackage = _validated_selection(source, revision)
     if set(selected) != set(steps) or any(steps[n].version != v for n, v in selected.items()):
@@ -181,10 +180,11 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         print(f'[distro-buildroot] Published verified native {step.name} '
               f'{step.version}', flush=True)
 
-    # The metapackage has no compiled payload and therefore no native recipe
-    # step. Publish it using the same ordinary Manage create/publish interface.
-    # Do not publish it until all nineteen payload identities have verified.
-    from build.native_closure import publish_buildroot_metapackage
+    # Construct the payload-free selection through the same native recipe path
+    # after all payload identities have verified.
+    from build.native_closure import META_SELECTION
+    from build.native_catalog import load_native_catalog
+    from build.native_package_execution import NativePackageStep
     if not metapackage_present:
         with _phase('publish ordinary distro-buildroot metapackage'):
             if len(published) != len(steps):
@@ -198,9 +198,13 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
                 current = verify_repository(publication)['packages']
                 if len(current) != len(steps):
                     raise SelectionError('unexpected package records before metapackage publication')
-            publish_buildroot_metapackage(workspace=workspace,
-                                          repository=publication, manage=manage,
-                                          selection=metapackage)
+            choice, = load_native_catalog(source / META_SELECTION)
+            meta_step = NativePackageStep(
+                None, choice.name, choice.version,
+                source / META_SELECTION.parent.parent / choice.recipe,
+                tuple((r["name"], r["version"]) for r in metapackage["relationships"]),
+                choice.kind, choice.payload_policy)
+            build(meta_step)
 
     with _phase('Manage repository final full verification'):
         final_records = verify_repository(publication)['packages']

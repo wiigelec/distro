@@ -11,7 +11,7 @@ from collections.abc import Mapping
 import hashlib
 import time
 
-from build.selection import Step, SelectionError, _yaml
+from build.selection import Step, SelectionError, _yaml, load_manifests
 from build.native_catalog import load_native_catalog
 from build.native_manifest import load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
@@ -31,6 +31,7 @@ class NativePackageStep:
     recipe: Path
     relationships: tuple[tuple[str, str], ...]
     source_kind: str
+    payload_policy: str = "required"
 
 
 def plan_native_package_steps(repository: Path, revision: str, *,
@@ -61,7 +62,7 @@ def plan_native_package_steps(repository: Path, revision: str, *,
             step = Step(name, name, selected.version, binding.recipe,
                         selected.checksum, selected.supplements)
         result.append(NativePackageStep(step, name, selected.version, binding.recipe,
-                                        plan.installed_relationships[name], selected.kind))
+                                        plan.installed_relationships[name], selected.kind, selected.payload_policy))
     return tuple(result)
 
 
@@ -76,7 +77,7 @@ def prepare_native_package(step: NativePackageStep, build: Path, cache: Path,
         return prepare_step(step.step, manifest, build, cache)
     if step.source_kind != 'local' or step.step is not None:
         raise SelectionError('unsupported native local source selection')
-    manifest = load_native_manifests()[step.name]
+    manifest = load_manifests(repository / 'product/src/build/packages')[step.name]
     if manifest.source.kind != 'local':
         raise SelectionError('local source selection differs from manifest')
     # The selected local definition is verified against Git before execution.
@@ -109,6 +110,8 @@ def execute_native_package(step: NativePackageStep, build: Path,
         raise SelectionError('native package stage/source/build directories invalid')
     if not isinstance(jobs, int) or isinstance(jobs, bool) or jobs < 1:
         raise SelectionError('native package parallelism must be positive')
+    if step.payload_policy not in ('required', 'empty'):
+        raise SelectionError('invalid native payload policy')
     started = time.monotonic()
     baseline = snapshot_imported_root(verified_root)
     print(f'[distro-buildroot] {step.name} provider baseline: '
@@ -133,6 +136,8 @@ def execute_native_package(step: NativePackageStep, build: Path,
     inventory = snapshot_imported_root(staging)
     print(f'[distro-buildroot] {step.name} staged payload inventory: '
           f'{time.monotonic() - started:.1f}s', flush=True)
-    if not inventory:
+    if step.payload_policy == 'required' and not inventory:
         raise SelectionError(f'{step.name}: native package staged an empty payload')
+    if step.payload_policy == 'empty' and inventory:
+        raise SelectionError(f'{step.name}: payload-free package staged content')
     return inventory

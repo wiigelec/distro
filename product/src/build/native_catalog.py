@@ -12,6 +12,7 @@ class NativePackageSelection:
     kind: str
     recipe: str
     supplements: dict[str, tuple[str, str]]
+    payload_policy: str = "required"
 
 
 def load_native_catalog(path: Path) -> tuple[NativePackageSelection, ...]:
@@ -24,7 +25,7 @@ def load_native_catalog(path: Path) -> tuple[NativePackageSelection, ...]:
     for item in raw:
         if not isinstance(item, dict):
             raise SelectionError('native package selection must be a mapping')
-        _keys(item, {'name', 'version', 'kind', 'recipe'}, {'checksum', 'supplements'})
+        _keys(item, {'name', 'version', 'kind', 'recipe'}, {'checksum', 'supplements', 'payload_policy'})
         name, version, kind, recipe = (item[k] for k in ('name', 'version', 'kind', 'recipe'))
         if not _name(name) or not _version(version) or name in found:
             raise SelectionError('invalid or duplicate native package selection')
@@ -53,5 +54,8 @@ def load_native_catalog(path: Path) -> tuple[NativePackageSelection, ...]:
             if not _version(pin['version']) or not isinstance(pin['checksum'], str) or not _DIGEST.fullmatch(pin['checksum']):
                 raise SelectionError('invalid supplementary source pin')
             supplements[key] = (pin['version'], pin['checksum'].lower())
-        found[name] = NativePackageSelection(name, version, checksum, kind, recipe, supplements)
+        policy = item.get("payload_policy", "required")
+        if policy not in ("required", "empty"):
+            raise SelectionError("invalid native payload policy")
+        found[name] = NativePackageSelection(name, version, checksum, kind, recipe, supplements, policy)
     return tuple(found.values())

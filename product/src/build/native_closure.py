@@ -20,7 +20,7 @@ from build.native_package_execution import NativePackageStep
 from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
 from build.native_sandbox import _mountpoint, verify_staged_sed
 from build.selection import Source, Step, SelectionError, load_manifests, _yaml
-from manage.package import _json_bytes, _regular_directory, PackageError
+from manage.package import _regular_directory, PackageError
 from manage.repository import verify_repository
 
 META_NAME = 'distro-buildroot'
@@ -43,9 +43,10 @@ def _validated_selection(source: Path, revision: str) -> tuple[dict, dict, dict]
         raise SelectionError('missing local-source buildroot metapackage manifest')
     if meta.build_tools or meta.build_link_dependencies or meta.dependencies:
         raise SelectionError('metapackage cannot require construction tools or legacy dependencies')
-    selection = _yaml(source / META_SELECTION)
-    items = selection.get('packages')
-    if items != [{'name': META_NAME, 'version': META_VERSION, 'kind': 'local'}]:
+    items = load_native_catalog(source / META_SELECTION)
+    if (len(items) != 1 or items[0].name != META_NAME or items[0].version != META_VERSION
+            or items[0].kind != 'local' or items[0].payload_policy != 'empty'
+            or source / META_SELECTION.parent.parent / items[0].recipe != source / META_RECIPE):
         raise SelectionError('invalid explicit metapackage version/kind selection')
     expected_paths = {META_MANIFEST.as_posix(), META_RECIPE.as_posix(), META_SELECTION.as_posix()}
     if set(meta.source.paths) != expected_paths:
@@ -102,33 +103,6 @@ def _verify_repository_selection(repository: Path, selected: dict,
             raise SelectionError('existing metapackage differs from selected authority')
     return META_NAME in by_name
 
-
-
-def publish_buildroot_metapackage(*, workspace: Path, repository: Path,
-                                  manage: Path, selection: dict) -> None:
-    """Publish one manifest-derived, payload-free ordinary package via Manage.
-
-    Caller authenticates selection against the selected Git revision and verifies
-    all payload packages before reaching this step. No alternate archive writer.
-    """
-    if selection.get('identity') != {
-            'name': META_NAME, 'version': META_VERSION,
-            'architecture': 'x86_64', 'revision': 1}:
-        raise SelectionError('invalid selected buildroot metapackage identity')
-    if not selection.get('relationships'):
-        raise SelectionError('missing manifest-derived metapackage relationships')
-    exchange = workspace / 'packages' / META_NAME / 'exchange' / META_NAME
-    if exchange.exists() or exchange.is_symlink():
-        raise SelectionError('refusing to reuse metapackage exchange')
-    exchange.mkdir(parents=True)
-    (exchange / 'payload').mkdir()
-    (exchange / 'selection.json').write_bytes(_json_bytes(selection))
-    for arguments in (
-            ('create', '--package', META_NAME, '--build', str(exchange)),
-            ('publish', '--package', META_NAME, '--repo', str(repository),
-             '--build', str(exchange)),
-            ('verify-repo', '--repo', str(repository))):
-        _run_manage(manage, *arguments)
 
 
 def build_package(package: str, workspace: Path, repository: Path,

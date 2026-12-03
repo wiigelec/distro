@@ -3,3 +3,5 @@ packages:
   - name: distro-buildroot
     version: '1'
     kind: local
+    recipe: recipes/distro-buildroot.sh
+    payload_policy: empty
