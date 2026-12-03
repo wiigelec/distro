@@ -88,7 +88,8 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                repository_root: Path, selected_provider: Path,
                                source_repository: Path, manage: Path,
                                jobs: int, revision: int = 1,
-                               before_publish: Callable[[], None] | None = None) -> Path:
+                               before_publish: Callable[[], None] | None = None,
+                               diagnostic_stage: Path | None = None) -> Path:
     """Construct and publish exactly one package in the caller's verified root.
 
     The constructor has no repository skip logic, package-name branching,
@@ -104,16 +105,19 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     build = workspace / 'build'
     cache = build / 'sources'
     exchange = workspace / 'exchange' / step.name
-    for folder in (build, cache, build / 'steps', exchange, exchange / 'payload'):
+    stage = exchange / 'payload' if diagnostic_stage is None else Path(diagnostic_stage)
+    for folder in (build, cache, build / 'steps', stage):
         folder.mkdir(parents=True, exist_ok=True)
-    if any((exchange / 'payload').iterdir()) or (exchange / 'selection.json').exists():
+    if any(stage.iterdir()) or (exchange / 'selection.json').exists():
         raise SelectionError('refusing to reuse native package exchange')
     source, construction = prepare_native_package(step, build, cache, source_repository)
-    execute_native_package(step, build, selected_provider, exchange / 'payload',
+    execute_native_package(step, build, selected_provider, stage,
                            jobs=jobs, source=source, construction=construction)
     # Re-authenticate the provider before publication; never publish with changed inputs.
     if before_publish is not None:
         before_publish()
+    if diagnostic_stage is not None:
+        return stage
     _write_selection(exchange, step, revision=revision)
     _manage_create_publish(step, exchange, repository_root, manage)
     return exchange
