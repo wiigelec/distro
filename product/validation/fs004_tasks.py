@@ -1,0 +1,223 @@
+"""FS-004 bounded mechanical contracts; qualified-host evidence is separate.
+
+Run individually through product Validation until reviewed Planning activates
+and binds the applicable requirements. No network or toolchain rebuild here.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from fs003_tasks import _check
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def selection_contract() -> bool:
+    return _check('''
+from dataclasses import replace
+from build.native_catalog import VERSIONS, load_native_catalog
+from build.native_manifest import CATALOG, load_native_manifests, plan_selected_native_dependencies
+from build.native_recipe_bindings import inspect_native_recipe_bindings
+from build.native_selection import resolve_native_dependencies
+from build.selection import SelectionError
+catalog=load_native_catalog(CATALOG)
+assert len(catalog)==19 and {p.name:p.version for p in catalog}==VERSIONS
+assert {p.name for p in catalog if p.kind=='local'}=={'filesystem'}
+assert all(p.checksum and len(p.checksum)==64 for p in catalog if p.kind=='upstream')
+bindings=inspect_native_recipe_bindings()
+assert {(b.name,b.version,b.checksum) for b in bindings}=={(p.name,p.version,p.checksum) for p in catalog}
+assert all(b.recipe.name==b.name+'.sh' for b in bindings)
+manifest=load_native_manifests()
+imported={n:VERSIONS[n] for n in ('gcc','make','bash','binutils')}
+plan=plan_selected_native_dependencies(imported=imported)
+assert plan==plan_selected_native_dependencies(imported=imported)
+assert set(plan.installed_order)==set(VERSIONS)==set(plan.construction_order)
+assert plan.installed_order[0]=='filesystem'
+for name,m in manifest.items():
+    assert not m.dependencies
+    expected=tuple((n,VERSIONS[n]) for n in sorted(set(m.runtime_dependencies)|set(m.build_link_dependencies)))
+    assert plan.installed_relationships[name]==expected
+    for dep,_ in expected:assert plan.installed_order.index(dep)<plan.installed_order.index(name)
+    for dep in set(m.build_tools)|set(m.build_link_dependencies):
+        if dep not in imported:assert plan.construction_order.index(dep)<plan.construction_order.index(name)
+def rejects(fn):
+    try:fn()
+    except SelectionError:pass
+    else:raise AssertionError('invalid native dependency selection accepted')
+rejects(lambda:resolve_native_dependencies(VERSIONS,manifest,imported={**imported,'gcc':'0'}))
+rejects(lambda:resolve_native_dependencies({n:v for n,v in VERSIONS.items() if n!='filesystem'},manifest,imported={**imported,'filesystem':'1'}))
+for field in ('runtime_dependencies','build_tools'):
+    changed=dict(manifest)
+    changed['filesystem']=replace(manifest['filesystem'],**{field:('sed',)})
+    # Sed needs filesystem at runtime; for construction explicitly add the reverse edge.
+    if field=='build_tools':changed['sed']=replace(manifest['sed'],build_tools=('filesystem',))
+    rejects(lambda:resolve_native_dependencies(VERSIONS,changed,imported=imported))
+''')
+
+
+def bootstrap_input_contract() -> bool:
+    return _check('''
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from build.native_collection_controller import prepare_collection
+from build.bootstrap.distro_buildroot_import import BuildrootImportError
+from build.selection import SelectionError
+with TemporaryDirectory(prefix='fs004-input-') as d:
+    base=Path(d).resolve(); work=base/'work';work.mkdir()
+    (work/'occupied').write_text('preserve')
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore:
+        try:prepare_collection(work,base/'cross-chroot.tar.xz',base,'0'*40)
+        except SelectionError:pass
+        else:raise AssertionError('nonempty workspace accepted')
+        restore.assert_not_called()
+    assert (work/'occupied').read_text()=='preserve'
+    (work/'occupied').unlink()
+    with patch('build.native_collection_controller.plan_native_packages_from_handoff') as plan:
+        try:prepare_collection(work,base/'cross-chroot.tar.xz',base,'0'*40)
+        except BuildrootImportError:pass
+        else:raise AssertionError('missing handoff accepted')
+        plan.assert_not_called()
+''')
+
+
+def shared_execution_contract() -> bool:
+    return _check('''
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from build.native_sandbox import native_recipe_command, SandboxError
+from build.native_recipe_bindings import STAGE
+from build.native_collection_controller import produce_one_native_package
+from build.native_package_execution import NativePackageStep
+from build.selection import SelectionError
+from build import native_production, native_closure
+assert native_production.produce_one_native_package is produce_one_native_package
+assert native_closure.produce_one_native_package is produce_one_native_package
+with TemporaryDirectory(prefix='fs004-sandbox-') as d:
+    base=Path(d).resolve(); work=base/'work'; stage=base/'stage'
+    work.mkdir();stage.mkdir();(work/'source').mkdir();(work/'build').mkdir()
+    recipe=STAGE/'recipes/sed.sh'
+    commands=[]
+    with patch('build.native_sandbox._bwrap',return_value='/usr/bin/bwrap'):
+        for provider in ('bootstrap','managed'):
+            root=base/provider;root.mkdir()
+            cmd=native_recipe_command(work,root,stage,recipe,source_dir='/work/source',build_dir='/work/build',package='sed',version='4.10',step_id='sed',target='x86_64-distro-linux-gnu')
+            binds=[tuple(cmd[i:i+3]) for i,value in enumerate(cmd) if value in ('--bind','--ro-bind')]
+            assert binds==[('--ro-bind',str(root),'/'),('--bind',str(work),'/work'),('--bind',str(stage),'/install'),('--ro-bind',str(recipe.resolve()),'/recipe/selected.sh')]
+            assert '--clearenv' in cmd and '--unshare-net' in cmd
+            assert cmd[-2:]==['/bin/bash','/recipe/selected.sh']
+            commands.append([('<provider>' if x==str(root) else x) for x in cmd])
+        assert commands[0]==commands[1]
+        (stage/'occupied').write_text('preserve')
+        try:native_recipe_command(work,root,stage,recipe,source_dir='/work/source',build_dir='/work/build',package='sed',version='4.10',step_id='sed',target='x86_64-distro-linux-gnu')
+        except SandboxError:pass
+        else:raise AssertionError('nonempty stage accepted')
+    assert (stage/'occupied').read_text()=='preserve'
+''')
+
+
+def manage_install_contract() -> bool:
+    return _check('''
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from manage.package import create, verify, PackageError, _json_bytes
+from manage.repository import publish, verify_repository
+from manage.install import install_package, resolve_package
+from manage.layout import LINKS,DIRECTORIES,canonical_claims
+from manage.cli import main
+from build.native_managed_provider import authenticate_installed_buildroot
+from build.selection import SelectionError
+
+def rejects(fn, error=PackageError):
+    try:fn()
+    except error:pass
+    else:raise AssertionError('invalid operation accepted')
+
+def identity(name,version='1',arch='x86_64'):
+    return dict(name=name,version=version,architecture=arch,revision=1)
+def rec(name,needs=(),paths=(),version='1',arch='x86_64'):
+    return dict(identity=identity(name,version,arch),relationships=[dict(name=n,version=v) for n,v in sorted(needs)],paths=list(paths))
+# Exercise dependency resolution separately from archive verification using
+# synthetic verified-index fixtures; the real archive tests follow below.
+a=rec('alpha');b=rec('beta',[('alpha','1')]);c=rec('distro-buildroot',[('beta','1')])
+for records in ([c,b,a],[a,c,b]):
+    with patch('manage.install.verify_repository',return_value={'packages':records}):
+        assert [r['identity']['name'] for r in resolve_package(Path('/unused'),'distro-buildroot')]==['alpha','beta','distro-buildroot']
+for records in ([c,b], [a,a,b,c], [rec('alpha',[('beta','1')]),b,c], [rec('alpha',version='2'),b,c], [rec('alpha',arch='aarch64'),b,c]):
+    with patch('manage.install.verify_repository',return_value={'packages':records}):
+        rejects(lambda:resolve_package(Path('/unused'),'distro-buildroot'))
+fs=rec('filesystem',paths=[dict(path=n,type='directory',mode=m) for n,m in DIRECTORIES.items()]+[dict(path=n,type='symlink',mode=0o777,target=t[0]) for n,t in LINKS.items()])
+def leaf(name,path):return rec(name,paths=[dict(path=path,type='file',mode=0o755)])
+canonical_claims([fs,leaf('alpha','bin/tool')])
+rejects(lambda:canonical_claims([fs,leaf('alpha','bin/tool'),leaf('beta','usr/bin/tool')]))
+rejects(lambda:canonical_claims([fs,rec('alpha',paths=[dict(path='usr/bin',type='directory',mode=0o700)])]))
+rejects(lambda:canonical_claims([leaf('alpha','.distro/installed.json')]))
+with TemporaryDirectory(prefix='fs004-manage-') as d:
+    base=Path(d).resolve();repo=base/'repo';repo.mkdir()
+    def exchange(name,needs=(),payload=True):
+        p=base/('exchange-'+name);(p/'payload').mkdir(parents=True)
+        if payload:
+            f=p/'payload/usr/bin'/name;f.parent.mkdir(parents=True);f.write_bytes(name.encode())
+        (p/'selection.json').write_bytes(_json_bytes(dict(schema_version=1,identity=identity(name),relationships=[dict(name=n,version='1') for n in sorted(needs)])))
+        return p
+    # Cygwin cannot supply the Linux fsync contract; keep actual filesystem
+    # operations and test transaction ordering, not durability on this host.
+    with patch('manage.repository.os.fsync',return_value=None):
+        for name,needs,payload in [('alpha',(),True),('beta',('alpha',),True),('distro-buildroot',('beta',),False)]:
+            e=exchange(name,needs,payload);artifact=create(name,e)
+            if not payload:assert verify(artifact)['paths']==[]
+            publish(name,repo,e)
+        rejects(lambda:create('empty',exchange('empty',payload=False)))
+        before=(repo/'index.json').read_bytes();root=base/'installed'
+        assert main(['install','--package','distro-buildroot','--repo',str(repo),'--root',str(root)])==0
+        state=json.loads((root/'.distro/installed.json').read_text())
+        assert state['status']=='installed' and state['selection']=='distro-buildroot'
+        assert [r['identity']['name'] for r in state['packages']]==['alpha','beta','distro-buildroot']
+        assert (root/'usr/bin/alpha').read_bytes()==b'alpha'
+        assert (root/'usr/bin/beta').read_bytes()==b'beta'
+        authenticate_installed_buildroot(root,repo)
+        (root/'usr/bin/alpha').write_bytes(b'tampered')
+        rejects(lambda:authenticate_installed_buildroot(root,repo),SelectionError)
+        rejects(lambda:install_package(repo,root,'distro-buildroot'))
+        assert (root/'usr/bin/alpha').read_bytes()==b'tampered'
+        interrupted=base/'interrupted'
+        with patch('manage.install._install_payload',side_effect=OSError('injected extraction failure')):
+            rejects(lambda:install_package(repo,interrupted,'distro-buildroot'),OSError)
+        assert not interrupted.exists() and not (base/'.interrupted.install.lock').exists()
+        locked=base/'locked';lock=base/'.locked.install.lock';lock.write_text('stale')
+        rejects(lambda:install_package(repo,locked,'distro-buildroot'))
+        assert lock.read_text()=='stale' and not locked.exists()
+        index=verify_repository(repo)
+        artifact=repo/'artifacts'/next(r['artifact']['filename'] for r in index['packages'] if r['identity']['name']=='alpha')
+        artifact.write_bytes(b'corrupt')
+        rejects(lambda:install_package(repo,base/'corrupt','distro-buildroot'))
+        assert not (base/'corrupt').exists() and (repo/'index.json').read_bytes()==before
+''')
+
+
+def production_dispatch_contract() -> bool:
+    return _check('''
+from pathlib import Path
+from unittest.mock import patch
+from build.cli import main
+from build.native_collection_controller import produce_one_native_package
+from build import native_production, native_closure
+assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
+args=['--package','sed','--root','/work','--repo','/input','--publish','/output']
+with patch('build.cli.build_package') as produce:
+    assert main(args)==0
+    produce.assert_called_once_with('sed',Path('/work'),Path('/input'),Path('/output'))
+with patch('build.cli.build_package',side_effect=RuntimeError('injected failure')):
+    assert main(args)!=0
+args=['distro-buildroot','--root','/work','--cross-chroot','/archive','--publish','/output']
+with patch('build.cli.run_package_production') as bootstrap:
+    assert main(args)==0
+    bootstrap.assert_called_once_with(Path('/work'),Path('/archive'),Path('/output'))
+with patch('build.cli.run_package_production',side_effect=RuntimeError('injected failure')):
+    assert main(args)!=0
+''')

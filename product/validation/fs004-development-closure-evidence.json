@@ -1,0 +1,29 @@
+{
+  "evidence_kind": "recorded-qualified-host-development-reuse-closure",
+  "source_revision": "527beccce121bb37a64a6c29acc59f845c5da95a",
+  "host": "wiig-server",
+  "date": "2026-12-03",
+  "log_sha256": "358b2600d969387243d8da4ab9a1e3070d5a67a330a34c09652d8298aba06179",
+  "log_size_bytes": 45067,
+  "published_payloads_reused": 19,
+  "metapackage": "distro-buildroot 1 x86_64 r1",
+  "representative_package": "sed 4.10 x86_64 r1",
+  "ordinary_manage_install": "passed",
+  "independent_native_build_and_publication": "passed",
+  "nonempty_workspace_rejection": "passed",
+  "recorded_seconds": {
+    "stage1b_verify_restore": 86.2,
+    "repository_initial_verify": 82.5,
+    "bootstrap_snapshot": 11.7,
+    "repository_final_verify": 81.5,
+    "independent_production_proof": 567.4,
+    "sed_recipe": 46.8
+  },
+  "limitations": [
+    "Uploaded transcript records a fast-forward to 527becc and successful controller completion; not independently replayed here.",
+    "All 19 payloads were reused; no clean publication run established.",
+    "Archive and repository digest values were not reported; no byte reproducibility claim.",
+    "Standalone production CLI with Stage 1B absent and complete explicit ELF audit remain outstanding.",
+    "Semantic Review and Acceptance remain separate."
+  ]
+}
