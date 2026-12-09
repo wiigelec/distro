@@ -79,13 +79,11 @@ Every active mechanically classified FS-004 requirement shall bind exactly to re
 
 ### FS-004-NR-016 — Architectural Scope
 **Classification: S**
-**State: Inactive**
 
 FS-004 shall complete DP-006 Stage 1C without claiming Stage 2, bootable installation or final generation-to-generation self-replication; it shall preserve Design component boundaries and use no parallel engine, package format or publisher. Package-specific instructions and selections belong in authoritative configuration and recipes, not package-name branches in generic Build application code.
 
 ### FS-004-NR-017 — Semantic Review and Acceptance
 **Classification: S**
-**State: Inactive**
 
 FS-004 shall undergo Semantic Review against its exact selected Design revision, complete Planning and qualified-host evidence; mechanical validation alone shall not constitute Acceptance, which requires intentional integration into `main`.
 
