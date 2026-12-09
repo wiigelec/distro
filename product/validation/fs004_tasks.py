@@ -328,7 +328,7 @@ def publication_integrity_contract() -> bool:
     from fs003_tasks import publication_integrity_contract as ordinary_contract
     return ordinary_contract()
 
-def qualified_host_evidence_contract() -> bool:
+def _historical_qualified_host_evidence_contract() -> bool:
     """Check the recorded evidence, not replay the qualified-host build."""
     path = ROOT / 'product/validation/fs004-qualified-host-evidence.json'
     try:
@@ -373,6 +373,69 @@ def qualified_host_evidence_contract() -> bool:
             and negative['verified_original_packages'] == 20
             and negative['pipeline_statuses'] == [0, 0]
             and len(data['supplemental_transcript_sha256']) == 5
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def qualified_host_evidence_contract() -> bool:
+    """Check the recorded evidence, not replay the qualified-host build."""
+    path = ROOT / 'product/validation/fs004-final-qualified-host-evidence.json'
+    try:
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != '568df268b1ae3bead8f1d47218811ecfd016c3ed3179eb60fcdc308e16f5e527':
+            return False
+        data = json.loads(raw)
+        clean = data['clean_production']
+        standalone = data['standalone_production']
+        elf = data['elf_audit']
+        output = data['representative_output']
+        negative = data['negative_tests']
+        return (
+            data['functional_set'] == 'FS-004'
+            and data['source_revision'] == 'f2dbd76d1fcea77021501229f2df0776186328e1'
+            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
+            and clean['published_payloads_reused'] == 0
+            and clean['payload_packages_published'] == 19
+            and len(clean['artifact_sha256']) == 20
+            and clean['controller_pass_marker_observed'] is True
+            and clean['shell_exit_status'] == 0
+            and clean['pipeline_statuses'] == clean['integrity_pipeline_statuses'] == [0, 0]
+            and clean['verified_repository_packages'] == clean['verified_installed_packages'] == 20
+            and clean['metapackage_payload_policy'] == 'empty'
+            and clean['metapackage_paths'] == []
+            and clean['metapackage_members'] == ['control/manifest.json']
+            and clean['metapackage_relationship_count'] == 19
+            and standalone['exit_status'] == 0
+            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
+            and standalone['verified_installed_packages'] == 20
+            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
+            and standalone['output'] == clean['independent_proof']
+            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
+            and elf['reported_files_checked'] > 0
+            and elf['reported_failures'] == 0
+            and elf['reported_pipeline_statuses'] == [0, 0]
+            and output['staged_executable_sha256'] == output['published_executable_sha256']
+            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
+            and output['archive_member'] == 'payload/usr/bin/sed'
+            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
+            and output['needed'] == ['libc.so.6']
+            and output['functional_substitution_passed'] is True
+            and output['published_repository_verified'] is True
+            and output['verified_provider_packages'] == 20
+            and output['combined_pipeline_statuses'] == [0, 0]
+            and negative['input_index_preserved'] is True
+            and negative['verified_original_packages'] == 20
+            and negative['pipeline_statuses'] == [0, 0]
+            and len(data['supplemental_transcript_sha256']) == 6
+            and standalone['pipeline_statuses'] == [0, 0]
+            and standalone['original_inputs_restored'] is True
+            and output['verification_revision'] == data['source_revision']
+            and negative['rejected_exit_status'] == 1
+            and len(negative['rejected']) == 5
+            and set(negative['qualified_host_regression_tasks']) == {'fs004-payload-policy', 'fs004-manage-install', 'fs004-publication-integrity'}
+            and all(data['mechanical_tasks'].get(task) == 0 for task in negative['qualified_host_regression_tasks'])
+            and _historical_qualified_host_evidence_contract()
         )
     except (OSError, ValueError, KeyError, TypeError):
         return False

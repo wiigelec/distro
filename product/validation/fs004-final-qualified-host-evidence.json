@@ -1,0 +1,181 @@
+{
+  "evidence_kind": "recorded-qualified-host-clean-publication-and-independent-production",
+  "functional_set": "FS-004",
+  "source_revision": "f2dbd76d1fcea77021501229f2df0776186328e1",
+  "design_revision": "78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2",
+  "date": "2026-12-03",
+  "host": "wiig-server",
+  "kernel": "7.2.9-arch1-1",
+  "architecture": "x86_64",
+  "clean_production": {
+    "workspace": "/mnt/storage/distro/build/fs004-final.aM6u56",
+    "handoff_sha256": "0823b8ad3a09356d8e8625b2f5fe907a025c4ef5f1e69af6b756cc6935bd9a98",
+    "published_payloads_reused": 0,
+    "payload_packages_published": 19,
+    "metapackage_published": "distro-buildroot 1 x86_64 r1",
+    "repository_index_sha256": "574a8edde27fbb4c6b4ae9d19645c7ddbe169f72707d3f52b2cf981645996418",
+    "artifact_sha256": {
+      "bash-5.3-x86_64-r1.tar.xz": "1dc68d1e02e24531742bb20f83ff17571cc31e71054d4aeffe7d5f4ae077c425",
+      "binutils-2.47-x86_64-r1.tar.xz": "366732468b04d0b70aa6568690788c86bea3bd00fec1ccdded1c8cf2e2f58f91",
+      "bison-3.8.2-x86_64-r1.tar.xz": "b80fcec1a8b22c9612d33994bd66fc25e118ddd369140b555425e39fb41f9ed9",
+      "coreutils-9.10-x86_64-r1.tar.xz": "2df0d5e42c12578d3876bd4febcd3ad5a1e1692c8141d516a6ca56367bf51726",
+      "diffutils-3.12-x86_64-r1.tar.xz": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+      "distro-buildroot-1-x86_64-r1.tar.xz": "8217f9e3e9b1d6633a9e97a3514835b20f14b38144bc9d0763d62d03ff027234",
+      "filesystem-1-x86_64-r1.tar.xz": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+      "findutils-4.10.0-x86_64-r1.tar.xz": "49da3d268d59a45ba8944dd34362de352264ef816f303bb9fa5b51e945059073",
+      "gawk-5.4.0-x86_64-r1.tar.xz": "195c6024aeac53192ce94ee9c2e72421c58b1e2fc2bea802897a8ed8902f9c3a",
+      "gcc-16.2.0-x86_64-r1.tar.xz": "a1b2732d560b1bb690a8ccb0056589c111c1ced2a80b96699c4232424b849100",
+      "glibc-2.44-x86_64-r1.tar.xz": "eff29e5e9d250aee762bdb725b982f33a6977c4bfb5630c6aafb2477f31c3718",
+      "grep-3.12-x86_64-r1.tar.xz": "926ee0985ba97d5389a5fea2314df2050908ab4955fc969452b787e87580b1ca",
+      "gzip-1.15-x86_64-r1.tar.xz": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c",
+      "linux-7.1.8-x86_64-r1.tar.xz": "1b20f094c5b7c375342df8c19bc94c449b4da32de1433617b12b7130aa5d170d",
+      "m4-1.4.21-x86_64-r1.tar.xz": "0fb35cc70b32af8837365c59142ba0ed0a1e2280ff419d4d0c2675b8efa82311",
+      "make-4.4.1-x86_64-r1.tar.xz": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+      "python-3.13.11-x86_64-r1.tar.xz": "c5a89c6b513710b1ec6258ce802743b621b3ded1f64188e543d11f743e95290c",
+      "rsync-3.5.2-x86_64-r1.tar.xz": "78dd71bfcd9217bb53769c0f19fe8a3b923a69d287c5568c5b898ce8c886c401",
+      "sed-4.10-x86_64-r1.tar.xz": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+      "tar-1.35-x86_64-r1.tar.xz": "6a63a58c79f78567b6e46785c400d5152e74d3a09d4f2e9b57873a5abb58b878"
+    },
+    "build_log_sha256": "4598a2bcdbaba217e7f29b0e014ad282202fc72b94974ea10665d53e14999f1c",
+    "installed_state_sha256": "72b58f9112ebf5c4b2c55259823aae6f8dd5f43457c3965e58497e06e5247e05",
+    "independent_proof": {
+      "index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+      "artifact": "sed-4.10-x86_64-r1.tar.xz",
+      "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e"
+    },
+    "controller_pass_marker_observed": true,
+    "shell_exit_status": 0,
+    "recorded_seconds": {
+      "repository_final_verify": 81.7,
+      "independent_production_proof": 566.1
+    },
+    "pipeline_statuses": [
+      0,
+      0
+    ],
+    "integrity_pipeline_statuses": [
+      0,
+      0
+    ],
+    "verified_repository_packages": 20,
+    "verified_installed_packages": 20,
+    "metapackage_payload_policy": "empty",
+    "metapackage_paths": [],
+    "metapackage_members": [
+      "control/manifest.json"
+    ],
+    "metapackage_relationship_count": 19
+  },
+  "standalone_production": {
+    "workspace": "/mnt/storage/distro/build/fs004-final-standalone.W8OQOW",
+    "original_stage1b_and_bootstrap_paths_unavailable": true,
+    "original_inputs_restored": true,
+    "exit_status": 0,
+    "verified_installed_packages": 20,
+    "input_index_before_sha256": "574a8edde27fbb4c6b4ae9d19645c7ddbe169f72707d3f52b2cf981645996418",
+    "input_index_after_sha256": "574a8edde27fbb4c6b4ae9d19645c7ddbe169f72707d3f52b2cf981645996418",
+    "output": {
+      "index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+      "artifact": "sed-4.10-x86_64-r1.tar.xz",
+      "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e"
+    },
+    "recipe_seconds": 47.8,
+    "pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "runtime": {
+    "merged_usr_links_verified": 6,
+    "sampled_directory_modes_verified": 5,
+    "gcc": "16.2.0",
+    "g++": "16.2.0",
+    "binutils": "2.47.20260726",
+    "glibc": "2.44",
+    "sed": "4.10",
+    "sed_substitution": "bar",
+    "python": "3.13.11",
+    "decimal_result": "0.1428571428571428571428571429"
+  },
+  "elf_audit": {
+    "scope": "regular EXEC/DYN ELF files under installed /usr, read-only root, no host library mounts",
+    "reported_files_checked": 595,
+    "reported_dynamic_closure_verified": 592,
+    "reported_no_dt_needed": 3,
+    "reported_failures": 0,
+    "reported_pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "negative_tests": {
+    "rejected_exit_status": 1,
+    "rejected": [
+      "nonempty workspace",
+      "missing repository",
+      "corrupted artifact verification",
+      "production from corrupted repository",
+      "unknown package selection"
+    ],
+    "input_index_preserved": true,
+    "verified_original_packages": 20,
+    "pipeline_statuses": [
+      0,
+      0
+    ],
+    "workspace": "/mnt/storage/distro/build/fs004-final-negative.PULPin",
+    "qualified_host_regression_tasks": [
+      "fs004-payload-policy",
+      "fs004-manage-install",
+      "fs004-publication-integrity"
+    ]
+  },
+  "mechanical_tasks": {
+    "fs004-payload-policy": 0,
+    "fs004-manage-install": 0,
+    "fs004-publication-integrity": 0
+  },
+  "limitations": [
+    "Recorded user-supplied evidence, not independently replayed by reviewer.",
+    "Source revision matches; untracked Python bytecode caches reported, no tracked modifications reported.",
+    "Standalone test removed original input paths, not every possible copy on host.",
+    "ELF audit concerns installed regular EXEC/DYN files, not every optional dynamic load or script interpreter. Staged executable and archive member digest correspondence verified; not a full upstream test suite.",
+    "Negative suite does not simulate all crashes; mechanical contracts supplement it.",
+    "Sed proof archive and index match earlier evidence; not a claim of reproducibility for every package.",
+    "Semantic review, requirement activation and Acceptance remain separate."
+  ],
+  "representative_output": {
+    "verification_revision": "f2dbd76d1fcea77021501229f2df0776186328e1",
+    "archive_member": "payload/usr/bin/sed",
+    "staged_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "published_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "elf_class": "ELF64",
+    "machine": "x86-64",
+    "byte_order": "little endian",
+    "elf_type": "EXEC",
+    "interpreter": "/lib64/ld-linux-x86-64.so.2",
+    "needed": [
+      "libc.so.6"
+    ],
+    "resolved_library": "/lib64/libc.so.6",
+    "rpath_runpath_reported": false,
+    "version": "4.10",
+    "functional_substitution_passed": true,
+    "verified_provider_packages": 20,
+    "published_repository_verified": true,
+    "combined_pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "supplemental_transcript_sha256": {
+    "/mnt/storage/distro/build/fs004-final.aM6u56/build.log": "4598a2bcdbaba217e7f29b0e014ad282202fc72b94974ea10665d53e14999f1c",
+    "/mnt/storage/distro/build/fs004-final.aM6u56/build-status.txt": "41484f1ac19770db8657fc453630dacdc470e6fb0c2fbfef97220d664bd4dd31",
+    "/mnt/storage/distro/build/fs004-final.aM6u56/integrity-evidence.txt": "f65101c2d8161ae02e18059d7f49c4d1db2dd153af9d49947a7eae7db7531444",
+    "/mnt/storage/distro/build/fs004-final-standalone.W8OQOW/build.log": "f1c6a905638901af7dd573ccb54d8bf128c4bc6d6f3f1c33d8f65a221a9c5023",
+    "/mnt/storage/distro/build/fs004-final-standalone.W8OQOW/structural-evidence.txt": "89bf212fa17892cc513a5d84be848b977b3cfa2e622f95600206557ca9bd3b1e",
+    "/mnt/storage/distro/build/fs004-final-negative.PULPin/negative-evidence.txt": "0388fba21accd4f7143375bbab614cd124cfe80acbe69b1cb6355adb3d5d4e6f"
+  },
+  "supersedes_evidence_revision": "1f535a1b3f329478671dc1edd781e3b9a724347d"
+}
