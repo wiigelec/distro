@@ -22,7 +22,28 @@ from fs003_tasks import (
     traceability_contract as fs003_traceability,
 )
 
+from fs004_tasks import (
+    selection_contract as fs004_selection,
+    bootstrap_input_contract as fs004_bootstrap_input,
+    shared_execution_contract as fs004_shared_execution,
+    manage_install_contract as fs004_manage_install,
+    production_dispatch_contract as fs004_production_dispatch,
+    payload_policy_contract as fs004_payload_policy,
+    publication_integrity_contract as fs004_publication_integrity,
+    qualified_host_evidence_contract as fs004_qualified_host_evidence,
+    traceability_contract as fs004_traceability,
+)
+
 TASKS: dict[str, Callable[[], bool | None]] = {
+    "fs004-selection": fs004_selection,
+    "fs004-bootstrap-input": fs004_bootstrap_input,
+    "fs004-shared-execution": fs004_shared_execution,
+    "fs004-manage-install": fs004_manage_install,
+    "fs004-production-dispatch": fs004_production_dispatch,
+    "fs004-payload-policy": fs004_payload_policy,
+    "fs004-publication-integrity": fs004_publication_integrity,
+    "fs004-qualified-host-evidence": fs004_qualified_host_evidence,
+    "fs004-traceability": fs004_traceability,
     "fs003-invocation-selection": fs003_invocation_selection,
     "fs003-import-workspace": fs003_import_workspace,
     "fs003-native-staging": fs003_native_staging,

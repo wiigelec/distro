@@ -78,10 +78,22 @@ with TemporaryDirectory(prefix='fs003-import-') as d:
         except BuildrootImportError:pass
         else:raise AssertionError('unverified Stage 1B input accepted')
         assert not list(dest.iterdir())
-src=inspect.getsource(distro_buildroot.run_stage)
-for name in ('restore_cross_chroot(archive, imported)','root / "build"','root / "root"','root / "staging"',
-             'root / "exchange"','root / "repository"','require_preserved_imports(imported, baseline)'):
-    assert name in src,name
+from unittest.mock import patch
+with TemporaryDirectory(prefix='fs003-dispatch-') as d:
+    base=Path(d).resolve(); archive=base/'archive'
+    for diagnostic in (False,True):
+        work=base/str(diagnostic);work.mkdir()
+        with patch.object(distro_buildroot.sys,'platform','linux'), patch.object(distro_buildroot,'qualify_host'), patch.object(distro_buildroot,'_host_jobs',return_value=1), patch.object(distro_buildroot,'restore_cross_chroot') as restore, patch.object(distro_buildroot,'produce_one_native_package') as produce:
+            try: result=distro_buildroot.run_stage(work,archive,diagnostic=diagnostic)
+            except RuntimeError: assert diagnostic
+            else: assert not diagnostic and result.parent.parent==work/'repository'
+            restore.assert_called_once_with(archive,work/'root')
+            produce.assert_called_once()
+            kwargs=produce.call_args.kwargs
+            assert kwargs['workspace']==work and kwargs['selected_provider']==work/'root'
+            assert kwargs['repository_root']==work/'repository'
+            assert kwargs['diagnostic_stage']==(work/'staging/sed' if diagnostic else None)
+            assert (work/'repository').exists()!=diagnostic
 ''')
 
 
@@ -92,7 +104,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import inspect
-from build.native_sandbox import native_recipe_command,verify_staged_sed
+from build.native_sandbox import native_recipe_command
 from build.bootstrap.distro_buildroot import STAGE,run_stage
 with TemporaryDirectory(prefix='fs003-native-') as d:
     base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
@@ -105,12 +117,18 @@ with TemporaryDirectory(prefix='fs003-native-') as d:
     assert ['--tmpfs','/recipe'] == cmd[cmd.index('/recipe')-1:cmd.index('/recipe')+1]
     assert '--unshare-net' in cmd and '--clearenv' in cmd
     assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
-source=inspect.getsource(run_stage)
-assert 'run_native_recipe(' in source and 'verify_staged_sed(' in source
-assert 'snapshot_imported_root(package_stage)' in source
-assert 'require_preserved_imports(imported, baseline)' in source
-runtime=inspect.getsource(verify_staged_sed)
-assert 'subprocess.run' in runtime and '--ro-bind' in runtime and 's/foo/bar/' in runtime
+from build.native_collection_controller import produce_one_native_package
+from build.native_package_execution import execute_native_package
+from build.bootstrap import distro_buildroot
+assert distro_buildroot.produce_one_native_package is produce_one_native_package
+source=inspect.getsource(execute_native_package)
+assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
+assert 'require_preserved_imports(verified_root, baseline)' in source
+recipe=(STAGE/'recipes/sed.sh').read_text()
+assert 'set -euo pipefail' in recipe
+assert recipe.index('make DESTDIR=') < recipe.index('timeout 60 "$program"')
+assert 's/foo/bar/' in recipe and 'cmp "$DISTRO_BUILD_DIR/sed-proof-expected"' in recipe
+assert 'DISTRO_ROOT_DIR/usr/bin/sed' in recipe
 ''')
 
 
@@ -122,9 +140,14 @@ from tempfile import TemporaryDirectory
 from manage.package import create,verify,restore,PackageError,_json_bytes
 from build.bootstrap.distro_buildroot import run_stage
 import inspect
-src=inspect.getsource(run_stage)
-for part in ('"architecture": "x86_64", "revision": 1','"relationships": []','"selection.json"','"create"','"publish"','"verify-repo"'):
-    assert part in src,part
+from build.native_collection_controller import _selection, _manage_create_publish
+from build.native_package_execution import NativePackageStep
+from unittest.mock import patch
+step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
+assert _selection(step)==dict(schema_version=1,identity=dict(name='sed',version='4.10',architecture='x86_64',revision=1),relationships=[])
+with patch('build.native_collection_controller.subprocess.run') as run:
+    _manage_create_publish(step,Path('/exchange'),Path('/repository'),Path('/manage'))
+    assert [c.args[0][2] for c in run.call_args_list]==['create','publish','verify-repo']
 with TemporaryDirectory(prefix='fs003-package-') as d:
     base=Path(d);exchange=base/'exchange';payload=exchange/'payload';payload.mkdir(parents=True)
     target=payload/'usr/bin/sed';target.parent.mkdir(parents=True);target.write_bytes(b'example package data')
@@ -133,7 +156,7 @@ with TemporaryDirectory(prefix='fs003-package-') as d:
     package=create('sed',exchange)
     metadata=verify(package)
     assert metadata['identity']==identity and metadata['relationships']==[]
-    assert [e['path'] for e in metadata['paths']]==['usr/bin/sed']
+    assert [e['path'] for e in metadata['paths'] if e['type']=='file']==['usr/bin/sed']
     restored=base/'restored';restored.mkdir()
     restore(package,restored)
     assert (restored/'usr/bin/sed').read_bytes()==b'example package data'
@@ -187,7 +210,7 @@ with TemporaryDirectory(prefix='fs003-publish-') as d:
         with patch('manage.repository.os.fsync', return_value=None):
             publish('awk',repo,conflict)
     except PackageError as exc:
-        assert 'ownership conflict' in str(exc)
+        assert 'duplicate canonical leaf ownership' in str(exc)
     else:raise AssertionError('conflicting path owner was accepted')
     assert (repo/'index.json').read_bytes()==previous
     assert not (repo/'.publish.lock').exists()

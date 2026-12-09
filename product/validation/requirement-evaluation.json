@@ -260,6 +260,126 @@
       "tasks": [
         "fs003-traceability"
       ]
+    },
+    {
+      "requirement": "FS-004-NR-001",
+      "tasks": [
+        "fs004-selection"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-002",
+      "tasks": [
+        "fs004-selection",
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-003",
+      "tasks": [
+        "fs004-bootstrap-input",
+        "fs004-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-004",
+      "tasks": [
+        "fs004-shared-execution",
+        "fs004-payload-policy"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-005",
+      "tasks": [
+        "fs004-shared-execution",
+        "fs004-payload-policy"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-006",
+      "tasks": [
+        "fs004-manage-install",
+        "fs004-publication-integrity"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-007",
+      "tasks": [
+        "fs004-payload-policy",
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-008",
+      "tasks": [
+        "fs004-manage-install",
+        "fs004-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-009",
+      "tasks": [
+        "fs004-selection",
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-010",
+      "tasks": [
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-011",
+      "tasks": [
+        "fs004-publication-integrity"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-012",
+      "tasks": [
+        "fs004-shared-execution",
+        "fs004-manage-install",
+        "fs004-production-dispatch"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-013",
+      "tasks": [
+        "fs004-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-014",
+      "tasks": [
+        "fs004-bootstrap-input",
+        "fs004-manage-install",
+        "fs004-payload-policy",
+        "fs004-publication-integrity",
+        "fs004-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-015",
+      "tasks": [
+        "fs004-traceability"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-018",
+      "tasks": [
+        "fs004-production-dispatch",
+        "fs004-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-004-NR-019",
+      "tasks": [
+        "fs004-selection",
+        "fs004-production-dispatch",
+        "fs004-publication-integrity",
+        "fs004-qualified-host-evidence"
+      ]
     }
   ]
 }

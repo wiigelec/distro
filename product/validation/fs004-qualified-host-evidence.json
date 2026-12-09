@@ -1,0 +1,164 @@
+{
+  "evidence_kind": "recorded-qualified-host-clean-publication-and-independent-production",
+  "functional_set": "FS-004",
+  "source_revision": "1f535a1b3f329478671dc1edd781e3b9a724347d",
+  "design_revision": "78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2",
+  "date": "2026-12-03",
+  "host": "wiig-server",
+  "kernel": "7.2.9-arch1-1",
+  "architecture": "x86_64",
+  "clean_production": {
+    "workspace": "/mnt/storage/distro/build/fs004-acceptance.TgqvxK",
+    "handoff_sha256": "0823b8ad3a09356d8e8625b2f5fe907a025c4ef5f1e69af6b756cc6935bd9a98",
+    "published_payloads_reused": 0,
+    "payload_packages_published": 19,
+    "metapackage_published": "distro-buildroot 1 x86_64 r1",
+    "repository_index_sha256": "39767816406743c1af9b5c335863dcba83658d686c8bfe766f63d63d07626d79",
+    "artifact_sha256": {
+      "bash-5.3-x86_64-r1.tar.xz": "1dc68d1e02e24531742bb20f83ff17571cc31e71054d4aeffe7d5f4ae077c425",
+      "binutils-2.47-x86_64-r1.tar.xz": "a1ed5fbb32e14688e77c7e2892f62a1532604d25d643a30368067cfd456a9a69",
+      "bison-3.8.2-x86_64-r1.tar.xz": "fecad586526a004e9d9da56038dbe5dd756e61913d6eefaccf118b8c7312ca7b",
+      "coreutils-9.10-x86_64-r1.tar.xz": "2df0d5e42c12578d3876bd4febcd3ad5a1e1692c8141d516a6ca56367bf51726",
+      "diffutils-3.12-x86_64-r1.tar.xz": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+      "distro-buildroot-1-x86_64-r1.tar.xz": "6c24378964ed5daebd3f91ecb1644bb4a39461586a4f646e6dca86a984845851",
+      "filesystem-1-x86_64-r1.tar.xz": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+      "findutils-4.10.0-x86_64-r1.tar.xz": "49da3d268d59a45ba8944dd34362de352264ef816f303bb9fa5b51e945059073",
+      "gawk-5.4.0-x86_64-r1.tar.xz": "195c6024aeac53192ce94ee9c2e72421c58b1e2fc2bea802897a8ed8902f9c3a",
+      "gcc-16.2.0-x86_64-r1.tar.xz": "511a2464f3e09b526ec9722f048bdc430f71b333214eae715e5e7b3ffe011dfc",
+      "glibc-2.44-x86_64-r1.tar.xz": "2dd52f82e5236367b88e02c9746c7870fd1132fd10dbff34440ffab3b055e354",
+      "grep-3.12-x86_64-r1.tar.xz": "926ee0985ba97d5389a5fea2314df2050908ab4955fc969452b787e87580b1ca",
+      "gzip-1.15-x86_64-r1.tar.xz": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c",
+      "linux-7.1.8-x86_64-r1.tar.xz": "1b20f094c5b7c375342df8c19bc94c449b4da32de1433617b12b7130aa5d170d",
+      "m4-1.4.21-x86_64-r1.tar.xz": "0fb35cc70b32af8837365c59142ba0ed0a1e2280ff419d4d0c2675b8efa82311",
+      "make-4.4.1-x86_64-r1.tar.xz": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+      "python-3.13.11-x86_64-r1.tar.xz": "7006dd852d93c31c48d5c5070d549170390df0549372c16e2ff19305a43bbbb6",
+      "rsync-3.5.2-x86_64-r1.tar.xz": "78dd71bfcd9217bb53769c0f19fe8a3b923a69d287c5568c5b898ce8c886c401",
+      "sed-4.10-x86_64-r1.tar.xz": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+      "tar-1.35-x86_64-r1.tar.xz": "6a63a58c79f78567b6e46785c400d5152e74d3a09d4f2e9b57873a5abb58b878"
+    },
+    "build_log_sha256": "280775bb5af7efeffb673f5ab26a60cc036e3c1184b80ab5a1d752728a43606f",
+    "installed_state_sha256": "c074ecc48e8422eec17ceade6e1ea3cdc766b2b8080d5870a1cf379a10a422d1",
+    "independent_proof": {
+      "index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+      "artifact": "sed-4.10-x86_64-r1.tar.xz",
+      "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e"
+    },
+    "controller_pass_marker_observed": true,
+    "shell_exit_status": null,
+    "recorded_seconds": {
+      "stage1b_verify_restore": 87.1,
+      "repository_final_verify": 81.3,
+      "independent_production_proof": 565.1
+    }
+  },
+  "standalone_production": {
+    "workspace": "/mnt/storage/distro/build/fs004-standalone.39SS9S",
+    "original_stage1b_and_bootstrap_paths_unavailable": true,
+    "original_inputs_restored": true,
+    "exit_status": 0,
+    "verified_installed_packages": 20,
+    "input_index_before_sha256": "39767816406743c1af9b5c335863dcba83658d686c8bfe766f63d63d07626d79",
+    "input_index_after_sha256": "39767816406743c1af9b5c335863dcba83658d686c8bfe766f63d63d07626d79",
+    "output": {
+      "index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+      "artifact": "sed-4.10-x86_64-r1.tar.xz",
+      "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e"
+    },
+    "recipe_seconds": 47.3
+  },
+  "runtime": {
+    "merged_usr_links_verified": 6,
+    "sampled_directory_modes_verified": 5,
+    "gcc": "16.2.0",
+    "g++": "16.2.0",
+    "binutils": "2.47.20260726",
+    "glibc": "2.44",
+    "sed": "4.10",
+    "sed_substitution": "bar",
+    "python": "3.13.11",
+    "decimal_result": "0.1428571428571428571428571429"
+  },
+  "elf_audit": {
+    "scope": "regular EXEC/DYN ELF files under installed /usr, read-only root, no host library mounts",
+    "reported_files_checked": 595,
+    "reported_dynamic_closure_verified": 592,
+    "reported_no_dt_needed": 3,
+    "reported_failures": 0,
+    "reported_pipeline_statuses": [
+      0,
+      0
+    ],
+    "first_audit_superseded_due_to_here_string_tempfile_errors": true
+  },
+  "negative_tests": {
+    "rejected_exit_status": 1,
+    "rejected": [
+      "nonempty workspace",
+      "missing repository",
+      "corrupted artifact verification",
+      "production from corrupted repository",
+      "unknown package selection"
+    ],
+    "input_index_preserved": true,
+    "verified_original_packages": 20,
+    "pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "mechanical_tasks": {
+    "fs004-selection": 0,
+    "fs004-bootstrap-input": 0,
+    "fs004-shared-execution": 0,
+    "fs004-manage-install": 0,
+    "fs004-production-dispatch": 0,
+    "fs004-payload-policy": 0,
+    "fs004-publication-integrity": 0
+  },
+  "limitations": [
+    "Recorded user-supplied evidence, not independently replayed by reviewer.",
+    "Clean controller PASS marker observed; original clean shell exit status not supplied.",
+    "Source revision matches; untracked Python bytecode caches reported after build, no tracked modifications reported. hostname command absent; uname identified host.",
+    "Standalone test removed original input paths, not every possible copy on host.",
+    "ELF audit concerns installed regular EXEC/DYN files, not every optional dynamic load or script interpreter. Supplemental staged executable execution and archive member digest correspondence are recorded for the standalone proof; this is not a full upstream test suite.",
+    "Negative suite does not simulate all crashes; mechanical contracts supplement it.",
+    "Semantic review, requirement activation and Acceptance remain separate."
+  ],
+  "representative_output": {
+    "verification_revision": "df6460abd396e336c1e0fdbe94e63f137d3c4962",
+    "archive_member": "payload/usr/bin/sed",
+    "archive_member_mode": 493,
+    "staged_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "published_executable_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "elf_class": "ELF64",
+    "machine": "x86-64",
+    "byte_order": "little endian",
+    "elf_type": "EXEC",
+    "interpreter": "/lib64/ld-linux-x86-64.so.2",
+    "needed": [
+      "libc.so.6"
+    ],
+    "resolved_library": "/lib64/libc.so.6",
+    "rpath_runpath_reported": false,
+    "version": "4.10",
+    "functional_substitution_passed": true,
+    "verified_provider_packages": 20,
+    "published_repository_verified": true,
+    "runtime_pipeline_statuses": [
+      0,
+      0
+    ],
+    "correspondence_pipeline_statuses": [
+      0,
+      0
+    ]
+  },
+  "supplemental_transcript_sha256": {
+    "build.log": "7647cbaa1a742eba438a61eafe80b39606bf5d6335b4b917b1180d0327ca8aa2",
+    "runtime-evidence.txt": "f959fc4891f7c057abc51c4f0071ee276be5e464465846bc602535ae472e1775",
+    "elf-evidence-corrected.txt": "2dca99cec164cc2cb24a4481dca3efdb98c2029f8ea1ca9e3c62c47234eaf1a1",
+    "negative-evidence.txt": "4d7a8ed894dcaae75383c1b347cecac53fa0fabb15ac30c4a41a9a8444107242",
+    "representative-output-evidence.txt": "7eef715e0c0dbcca6f084c17abab1b322945c6b273a5c66bdcb0074181e06f35"
+  }
+}

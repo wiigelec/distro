@@ -13,6 +13,7 @@ import shutil
 import tempfile
 
 from manage.package import PackageError, _identity, _json_bytes, _parse_json, _regular_directory, verify
+from manage.layout import canonical_claims
 
 INDEX = "index.json"
 ARTIFACTS = "artifacts"
@@ -73,19 +74,14 @@ def verify_repository(repo: Path) -> dict:
     artifacts = _regular_directory(repo / ARTIFACTS)
     records = data["packages"]
     identities: set[tuple] = set()
-    owners: dict[str, tuple] = {}
     for record in records:
         _validate_record(record, repo)
-        ident = record["identity"]
+        ident = record['identity']
         key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
         if key in identities:
-            raise PackageError("duplicate published identity")
+            raise PackageError('duplicate published identity')
         identities.add(key)
-        for path in record["paths"]:
-            owned = path["path"]
-            if owned in owners:
-                raise PackageError(f"published path ownership collision: {owned}")
-            owners[owned] = key
+    canonical_claims(records)
     if records != sorted(records, key=lambda r: (r['identity']['name'], r['identity']['version'], r['identity']['architecture'], r['identity']['revision'])):
         raise PackageError("repository records are not canonically ordered")
     return data
@@ -113,8 +109,9 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
     if source.is_symlink() or not source.is_file():
         raise PackageError("verified package artifact is missing from Build exchange")
     metadata = verify(source)
-    if metadata['identity'] != ident or metadata['relationships'] != selection['relationships']:
-        raise PackageError("artifact identity or relationships differ from Build selection")
+    if (metadata['identity'] != ident or metadata['relationships'] != selection['relationships']
+            or metadata.get('payload_policy', 'required') != selection.get('payload_policy', 'required')):
+        raise PackageError("artifact identity, relationships or payload policy differ from Build selection")
     # A lock is exclusive, persistent on interruption, and deliberately
     # requires manual resolution if stale; no unsafe automatic lock takeover.
     try:
@@ -136,12 +133,13 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
         else:
             data = {'schema_version': 1, 'packages': []}
         key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
-        owners = {p['path'] for record in data['packages'] for p in record['paths']}
-        if any((r['identity']['name'],r['identity']['version'],r['identity']['architecture'],r['identity']['revision']) == key for r in data['packages']):
-            raise PackageError("published identity already exists; use a new packaging revision")
-        overlap = owners.intersection(p['path'] for p in metadata['paths'])
-        if overlap:
-            raise PackageError(f"published path ownership conflict: {sorted(overlap)[0]}")
+        if any((r['identity']['name'], r['identity']['version'],
+                r['identity']['architecture'], r['identity']['revision']) == key
+               for r in data['packages']):
+            raise PackageError('published identity already exists; use a new packaging revision')
+        candidate = {'identity': ident, 'relationships': metadata['relationships'],
+                     'paths': metadata['paths']}
+        canonical_claims(data['packages'] + [candidate])
         if (repo / ARTIFACTS).is_symlink():
             raise PackageError("repository artifacts directory is a symlink")
         (repo / ARTIFACTS).mkdir(exist_ok=True)
@@ -210,3 +208,56 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
         raise failure
     assert result is not None
     return result
+
+
+def verified_publication_records(repo: Path) -> list[dict]:
+    """Inspect an output repository without creating or repairing it."""
+    repo = Path(repo).absolute()
+    _regular_directory(repo.parent)
+    if repo.is_symlink():
+        raise PackageError('publication repository is a symlink')
+    if not repo.exists():
+        return []
+    _regular_directory(repo)
+    lock = repo / LOCK
+    if lock.exists() or lock.is_symlink():
+        raise PackageError('publication lock exists; manual recovery required')
+    index = repo / INDEX
+    if index.exists() or index.is_symlink():
+        return verify_repository(repo)['packages']
+    if any(repo.iterdir()):
+        raise PackageError('nonempty publication has no authoritative index')
+    return []
+
+
+def match_selected_records(records: list[dict], selections: dict,
+                           *, require_all: bool = False) -> dict:
+    """Match Build-supplied exact identities, relationships and payload policy.
+
+    Records must come from Manage verification. Unrelated names are permitted;
+    ambiguity for a selected name is rejected, as in installed resolution.
+    """
+    matched = {}
+    for record in records:
+        name = record['identity']['name']
+        if name not in selections:
+            continue
+        identity, relationships, policy = selections[name]
+        if (name in matched or record['identity'] != identity
+                or record['relationships'] != relationships
+                or policy not in ('required', 'empty')
+                or bool(record['paths']) != (policy == 'required')):
+            raise PackageError(f'conflicting selected package: {name}')
+        matched[name] = record
+    if require_all and set(matched) != set(selections):
+        raise PackageError('missing selected packages: ' + ', '.join(sorted(set(selections) - set(matched))))
+    return matched
+
+
+def repository_index_digest(repo: Path) -> str:
+    """Return the current authoritative index byte identity."""
+    repo = _regular_directory(repo)
+    index = repo / INDEX
+    if index.is_symlink() or not index.is_file():
+        raise PackageError('missing or unsafe repository index')
+    return _digest(index)

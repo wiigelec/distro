@@ -1,0 +1,32 @@
+# FS-004 authoritative selection of the package-derived buildroot closure.
+# Exact versions are separately selected, not declared in this manifest.
+name: distro-buildroot
+source:
+  kind: local
+  paths:
+    - product/src/build/packages/distro-buildroot.yaml
+    - product/src/build/bootstrap/distro-buildroot/lists/distro-buildroot-metapackage.yaml
+    - product/src/build/bootstrap/distro-buildroot/recipes/distro-buildroot.sh
+build_tools: []
+build_link_dependencies: []
+runtime_dependencies:
+  - filesystem
+  - bash
+  - coreutils
+  - sed
+  - grep
+  - gawk
+  - make
+  - diffutils
+  - tar
+  - findutils
+  - rsync
+  - gzip
+  - m4
+  - bison
+  - python
+  - binutils
+  - gcc
+  - linux
+  - glibc
+host_tools: []

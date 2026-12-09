@@ -12,3 +12,11 @@ cd "$DISTRO_BUILD_DIR"
 "$DISTRO_SOURCE_DIR/configure" --prefix=/usr
 make -j"$DISTRO_JOBS"
 make DESTDIR="$DISTRO_ROOT_DIR" install
+
+# Verify the newly staged executable using only the selected native runtime.
+program="$DISTRO_ROOT_DIR/usr/bin/sed"
+test -f "$program" && test ! -L "$program" && test -x "$program" || exit 1
+printf 'foo\n' > "$DISTRO_BUILD_DIR/sed-proof-input"
+printf 'bar\n' > "$DISTRO_BUILD_DIR/sed-proof-expected"
+timeout 60 "$program" -e 's/foo/bar/' < "$DISTRO_BUILD_DIR/sed-proof-input" > "$DISTRO_BUILD_DIR/sed-proof-output"
+cmp "$DISTRO_BUILD_DIR/sed-proof-expected" "$DISTRO_BUILD_DIR/sed-proof-output"
