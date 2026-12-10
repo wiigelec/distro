@@ -155,6 +155,20 @@ with TemporaryDirectory(prefix='fs003-package-') as d:
     restored=base/'restored';restored.mkdir()
     restore(package,restored)
     assert (restored/'usr/bin/sed').read_bytes()==b'example package data'
+    # Sequential verification must reject missing, extra, duplicate and corrupt members.
+    import io, tarfile
+    with tarfile.open(package, 'r:xz') as original:
+        members = [(m, original.extractfile(m).read() if m.isfile() else None) for m in original.getmembers()]
+    for case, records in enumerate((members[:-1], members+[members[-1]],
+                                    members[:-1]+[members[-2]],
+                                    members[:-1]+[(members[-1][0], b'x'*len(members[-1][1]))])):
+        invalid=base/('.package-invalid-'+str(case)+'.tar.xz')
+        with tarfile.open(invalid,'w:xz') as out:
+            for member, content in records:
+                out.addfile(member, io.BytesIO(content) if content is not None else None)
+        try:verify(invalid)
+        except PackageError:pass
+        else:raise AssertionError('invalid archive accepted by sequential verification')
     try:create('different',exchange)
     except PackageError:pass
     else:raise AssertionError('mismatched identity accepted')

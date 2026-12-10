@@ -212,14 +212,15 @@ def verify(archive: Path) -> dict:
         raise PackageError("missing regular package archive")
     try:
         with tarfile.open(archive, "r:xz") as tar:
-            members = tar.getmembers()
-            if not members or members[0].name != "control/manifest.json" or not members[0].isfile():
+            # Verify each member before advancing: getmembers() would scan
+            # the compressed archive and then rewind to read its payload.
+            members = iter(tar)
+            control = next(members, None)
+            if control is None or control.name != "control/manifest.json" or not control.isfile():
                 raise PackageError("package must start with control manifest")
-            if len(members) != len({m.name for m in members}):
-                raise PackageError("duplicate archive members")
-            if members[0].size > 8 * 1024 * 1024:
+            if control.size > 8 * 1024 * 1024:
                 raise PackageError("oversized control metadata")
-            stream = tar.extractfile(members[0])
+            stream = tar.extractfile(control)
             if stream is None:
                 raise PackageError("missing control bytes")
             metadata = _parse_json(stream.read())
@@ -233,10 +234,11 @@ def verify(archive: Path) -> dict:
             if not isinstance(entries, list) or entries != sorted(entries, key=lambda x: x.get("path", "") if isinstance(x, dict) else ""):
                 raise PackageError("invalid ordered path inventory")
             _check_payload_policy(metadata, entries)
-            if len(members) != len(entries) + 1:
-                raise PackageError("archive and metadata path count mismatch")
             seen = set()
-            for member, record in zip(members[1:], entries):
+            for record in entries:
+                member = next(members, None)
+                if member is None:
+                    raise PackageError("archive and metadata path count mismatch")
                 if not isinstance(record, dict) or "path" not in record:
                     raise PackageError("invalid ownership record")
                 name = _member(record["path"])
@@ -265,6 +267,8 @@ def verify(archive: Path) -> dict:
                     _link(name, member.linkname)
                 else:
                     raise PackageError("unsupported payload member type")
+            if next(members, None) is not None:
+                raise PackageError("archive and metadata path count mismatch")
             kinds = {entry["path"]: entry["type"] for entry in entries}
             for name in kinds:
                 parts = name.split("/")
