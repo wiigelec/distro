@@ -1,9 +1,8 @@
-"""FS-004 Stage 1C native recipe inventory; no package execution or publication.
+"""Native recipe inventory; no package execution or publication.
 
 This binds the pinned catalog to shared authoritative source manifests and
 new target-native recipe paths. It cannot infer or authorize relationships.
-Until every legacy manifest is explicitly classified and closure is resolved,
-calling this selector is never evidence of a runnable native package set.
+Recipe binding alone does not establish dependency closure or runnable packages.
 """
 from __future__ import annotations
 from dataclasses import dataclass

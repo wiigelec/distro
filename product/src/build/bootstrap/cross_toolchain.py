@@ -207,7 +207,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
 
 
 def run_stage(root: Path):
-    """Construct and verify a relocatable Stage 1A archive."""
+    """Construct and verify a relocatable cross-toolchain archive."""
     if sys.platform != "linux":
         raise RuntimeError("Cross-toolchain construction requires a Linux host")
     started = time.monotonic()
@@ -259,5 +259,5 @@ def run_stage(root: Path):
                                   env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}).stdout.strip()
     published = publish_archive(root, installed, target=TARGET, steps=steps,
                                 host_triplet=host_triplet, started=started)
-    print(f"[cross-toolchain] Stage 1A complete ({time.monotonic() - started:.1f}s): {published}", flush=True)
+    print(f"[cross-toolchain] Construction complete ({time.monotonic() - started:.1f}s): {published}", flush=True)
     return published

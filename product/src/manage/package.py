@@ -1,7 +1,7 @@
-"""FS-003 Manage package creation and independent verification.
+"""Manage package creation and independent verification.
 
 One versioned package format shared by Bootstrap and production Build.
-Repository publication and installation are separate future Manage operations.
+Repository publication and installation are separate Manage operations.
 """
 from __future__ import annotations
 
@@ -285,7 +285,7 @@ def verify(archive: Path) -> dict:
 def restore(archive: Path, destination: Path) -> dict:
     """Restore a single verified package into a fresh root.
 
-    Legacy FS-003 packages omit directories. New archives explicitly preserve
+    Older packages omit directories. New archives explicitly preserve
     directory modes. This is NOT the multi-package Manage installer.
     """
     metadata = verify(archive)
@@ -332,7 +332,7 @@ def restore(archive: Path, destination: Path) -> dict:
             (destination / name).chmod(declared.get(name, 0o755))
     final_inventory = inventory(destination)
     if not any(r["type"] == "directory" for r in records):
-        # Historical FS-003 artifacts never owned directory entries.
+        # Artifacts without directory records do not own directory entries.
         final_inventory = [r for r in final_inventory if r["type"] != "directory"]
     if final_inventory != records:
         raise PackageError("restored package does not match verified inventory")

@@ -64,7 +64,7 @@ REVIEWED_GCC_DIFFERING = frozenset(['usr/lib/libstdc++.a', 'usr/lib/libstdc++.la
 
 
 def preserve_reviewed_native_gcc_duplicates(stage: Path, collisions: dict, imported_baseline: dict) -> dict:
-    """Omit exactly ten byte-identical FS-001 entries, retaining audit evidence.
+    """Omit exactly ten byte-identical cross-toolchain entries, retaining audit evidence.
 
     This grants no replacement rights to the differing native runtime objects.
     Only exact-path, exact-mode, exact-content imported duplicates qualify.
@@ -75,7 +75,7 @@ def preserve_reviewed_native_gcc_duplicates(stage: Path, collisions: dict, impor
         if pair is None or pair != (identity, identity):
             raise SelectionError(f"reviewed GCC duplicate absent or changed: {name}")
         if imported_baseline.get(name) != identity:
-            raise SelectionError(f"GCC duplicate is not owned by verified FS-001 import: {name}")
+            raise SelectionError(f"GCC duplicate is not owned by verified cross-toolchain import: {name}")
     # The seven differing paths are inventory-only; never delete or replace them.
     if set(collisions) != set(reviewed) | REVIEWED_GCC_DIFFERING:
         raise SelectionError("native GCC collision set diverged from reviewed inventory")
@@ -84,7 +84,7 @@ def preserve_reviewed_native_gcc_duplicates(stage: Path, collisions: dict, impor
     return {name: list(identity) for name, identity in sorted(reviewed.items())}
 
 
-# Exact imported FS-001 identities for the seven native GCC runtime overlaps.
+# Exact imported cross-toolchain identities for the seven native GCC runtime overlaps.
 # Candidate identities are recorded per verified build; GCC static archives can vary.
 REVIEWED_GCC_PRIOR_RUNTIME = {'usr/lib/libstdc++.a': (420, '617d14fe2286b14b53c95f244f5b42c9db4e74ab3e9fd038ab706e27645137d7'), 'usr/lib/libstdc++.la': (493, '86da35442e9e176eef0c2adbf128c30ff8516b0e6ce9f2ec10fffcf86cd7b615'), 'usr/lib/libstdc++.modules.json': (420, 'd670cc25b4640f2facad8f6483e91884b63c6d53cfbd697989e07c8b7cbf372a'), 'usr/lib/libstdc++.so.6.0.36': (493, 'ec29336384e69667b163e0be937127d3b91fa4712d36dc66834521b00ea7102d'), 'usr/lib/libstdc++exp.a': (420, '376be2a7035b0f9872a92105f371fd9555f4edbd4d95f950c972fba6f634c0a1'), 'usr/lib/libstdc++fs.a': (420, 'cd481263d737a1d29e1baabf223c9b89a5da6d129425a111d934718abf525fbb'), 'usr/lib/libsupc++.a': (420, '12cd9bb171538a34b6df4f28cb8f3e53957ed2ab5334815df995999422e14496')}
 
@@ -93,17 +93,17 @@ def construct_native_gcc_candidate_root(
     installed: Path, stage: Path, staging_root: Path,
     imported_baseline: dict, collisions: dict,
 ) -> dict:
-    """Create a separately copied native-GCC candidate; never mutate FS-001.
+    """Create a separately copied native-GCC candidate; never mutate the imported cross-toolchain root.
 
     Both the seven approved overlaps and all additions are installed through
     the existing no-overwrite staging preflight, into a private full copy.
-    The caller still stops before native execution, root promotion or publish.
+    The caller must verify the candidate before root promotion or publication.
     """
     expected_names = set(REVIEWED_GCC_PRIOR_RUNTIME)
     if set(collisions) != expected_names:
         raise SelectionError("native GCC runtime transition paths changed")
     # Preserve the full imported baseline: a matching installed file alone
-    # does not establish that it was present in the FS-001 archive.
+    # does not establish that it was present in the cross-toolchain archive.
     original_snapshot = snapshot_imported_root(installed)
     staged_snapshot = snapshot_imported_root(stage)
     provenance = {}
@@ -153,7 +153,7 @@ def construct_native_gcc_candidate_root(
     }
     if any(original_snapshot.get(name) != tuple(identity)
            for name, identity in imported_baseline.items()):
-        raise SelectionError("FS-001 imported ownership changed before trial")
+        raise SelectionError("cross-toolchain imported ownership changed before candidate construction")
     candidate = staging_root / "native-gcc-candidate-root"
     if candidate.exists() or candidate.is_symlink():
         raise SelectionError("GCC candidate root already exists")
@@ -195,7 +195,7 @@ def verify_native_gcc_candidate(
 
     Bubblewrap exposes NO host /usr, /bin, /lib, /lib64 or /etc. A read-only
     candidate is the sandbox /, with only an isolated scratch directory writable.
-    This diagnostic grants neither ownership promotion nor publication rights.
+    Functional verification alone grants neither ownership promotion nor publication rights.
     """
     import subprocess
 
@@ -373,7 +373,7 @@ def verify_native_gcc_relocation(
     installed: Path, candidate: Path, staging_root: Path,
     imported_baseline: dict,
 ) -> dict:
-    """Diagnostic-only candidate archive -> independent restore -> native smoke.
+    """Verify a candidate archive through independent restoration and native smoke tests.
 
     This MUST NOT publish an artifact or a completion marker. The restored root
     resides outside the construction workspace, and its sandbox receives no
@@ -462,7 +462,7 @@ def verify_native_gcc_relocation(
         payload["error"] = str(exc)
         raise
     finally:
-        # This is diagnostic evidence, NOT Stage 1C handoff metadata.
+        # This is verification evidence, not cross-chroot handoff metadata.
         with report.open("x", encoding="utf-8") as output:
             json.dump(payload, output, sort_keys=True, indent=2)
             output.write("\n")
@@ -595,7 +595,7 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
                 require_preserved_imports(installed, imported_baseline)
                 verify_native_binutils_structure(installed)
                 collisions = native_collision_evidence(installed, stage)
-                print(f"{prefix}: verifying ten reviewed identical FS-001 entries", flush=True)
+                print(f"{prefix}: verifying ten reviewed identical cross-toolchain entries", flush=True)
                 preserved = preserve_reviewed_native_gcc_duplicates(
                     stage, collisions, imported_baseline
                 )
@@ -648,12 +648,12 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
                 print(f"{prefix}: relocated native candidate functional smoke passed", flush=True)
                 require_preserved_imports(installed, imported_baseline)
                 from build.bootstrap.cross_chroot_handoff import publish_cross_chroot
-                print(f"{prefix}: publishing verified Stage 1C handoff", flush=True)
+                print(f"{prefix}: publishing verified cross-chroot handoff", flush=True)
                 result = publish_cross_chroot(
                     workspace, staging_root, staging_root / "native-gcc-candidate-root",
                     steps, parent_metadata,
                 )
-                print(f"{prefix}: Stage 1C handoff published: {result}", flush=True)
+                print(f"{prefix}: cross-chroot handoff published: {result}", flush=True)
                 return result
             if step.id.startswith("native-"):
                 raise SelectionError("unsupported native construction step")

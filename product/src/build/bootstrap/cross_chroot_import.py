@@ -1,4 +1,4 @@
-"""Verified Stage 1A filesystem import for FS-002 (not a stage runner)."""
+"""Verified cross-toolchain filesystem import (not a stage runner)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,10 +15,10 @@ class CrossChrootImportError(RuntimeError):
 
 
 def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
-    """Validate a complete Stage 1A handoff, then restore into a fresh directory.
+    """Validate a complete cross-toolchain handoff, then restore into a fresh directory.
 
     The directory must already exist, be empty, and have no symlinked parents.
-    Does not run any recipe, change host paths, or claim Stage 1B completion.
+    Does not run any recipe, change host paths, or claim cross-chroot completion.
     """
     archive, installed = Path(archive).absolute(), Path(installed).absolute()
     if archive.name != ARCHIVE_NAME or archive.is_symlink() or not archive.is_file():
@@ -30,10 +30,10 @@ def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         validate_handoff(archive, metadata)
         if metadata["toolchain"]["target"] != TARGET:
-            raise ValueError("Stage 1A target does not match Stage 1B")
+            raise ValueError("cross-toolchain target does not match cross-chroot")
         _validate_candidate_archive(archive)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
-        raise CrossChrootImportError(f"invalid Stage 1A handoff: {exc}") from exc
+        raise CrossChrootImportError(f"invalid cross-toolchain handoff: {exc}") from exc
     if (installed.is_symlink() or not installed.is_dir() or
             installed.resolve(strict=True) != installed or any(installed.iterdir())):
         raise CrossChrootImportError("destination must be an existing, empty real directory")
@@ -49,5 +49,5 @@ def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
                        check=True, env={"PATH": os.defpath})
     except (OSError, subprocess.CalledProcessError) as exc:
         # Callers must discard the destination after any extraction failure.
-        raise CrossChrootImportError(f"Stage 1A extraction failed (discard destination): {exc}") from exc
+        raise CrossChrootImportError(f"cross-toolchain extraction failed (discard destination): {exc}") from exc
     return metadata

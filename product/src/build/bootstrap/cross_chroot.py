@@ -1,4 +1,4 @@
-"""FS-002 cross-chroot: verified Stage 1A import, Stage 1B build and handoff."""
+"""Cross-chroot: verified cross-toolchain import, cross-chroot build and handoff."""
 from __future__ import annotations
 
 from pathlib import Path

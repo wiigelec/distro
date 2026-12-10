@@ -1,9 +1,8 @@
-"""FS-004 native collection controller: independent package production only.
+"""Native collection controller: independent package production only.
 
 Bootstrap handoff and source provenance are authenticated before any recipe.
-This module DOES NOT build or advertise a completed Stage 1C collection.
-Stage 1B is the common bootstrap construction provider; the later
-published closure uses the same shared executor with a Manage-installed root.
+The shared constructor accepts a verified cross-chroot or Manage-installed
+provider. Collection completion is the responsibility of the bootstrap controller.
 """
 from __future__ import annotations
 
@@ -30,12 +29,12 @@ class CollectionPlan:
 def _real_empty(path: Path) -> Path:
     path = Path(path).absolute()
     if path.is_symlink() or not path.is_dir() or path.resolve(strict=True) != path or any(path.iterdir()):
-        raise SelectionError('FS-004 requires a fresh, real, empty workspace')
+        raise SelectionError('native package construction requires a fresh, real, empty workspace')
     return path
 
 
 def prepare_collection(workspace: Path, archive: Path, repository: Path, revision: str) -> CollectionPlan:
-    """Restore verified Stage 1B and resolve all selected package relationships.
+    """Restore verified cross-chroot and resolve all selected package relationships.
 
     Source/recipe authority is checked against the immutable Git revision.
     The caller must not treat this bootstrap root as an installed collection.

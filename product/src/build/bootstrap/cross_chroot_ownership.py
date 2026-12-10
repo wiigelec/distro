@@ -1,4 +1,4 @@
-"""cross-toolchain installed-file ownership evidence for FS-002.
+"""Cross-toolchain installed-file ownership evidence for cross-chroot.
 
 Post-install comparison only detects changes; it cannot prevent an in-place
 DESTDIR overwrite. cross-chroot execution remains disabled until safe staging and

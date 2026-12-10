@@ -1,4 +1,4 @@
-"""FS-004 verified, Stage 1C-only filesystem recipe selection.
+"""Verified local filesystem recipe selection.
 
 This is not the generic native package runner or a Manage package installation.
 It requires a selected committed revision and does not execute the recipe.

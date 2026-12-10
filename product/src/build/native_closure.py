@@ -1,4 +1,4 @@
-"""FS-004 production Build: only Manage artifacts, no Stage 1B construction root.
+"""Production Build: only Manage artifacts, no cross-chroot construction root.
 
 This operation does not advertise or promote a completed distro-buildroot.
 The metapackage's relationships come from its checked-in manifest, not from
@@ -105,7 +105,7 @@ def build_package(package: str, workspace: Path, repository: Path,
     """Produce one selected native package through a fresh managed root.
 
     --repo is read-only input; --publish is the output/reuse authority.
-    Neither this path nor its result promotes an FS-004 completion selector.
+    Neither this path nor its result promotes a separate collection selector.
     """
     if sys.platform != 'linux':
         raise SelectionError('native production Build requires Linux')
@@ -201,5 +201,5 @@ def build_package(package: str, workspace: Path, repository: Path,
                            require_all=True)
     print(f'[build] Published independently produced {package} {selected[package]} r1',
           flush=True)
-    print('[build] Native package publication verified; FS-004 Acceptance remains separate',
+    print('[build] Native package publication verified; repository Acceptance remains separate',
           flush=True)
