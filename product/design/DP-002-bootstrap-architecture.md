@@ -31,6 +31,14 @@ Bootstrap uses Build's user-maintained package manifests, context-specific packa
 
 Stage 1 is initially performed on a foreign Linux host and produces the initial published package collection needed to establish Distro's isolated production Build environment. Its three substages have explicit artifact handoffs.
 
+### Temporary filesystem construction boundary
+
+Cross-toolchain and cross-chroot construct private, writable, disposable target filesystems through ordered recipe execution. Selected recipes may install directly into the designated construction root and intentionally replace files installed by earlier recipes. These temporary filesystems are not Manage-installed package collections; per-package payload staging, persistent package ownership tracking, collision authorization and historical file fingerprint matching are not required for their construction. Package-specific installation and integration choices belong in the selected recipes.
+
+Verified input artifacts remain immutable; only their restored working copies are writable. Source verification, safe restoration, controlled host execution, workspace separation, functional verification, independent relocation verification and artifact integrity remain required. A failed or unverified construction must not be published as a complete handoff. Functional verification includes the applicable target tool and runtime dependency checks. Independent verification of a restored candidate archive remains distinct from construction; a separate copy of the construction root solely for ownership transitions is not required.
+
+This boundary does not change the independent package staging, isolated production environment or Manage ownership requirements for Stage 1C and subsequent publishable package construction under DP-004 and DP-006.
+
 ### 1A — Cross-toolchain
 
 ```sh
