@@ -1,8 +1,8 @@
 """Cross-toolchain installed-file ownership evidence for cross-chroot.
 
-Post-install comparison only detects changes; it cannot prevent an in-place
-DESTDIR overwrite. cross-chroot execution remains disabled until safe staging and
-pre-merge collision checking plus justified ownership transitions are designed.
+Post-install comparison detects changes but cannot prevent an in-place
+DESTDIR overwrite. Cross-chroot construction uses separate staging, pre-merge
+collision checks and explicitly reviewed ownership transitions.
 """
 from __future__ import annotations
 
@@ -96,7 +96,8 @@ def merge_staged_install(installed: Path, staged: Path) -> dict[str, tuple[str, 
 
     No replacement or ownership transition is authorized. Call only with
     quiescent, privately controlled roots; concurrent filesystem writers are
-    outside this operation's guarantees. Recipe execution remains disabled.
+    outside this operation's guarantees. This operation merges staged files;
+    it does not execute recipes.
     """
     import shutil
 
