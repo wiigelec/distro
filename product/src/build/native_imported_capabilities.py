@@ -6,8 +6,6 @@ package versions. This is a bootstrap provider gate, never installed closure.
 from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
-import hashlib
-import os
 import stat
 
 from build.bootstrap.cross_chroot_handoff import validate_cross_chroot_handoff

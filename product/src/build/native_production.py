@@ -45,12 +45,6 @@ def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -
         raise SelectionError('publication overlaps Stage 1B handoff')
 
 
-def _manage(manage: Path, *arguments: str) -> None:
-    with _phase('Manage ' + arguments[0]):
-        subprocess.run([sys.executable, str(manage), *arguments],
-                       check=True, env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
-
-
 def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
     """Produce selected packages and verify the independent production buildroot."""
     if sys.platform != 'linux':

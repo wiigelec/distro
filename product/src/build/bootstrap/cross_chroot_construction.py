@@ -635,7 +635,7 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
                     output.write("\n")
                 require_preserved_imports(installed, imported_baseline)
                 print(f"{prefix}: checking native utilities and C/C++ in candidate-only root", flush=True)
-                functional = verify_native_gcc_candidate(
+                verify_native_gcc_candidate(
                     installed, staging_root / "native-gcc-candidate-root",
                     staging_root, imported_baseline,
                 )

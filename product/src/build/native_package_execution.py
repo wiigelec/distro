@@ -8,10 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Mapping
-import hashlib
 import time
 
-from build.selection import Step, SelectionError, _yaml, load_manifests
+from build.selection import Step, SelectionError, load_manifests
 from build.native_catalog import load_native_catalog
 from build.native_manifest import load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG

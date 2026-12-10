@@ -19,7 +19,7 @@ from build.native_manifest import load_native_manifests
 from build.native_package_execution import NativePackageStep
 from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
 from build.native_sandbox import _mountpoint
-from build.selection import Source, Step, SelectionError, load_manifests, _yaml
+from build.selection import Source, Step, SelectionError, load_manifests
 from manage.repository import verify_repository, verified_publication_records, match_selected_records
 
 META_NAME = 'distro-buildroot'
