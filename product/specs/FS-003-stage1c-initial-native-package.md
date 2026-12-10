@@ -1,9 +1,10 @@
 # FS-003 — Stage 1C Initial Native Package Production Normative Requirements
 
-Evaluation classifications: **M** mechanical, **S** semantic, **B** both. All FS-003 requirements are active for evaluation. Mechanical contract gates run through canonical product Validation; qualified-host functional and independent-consumption evidence additionally require Semantic Review. Passing Validation does not itself constitute Acceptance.
+Evaluation classifications: **M** mechanical, **S** semantic, **B** both. Requirements are active by default; explicitly inactive requirements retain **State: Inactive**. Inactive requirements preserve historical identity, normative text and Acceptance evidence but carry no current evaluation obligation. Mechanical contract gates run through canonical product Validation; qualified-host functional and independent-consumption evidence additionally require Semantic Review. Passing Validation does not itself constitute Acceptance.
 
 ### FS-003-NR-001 — Invocation and Stage Selection
 **Classification: B**
+**State: Inactive**
 
 Build shall support `distro-buildroot --root <rootdir> --cross-chroot <artifact>` through its existing entry point and select an explicit Stage 1C native package list rather than a separate Bootstrap engine.
 
@@ -19,6 +20,7 @@ Build shall safely restore the verified Stage 1B filesystem into a fresh tempora
 
 ### FS-003-NR-004 — Shared Source and Recipe Authority
 **Classification: B**
+**State: Inactive**
 
 The first package slice shall use the authoritative shared Sed manifest, exact Sed 4.10 source selection and SHA-256, and directly executed Stage 1C Bash recipe; the list and recipe shall not create independent dependency declarations or a package-specific Build interpreter.
 

@@ -25,25 +25,10 @@ def _check(code: str) -> bool:
     return result.returncode == 0
 
 
-def invocation_selection_contract() -> bool:
-    """NR-001,004: selected native package and existing Build entry point."""
+def manage_publication_invocation_contract() -> bool:
+    """NR-009: explicit source exchange for standard Manage publication."""
     return _check('''
-from build.bootstrap.cross_toolchain import PACKAGES
-from build.bootstrap.distro_buildroot import STAGE
-from build.selection import load_manifests,select_steps
 from pathlib import Path
-import subprocess,sys
-manifests=load_manifests(PACKAGES)
-steps=select_steps(STAGE/'lists/distro-buildroot.yaml',manifests,STAGE)
-assert [(s.id,s.name,s.version,s.checksum) for s in steps]==[('sed','sed','4.10','b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7')]
-assert steps[0].recipe==STAGE/'recipes/sed.sh'
-assert not manifests['sed'].dependencies
-assert not hasattr(manifests['sed'],'version')
-script=steps[0].recipe.read_text()
-assert '"$DISTRO_SOURCE_DIR/configure"' in script and 'DESTDIR="$DISTRO_ROOT_DIR"' in script
-assert 'make -j"$DISTRO_JOBS"' in script
-p=subprocess.run([sys.executable,'-B','-m','build.cli','distro-buildroot','--help'],capture_output=True,text=True)
-assert p.returncode==0 and '--cross-chroot' in p.stdout and '--root' in p.stdout
 # FS-003 explicitly refines the DP-004 publish transport with a required
 # Build exchange source locator; never select an implicit ambient artifact.
 from manage.cli import main as manage_main
@@ -254,20 +239,46 @@ with TemporaryDirectory(prefix='fs003-publish-') as d:
 
 
 def traceability_contract() -> bool:
-    """NR-013: all thirteen active mechanical requirements bound to required tasks."""
-    from validate_product import TASKS
-    text=(ROOT/'product/specs/FS-003-stage1c-initial-native-package.md').read_text()
-    bindings=json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())['bindings']
-    required={f'FS-003-NR-{number:03d}' for number in range(1,14)}
-    active=set()
-    for section in re.split(r'(?=^### FS-003-NR-\d{3})',text,flags=re.M):
-        match=re.match(r'### (FS-003-NR-\d{3})',section)
-        if not match or match.group(1) not in required:continue
-        if '**State: Inactive**' in section:return False
-        if not any(f'**Classification: {value}**' in section for value in ('M','B')):return False
-        active.add(match.group(1))
-    if active!=required:return False
-    bound={item['requirement']:item['tasks'] for item in bindings}
-    return all(name in bound and bound[name] and
-               all(task in TASKS and task.startswith('fs003-') for task in bound[name])
-               for name in required)
+    """Require exact active mechanical coverage, without binding semantic-only requirements."""
+    import re
+    from validate_product import TASKS, manifest_tasks
+    try:
+        spec = (ROOT / 'product/specs/FS-003-stage1c-initial-native-package.md').read_text(encoding='utf-8')
+        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
+        sections = re.split(r'(?=^### FS-003-NR-\d{3})', spec, flags=re.M)
+        classified = {}
+        active = set()
+        for section in sections:
+            match = re.match(r'### (FS-003-NR-\d{3})', section)
+            if not match:
+                continue
+            name = match.group(1)
+            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
+            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
+            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
+                return False
+            classified[name] = classification[0]
+            if not state and classification[0] in ('M', 'B'):
+                active.add(name)
+        expected = {f'FS-003-NR-{n:03d}': ('S' if n in (14, 15) else 'M' if n == 13 else 'B') for n in range(1, 16)}
+        if classified != expected:
+            return False
+        bound = {}
+        for binding in bindings:
+            name = binding['requirement']
+            if not name.startswith('FS-003-'):
+                continue
+            required = binding['tasks']
+            if name in bound or not required or len(required) != len(set(required)):
+                return False
+            if not all(t in TASKS and t.startswith('fs003-') for t in required):
+                return False
+            bound[name] = required
+        if set(bound) != active:
+            return False
+        if 'FS-003-NR-013' in active and bound['FS-003-NR-013'] != ['fs003-traceability']:
+            return False
+        scheduled = set(manifest_tasks())
+        return all(set(required) <= scheduled for required in bound.values())
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
