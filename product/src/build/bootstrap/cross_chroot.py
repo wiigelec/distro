@@ -7,7 +7,6 @@ import sys
 from build.bootstrap.cross_toolchain import PACKAGES, TARGET
 from build.bootstrap.cross_chroot_import import restore_cross_toolchain
 from build.bootstrap.cross_chroot_prerequisites import imported_prerequisites
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root
 from build.bootstrap.cross_chroot_construction import run_selected_recipes
 from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
@@ -48,12 +47,5 @@ def prepare_stage(root: Path, archive: Path) -> Path:
     )
     if not steps or metadata["toolchain"]["target"] != TARGET:
         raise SelectionError("invalid cross-chroot selection or target")
-    print("[cross-chroot] Recording cross-toolchain filesystem ownership", flush=True)
-    baseline = snapshot_imported_root(installed)
-    print(f"[cross-chroot] Imported {len(baseline)} entries; selected {len(steps)} steps", flush=True)
-    if len(steps) < 2 or [step.id for step in steps[-2:]] != [
-        "native-binutils", "native-gcc"
-    ]:
-        raise SelectionError("cross-chroot selection requires native Binutils and GCC last")
-    return run_selected_recipes(root, manifests, steps, baseline,
-                                parent_metadata=metadata)
+    print(f"[cross-chroot] Selected {len(steps)} steps", flush=True)
+    return run_selected_recipes(root, manifests, steps, parent_metadata=metadata)

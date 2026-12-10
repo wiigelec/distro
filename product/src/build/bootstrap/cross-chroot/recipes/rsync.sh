@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${DISTRO_SOURCE_DIR:?}" "${DISTRO_BUILD_DIR:?}" "${DISTRO_ROOT_DIR:?}" "${DISTRO_TARGET:?}" "${DISTRO_JOBS:?}"
-# FS-002 Issue #17: Stage 1B bootstrap-only local-file rsync capability.
-# Use authenticated Stage 1A compiler/sysroot; no target library prerequisites
+# Bootstrap-only local-file rsync capability (Issue #17).
+# Use the verified cross-toolchain compiler/sysroot; no target library prerequisites
 # beyond imported libc. Optional external libraries are deliberately omitted.
 export CC="/toolchain/tools/bin/${DISTRO_TARGET}-gcc --sysroot=/toolchain -fno-link-libatomic"
 export CXX="/toolchain/tools/bin/${DISTRO_TARGET}-g++ --sysroot=/toolchain -fno-link-libatomic"

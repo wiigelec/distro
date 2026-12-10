@@ -116,9 +116,9 @@ def publish_cross_chroot(
     workspace, staging, candidate = map(
         lambda p: Path(p).absolute(), (workspace, staging, candidate)
     )
-    if candidate != staging / "native-gcc-candidate-root":
-        raise SelectionError("handoff requires the approved native GCC candidate")
-    if staging != workspace / "staging" or not candidate.is_dir() or candidate.is_symlink():
+    if candidate != workspace / "root":
+        raise SelectionError("handoff requires the completed construction root")
+    if staging != workspace / "verification" or not candidate.is_dir() or candidate.is_symlink():
         raise SelectionError("invalid handoff workspace")
     functional = json.loads((staging / "native-gcc-functional-verification.json").read_text())
     relocation = json.loads((staging / "native-gcc-relocation-verification.json").read_text())

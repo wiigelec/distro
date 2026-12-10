@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${DISTRO_SOURCE_DIR:?}" "${DISTRO_BUILD_DIR:?}" "${DISTRO_ROOT_DIR:?}" "${DISTRO_TARGET:?}" "${DISTRO_JOBS:?}"
-# GNU m4 is selected separately and verified in the target candidate.
+# GNU m4 is selected separately and verified in the completed target root.
 export CC="/toolchain/tools/bin/${DISTRO_TARGET}-gcc --sysroot=/toolchain -fno-link-libatomic"
 export AR="/toolchain/tools/bin/${DISTRO_TARGET}-ar"
 export RANLIB="/toolchain/tools/bin/${DISTRO_TARGET}-ranlib"

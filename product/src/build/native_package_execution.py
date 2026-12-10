@@ -16,7 +16,7 @@ from build.native_catalog import load_native_catalog
 from build.native_manifest import load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
 from build.bootstrap.cross_toolchain import TARGET, prepare_step
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root, require_preserved_imports
+from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import run_native_recipe
 
 # GCC supplements are inherited verbatim from the accepted cross-chroot selection.

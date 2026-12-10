@@ -151,7 +151,7 @@
       ]
     },
     {
-      "requirement": "FS-002-NR-009",
+      "requirement": "FS-002-NR-016",
       "tasks": [
         "fs002-sandbox-install",
         "fs002-native-verification"
