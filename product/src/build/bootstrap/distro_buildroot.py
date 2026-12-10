@@ -19,7 +19,7 @@ from build.selection import SelectionError, load_manifests, select_steps
 STAGE = Path(__file__).resolve().parent / "distro-buildroot"
 
 
-def run_stage(root: Path, archive: Path, *, diagnostic: bool = False) -> Path | None:
+def run_stage(root: Path, archive: Path) -> Path:
     """Compatibility entry point for the accepted FS-003 selection."""
     if sys.platform != "linux":
         raise SelectionError("native buildroot requires a Linux host")
@@ -38,26 +38,16 @@ def run_stage(root: Path, archive: Path, *, diagnostic: bool = False) -> Path | 
         raise SelectionError("unresolved install relationships are not permitted")
     imported = root / "root"
     imported.mkdir()
-    (root / "staging").mkdir()
     restore_cross_chroot(archive, imported)
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(imported, name)
     repository = root / "repository"
     source = Path(__file__).resolve().parents[4]
     manage = source / 'product/scripts/manage'
-    stage = root / 'staging' / step.id if diagnostic else root / 'exchange' / step.name / 'payload'
-    if not diagnostic:
-        repository.mkdir()
+    repository.mkdir()
     produce_one_native_package(
         NativePackageStep(step, step.name, step.version, step.recipe, (), 'upstream'),
         workspace=root, repository_root=repository, selected_provider=imported,
-        source_repository=source, manage=manage, jobs=_host_jobs(),
-        diagnostic_stage=stage if diagnostic else None)
-    if diagnostic:
-        raise RuntimeError("FS-003 diagnostic reached native Sed staging; no package created or published")
+        source_repository=source, manage=manage, jobs=_host_jobs())
     print("[distro-buildroot] One native Sed package published and repository verified; collection remains incomplete", flush=True)
     return repository / "artifacts" / "sed-4.10-x86_64-r1.tar.xz"
-
-
-def run_diagnostic(root: Path, archive: Path) -> None:
-    run_stage(root, archive, diagnostic=True)

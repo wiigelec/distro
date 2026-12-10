@@ -81,19 +81,16 @@ with TemporaryDirectory(prefix='fs003-import-') as d:
 from unittest.mock import patch
 with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     base=Path(d).resolve(); archive=base/'archive'
-    for diagnostic in (False,True):
-        work=base/str(diagnostic);work.mkdir()
-        with patch.object(distro_buildroot.sys,'platform','linux'), patch.object(distro_buildroot,'qualify_host'), patch.object(distro_buildroot,'_host_jobs',return_value=1), patch.object(distro_buildroot,'restore_cross_chroot') as restore, patch.object(distro_buildroot,'produce_one_native_package') as produce:
-            try: result=distro_buildroot.run_stage(work,archive,diagnostic=diagnostic)
-            except RuntimeError: assert diagnostic
-            else: assert not diagnostic and result.parent.parent==work/'repository'
-            restore.assert_called_once_with(archive,work/'root')
-            produce.assert_called_once()
-            kwargs=produce.call_args.kwargs
-            assert kwargs['workspace']==work and kwargs['selected_provider']==work/'root'
-            assert kwargs['repository_root']==work/'repository'
-            assert kwargs['diagnostic_stage']==(work/'staging/sed' if diagnostic else None)
-            assert (work/'repository').exists()!=diagnostic
+    work=base/'workspace';work.mkdir()
+    with patch.object(distro_buildroot.sys,'platform','linux'), patch.object(distro_buildroot,'qualify_host'), patch.object(distro_buildroot,'_host_jobs',return_value=1), patch.object(distro_buildroot,'restore_cross_chroot') as restore, patch.object(distro_buildroot,'produce_one_native_package') as produce:
+        result=distro_buildroot.run_stage(work,archive)
+        assert result.parent.parent==work/'repository'
+        restore.assert_called_once_with(archive,work/'root')
+        produce.assert_called_once()
+        kwargs=produce.call_args.kwargs
+        assert kwargs['workspace']==work and kwargs['selected_provider']==work/'root'
+        assert kwargs['repository_root']==work/'repository'
+        assert (work/'repository').is_dir()
 ''')
 
 

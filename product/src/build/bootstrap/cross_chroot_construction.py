@@ -1,4 +1,4 @@
-"""Bounded FS-002 diagnostic: collision-safe staged installs through native GCC.
+"""Collision-safe cross-chroot construction through native GCC.
 
 Native GCC is installed only to separate staging; ownership transitions,
 functional verification, and artifact publication remain gated.
@@ -493,12 +493,11 @@ def verify_native_binutils_structure(root: Path) -> None:
 
 
 def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
-                         imported_baseline: dict, *, parent_metadata: dict,
-                         publish: bool = False) -> Path | None:
+                         imported_baseline: dict, *, parent_metadata: dict) -> Path:
     """Install ordinary packages and native Binutils without file replacement.
 
-    Run native GCC into an isolated staging root, inventory collisions and
-    stop before merging GCC or publishing a cross-chroot artifact.
+    Stage native GCC, verify ownership and relocation, then publish the
+    verified cross-chroot artifact.
     """
     workspace = Path(workspace).absolute()
     if workspace.is_symlink() or not workspace.is_dir() or workspace.resolve() != workspace:
@@ -510,7 +509,8 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
         raise SelectionError("empty cross-chroot selection")
     require_preserved_imports(installed, imported_baseline)
     native_ids = [step.id for step in steps if step.id.startswith("native-")]
-    if native_ids and native_ids != ["native-binutils", "native-gcc"]:
+    if (native_ids != ["native-binutils", "native-gcc"] or
+            [step.id for step in steps[-2:]] != native_ids):
         raise SelectionError("native package steps must end with native-binutils then native-gcc")
     staging_root = workspace / "staging"
     if staging_root.exists() or staging_root.is_symlink():
@@ -584,7 +584,7 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
                 print(f"{prefix}: checking installed native ELF executables", flush=True)
                 verify_native_binutils_structure(installed)
                 print(f"{prefix}: native Binutils installed; functional verification pending", flush=True)
-                print(f"{prefix}: continuing to staged native GCC diagnostic", flush=True)
+                print(f"{prefix}: continuing to native GCC staging", flush=True)
                 shutil.rmtree(stage)
                 print(f"{prefix}: installed ({time.monotonic() - started:.1f}s)", flush=True)
                 continue
@@ -647,11 +647,6 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
                 )
                 print(f"{prefix}: relocated native candidate functional smoke passed", flush=True)
                 require_preserved_imports(installed, imported_baseline)
-                if not publish:
-                    raise RuntimeError(
-                        "diagnostic stop after native GCC candidate verification: "
-                        "publication disabled in diagnostic mode"
-                    )
                 from build.bootstrap.cross_chroot_handoff import publish_cross_chroot
                 print(f"{prefix}: publishing verified Stage 1C handoff", flush=True)
                 result = publish_cross_chroot(
@@ -673,5 +668,4 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
             raise RuntimeError(f"cross-chroot {step.id} failed: {exc}") from exc
         shutil.rmtree(stage)
         print(f"{prefix}: installed ({time.monotonic() - started:.1f}s)", flush=True)
-    # Completion of package installation does not constitute a functional gate.
-    print("[cross-chroot] Package installation complete; native verification pending", flush=True)
+    raise SelectionError("cross-chroot construction ended without verified publication")
