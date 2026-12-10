@@ -8,7 +8,6 @@ import sys
 
 from build.bootstrap.cross_toolchain import run_stage, selected_steps
 from build.bootstrap.cross_chroot import prepare_stage
-from build.bootstrap.distro_buildroot import run_stage as run_native_stage
 from build.native_production import run_package_production
 from build.native_closure import build_package
 from build.host_requirements import qualify_host
@@ -31,11 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     chroot = commands.add_parser("cross-chroot", help="prepare verified cross-chroot input and selection")
     chroot.add_argument("--root", type=Path, required=True, help="existing, empty cross-chroot workspace")
     chroot.add_argument("--cross-toolchain", type=Path, required=True, help="verified cross-toolchain tar.xz handoff")
-    native = commands.add_parser("distro-buildroot", help="Stage 1C initial native package production")
+    native = commands.add_parser("distro-buildroot", help="construct and verify the native buildroot package collection")
     native.add_argument("--root", type=Path, required=True, help="existing empty native buildroot workspace")
-    native.add_argument("--cross-chroot", type=Path, required=True, help="verified Stage 1B tar.xz handoff")
-    native.add_argument("--publish", type=Path,
-                        help="Manage repository for verified FS-004 package artifacts")
+    native.add_argument("--cross-chroot", type=Path, required=True, help="verified cross-chroot tar.xz handoff")
+    native.add_argument("--publish", type=Path, required=True,
+                        help="Manage repository for verified native package artifacts")
     package = commands.add_parser('package', help='produce one package in a fresh Manage-installed buildroot')
     package.add_argument('--package', required=True, help='selected native package name')
     package.add_argument('--root', required=True, type=Path, help='existing empty Build workspace')
@@ -51,12 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     if args.operation == "distro-buildroot":
         try:
-            if args.publish is not None:
-                run_package_production(args.root, args.cross_chroot, args.publish)
-                return 0
-            # Retain accepted FS-003 invocation until full FS-004 production
-            # is validated and deliberately promoted as the default.
-            run_native_stage(args.root, args.cross_chroot)
+            run_package_production(args.root, args.cross_chroot, args.publish)
             return 0
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"FAIL distro-buildroot: {exc}", file=sys.stderr)

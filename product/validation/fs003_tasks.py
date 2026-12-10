@@ -54,7 +54,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import inspect
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot,BuildrootImportError
-from build.bootstrap import distro_buildroot
 with TemporaryDirectory(prefix='fs003-import-') as d:
     base=Path(d); dest=base/'root'; dest.mkdir(); archive=base/'cross-chroot.tar.xz'
     for create in (False,True):
@@ -64,18 +63,34 @@ with TemporaryDirectory(prefix='fs003-import-') as d:
         else:raise AssertionError('unverified Stage 1B input accepted')
         assert not list(dest.iterdir())
 from unittest.mock import patch
+from build.native_collection_controller import prepare_collection, produce_one_native_package
+from build.native_package_execution import NativePackageStep
+from build.native_production import _separate
+from build.selection import SelectionError
+from types import SimpleNamespace
 with TemporaryDirectory(prefix='fs003-dispatch-') as d:
-    base=Path(d).resolve(); archive=base/'archive'
-    work=base/'workspace';work.mkdir()
-    with patch.object(distro_buildroot.sys,'platform','linux'), patch.object(distro_buildroot,'qualify_host'), patch.object(distro_buildroot,'_host_jobs',return_value=1), patch.object(distro_buildroot,'restore_cross_chroot') as restore, patch.object(distro_buildroot,'produce_one_native_package') as produce:
-        result=distro_buildroot.run_stage(work,archive)
-        assert result.parent.parent==work/'repository'
-        restore.assert_called_once_with(archive,work/'root')
-        produce.assert_called_once()
-        kwargs=produce.call_args.kwargs
-        assert kwargs['workspace']==work and kwargs['selected_provider']==work/'root'
-        assert kwargs['repository_root']==work/'repository'
-        assert (work/'repository').is_dir()
+    base=Path(d).resolve(); archive=base/'archive'; work=base/'workspace';work.mkdir()
+    repository=base/'repository';repository.mkdir()
+    source=base/'source';source.mkdir()
+    manage=source/'manage';manage.touch()
+    step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
+    _separate(work,source,repository,archive)
+    try:_separate(work,source,work/'repository',archive)
+    except SelectionError:pass
+    else:raise AssertionError('overlapping publication accepted')
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),(step,))) as plan:
+        result=prepare_collection(work,archive,source,'0'*40)
+        restore.assert_called_once_with(archive,work/'bootstrap-root')
+        plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')
+        assert result.bootstrap_root==work/'bootstrap-root' and result.steps==(step,)
+    package_work=work/'packages/sed';package_work.mkdir(parents=True)
+    with patch('build.native_collection_controller.prepare_native_package',return_value=(Path('/source'),Path('/build'))), patch('build.native_collection_controller.execute_native_package') as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
+        exchange=produce_one_native_package(step,workspace=package_work,repository_root=repository,selected_provider=result.bootstrap_root,source_repository=source,manage=manage,jobs=1)
+        assert exchange==package_work/'exchange/sed'
+        assert (exchange/'payload').is_dir()
+        assert execute.call_args.args==(step,package_work/'build',result.bootstrap_root,exchange/'payload')
+        publish.assert_called_once_with(step,exchange,repository,manage)
+        assert not list(result.bootstrap_root.iterdir()) and not list(repository.iterdir())
 ''')
 
 
@@ -87,7 +102,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import inspect
 from build.native_sandbox import native_recipe_command
-from build.bootstrap.distro_buildroot import STAGE,run_stage
+from build.native_recipe_bindings import STAGE
 with TemporaryDirectory(prefix='fs003-native-') as d:
     base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
     for path in (work,root,stage):path.mkdir()
@@ -101,8 +116,8 @@ with TemporaryDirectory(prefix='fs003-native-') as d:
     assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
 from build.native_collection_controller import produce_one_native_package
 from build.native_package_execution import execute_native_package
-from build.bootstrap import distro_buildroot
-assert distro_buildroot.produce_one_native_package is produce_one_native_package
+from build import native_production, native_closure
+assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
 source=inspect.getsource(execute_native_package)
 assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
 assert 'require_preserved_imports(verified_root, baseline)' in source
@@ -120,8 +135,6 @@ def package_creation_contract() -> bool:
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from manage.package import create,verify,restore,PackageError,_json_bytes
-from build.bootstrap.distro_buildroot import run_stage
-import inspect
 from build.native_collection_controller import _selection, _manage_create_publish
 from build.native_package_execution import NativePackageStep
 from unittest.mock import patch

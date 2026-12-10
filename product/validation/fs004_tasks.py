@@ -271,6 +271,10 @@ with patch('build.cli.build_package',side_effect=RuntimeError('injected failure'
     assert main(args)!=0
 args=['distro-buildroot','--root','/work','--cross-chroot','/archive','--publish','/output']
 with patch('build.cli.run_package_production') as bootstrap:
+    try:main(args[:-2])
+    except SystemExit as exc:assert exc.code==2
+    else:raise AssertionError('bootstrap accepted missing publication destination')
+    bootstrap.assert_not_called()
     assert main(args)==0
     bootstrap.assert_called_once_with(Path('/work'),Path('/archive'),Path('/output'))
 with patch('build.cli.run_package_production',side_effect=RuntimeError('injected failure')):
