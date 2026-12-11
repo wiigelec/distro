@@ -29,13 +29,25 @@ Build must consume a matching, verified Stage 1B archive and completion metadata
 
 ## Single production execution model
 
-Stage 1C and normal package construction use the same **buildroot execution mode**: Build selects verified sources and recipes, prepares an isolated target-native construction environment, directly executes selected Bash recipes there, and stages each package's output separately for Manage. For Stage 1C only, the initial environment's source is the local verified Stage 1B filesystem because the corresponding Distro packages do not yet exist. Once available, the normal source is a Manage-resolved package collection. This changes the input provider, not the construction engine or its ownership.
+Stage 1C and normal package construction use the same buildroot execution mode of the common parameterized Build engine established by DP-003.
+
+The resolved construction request establishes the package selections, verified source requirements, selected recipes, buildroot environment input, and independent package staging requirements.
+
+For Stage 1C only, the initial environment's source is the local verified Stage 1B filesystem because the corresponding Distro packages do not yet exist. Once available, the normal environment source is a Manage-resolved package collection.
+
+Environment establishment consumes the explicitly selected input through the common execution contract. This difference in input source does not establish a separate construction engine, package-selection mechanism, or package-production workflow.
+
+Ordinary production construction shall not require Bootstrap-specific package selections, stage configuration, temporary filesystem artifacts, or construction records.
 
 The control-plane Build application may operate outside the isolated environment while the package-construction processes run inside it; placing the controller inside is not a product requirement. The execution contract must prevent undeclared foreign-host tools, runtime libraries and filesystem state from satisfying target-native construction requirements. The construction environment has deliberately bounded mounts, environment, writable build and staging locations, and fails closed when its required isolation cannot be established. The precise namespace technology and mount layout are Planning decisions.
 
 ## Native construction and package handoff
 
-Stage 1C selects a distinct, explicit-version package list and directly executed Bash recipes using the shared manifests of DP-003. It builds the native package files required by the selected production environment. Every package is staged independently from the temporary construction root and from other package payloads. Build then calls the standard Manage creation/publication operations defined by DP-004 and elaborated by DP-005.
+Stage 1C establishes its context-specific package selections and directly executed Bash recipe selections through the common configuration resolution contract defined by DP-003.
+
+The common construction engine consumes the resulting resolved configuration and constructs the native package files required by the selected production environment. Every package is staged independently from the temporary construction root and from other package payloads.
+
+Build then invokes the standard Manage creation and publication operations defined by DP-004 and elaborated by DP-005.
 
 Package identities and manifest-derived dependencies are not reconstructed from the temporary root's directory contents. Rebuilding a package already represented by temporary Bootstrap files must not implicitly claim unrelated files or transfer their ownership. Build and Manage retain their separate duties throughout.
 
