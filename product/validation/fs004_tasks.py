@@ -22,7 +22,7 @@ VERSIONS = {
     'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
     'grep': '3.12', 'gawk': '5.4.0', 'make': '4.4.1',
     'diffutils': '3.12', 'tar': '1.35', 'binutils': '2.47',
-    'gcc': '16.2.0', 'linux': '7.1.8', 'glibc': '2.44',
+    'gcc': '16.2.0', 'linux-headers': '7.1.8', 'glibc': '2.44',
     'findutils': '4.10.0',
     'rsync': '3.5.2',
     'gzip': '1.15',

@@ -2,9 +2,9 @@ name: glibc
 source:
   url: https://ftpmirror.gnu.org/glibc/glibc-{version}.tar.xz
   verification: sha256
-dependencies: [gcc, linux]
+dependencies: [gcc, linux-headers]
 host_tools: [make, gcc, gxx, bash, tar, xz]
 native:
-  build_tools: ["make","gcc","linux"]
-  build_link_dependencies: ["linux"]
+  build_tools: ["make","gcc","linux-headers"]
+  build_link_dependencies: ["linux-headers"]
   runtime_dependencies: ["filesystem"]
