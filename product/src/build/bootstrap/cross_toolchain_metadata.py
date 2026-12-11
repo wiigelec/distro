@@ -1,4 +1,4 @@
-"""Versioned Stage 1A handoff metadata and integrity checks."""
+"""Versioned cross-toolchain handoff metadata and integrity checks."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

@@ -1,6 +1,6 @@
 """Shared target-native Build recipe execution in a fully target-sourced root.
 
-Unlike FS-001/FS-002 host recipes, this production execution mode exposes no
+Unlike host-executed bootstrap recipes, this production execution mode exposes no
 foreign host userspace. The provider of the root (Bootstrap or Manage) is not
 part of this interface. This is not a hostile-code security boundary.
 """

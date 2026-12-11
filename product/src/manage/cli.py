@@ -1,6 +1,6 @@
 """Manage create, publish, and independent verification CLI.
 
-FS-003 publish uses --build to locate the previously created artifact and the
+Publish uses --build to locate the previously created artifact and the
 fixed selection in the same explicit Build-to-Manage exchange. No implicit
 repository-wide or ambient source selection is permitted.
 """
@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--package", required=True)
     pub.add_argument("--repo", required=True, type=Path)
     pub.add_argument("--build", required=True, type=Path,
-                     help="source exchange holding created artifact and selection.json (FS-003 required locator)")
+                     help="source exchange holding created artifact and selection.json (required locator)")
     repo_check = commands.add_parser("verify-repo", help="independently verify a local repository")
     repo_check.add_argument("--repo", required=True, type=Path)
     install = commands.add_parser("install", help="install a package and its dependencies into an absent root")

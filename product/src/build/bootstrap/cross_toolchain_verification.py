@@ -79,15 +79,15 @@ for language in c c++; do
         driver="$TOOLS/$TARGET-g++"
         header=iostream
     fi
-    dependencies="$(printf '#include <%s>\n' "$header" | "$driver" -x "$language" -M -MT fs001_headers -)"
+    dependencies="$(printf '#include <%s>\n' "$header" | "$driver" -x "$language" -M -MT target_headers -)"
     # Remove GCC backslash-newline continuations before splitting paths.
     dependencies="$(printf '%s\n' "$dependencies" | sed 's/\\$//' | tr '\n' ' ')"
     case "$dependencies" in
-        'fs001_headers:'*) ;;
+        'target_headers:'*) ;;
         *) echo "invalid compiler dependency output: $language" >&2; exit 1 ;;
     esac
     saw_target=false
-    for dependency in ${dependencies#fs001_headers:}; do
+    for dependency in ${dependencies#target_headers:}; do
         case "$dependency" in
             /toolchain/*) ;;
             *) echo "non-toolchain header dependency: $dependency" >&2; exit 1 ;;
@@ -114,15 +114,15 @@ tmp="$(mktemp -d /work/cross-verify.XXXXXXXX)"
 trap 'rm -rf "$tmp"' EXIT
 # FS-001 Issue #6: GCC's limits.h must integrate with target glibc.
 # Run in this common verification path, including relocated handoff checks.
-cat > "$tmp/limits.c" <<'FS001_LIMITS'
+cat > "$tmp/limits.c" <<'TARGET_LIMITS'
 #include <limits.h>
 #include <wchar.h>
 #include <stdlib.h>
 #if MB_LEN_MAX != 16
-#error "FS-001: incorrect target MB_LEN_MAX"
+#error "cross-toolchain: incorrect target MB_LEN_MAX"
 #endif
-int fs001_limits_probe(void) { return MB_LEN_MAX; }
-FS001_LIMITS
+int target_limits_probe(void) { return MB_LEN_MAX; }
+TARGET_LIMITS
 "$TOOLS/$TARGET-gcc" --sysroot="$SYSROOT" -O2 -D_FORTIFY_SOURCE=2 \
     -c "$tmp/limits.c" -o "$tmp/limits.o"
 test -s "$tmp/limits.o" || { echo "fortified target limits probe missing" >&2; exit 1; }

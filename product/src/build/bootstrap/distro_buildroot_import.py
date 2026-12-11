@@ -1,4 +1,4 @@
-"""FS-003: verified Stage 1B import for the initial native buildroot.
+"""Verified cross-chroot import for native buildroot construction.
 
 The imported filesystem is temporary construction input, never a collection of
 Manage-installed packages. This module never creates or publishes packages.
@@ -17,7 +17,7 @@ from build.selection import SelectionError
 
 
 class BuildrootImportError(RuntimeError):
-    """A Stage 1B input cannot safely establish the native construction root."""
+    """A cross-chroot input cannot safely establish the native construction root."""
 
 
 def _real_empty_directory(destination: Path) -> None:
@@ -34,7 +34,7 @@ def _real_empty_directory(destination: Path) -> None:
 
 
 def restore_cross_chroot(archive: Path, destination: Path) -> dict:
-    """Restore a complete Stage 1B handoff to a separate, empty destination.
+    """Restore a complete cross-chroot handoff to a separate, empty destination.
 
     Verification, including the archive member safety check, precedes extraction.
     A failed extraction is not a valid root and must be discarded by the caller.
@@ -51,7 +51,7 @@ def restore_cross_chroot(archive: Path, destination: Path) -> dict:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         validate_cross_chroot_handoff(archive, metadata)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SelectionError) as exc:
-        raise BuildrootImportError(f"invalid Stage 1B handoff: {exc}") from exc
+        raise BuildrootImportError(f"invalid cross-chroot handoff: {exc}") from exc
     _real_empty_directory(destination)
     if archive.is_relative_to(destination):
         raise BuildrootImportError("input archive must be separate from destination")
@@ -63,6 +63,6 @@ def restore_cross_chroot(archive: Path, destination: Path) -> dict:
         )
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise BuildrootImportError(
-            f"Stage 1B restoration failed; discard candidate root: {exc}"
+            f"cross-chroot restoration failed; discard candidate root: {exc}"
         ) from exc
     return metadata

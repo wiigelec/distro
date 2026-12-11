@@ -1,8 +1,7 @@
-"""FS-004 exact dependency planning, distinct from legacy Stage 1A/1B order checks.
+"""Exact dependency planning, distinct from legacy cross-toolchain/cross-chroot order checks.
 
-This module does not install, publish, or claim Stage 1C closure. The full
-Stage 1C package list and local-source provenance machinery follow in later
-Build slices. Install edges are exclusively manifest-authoritative.
+This module resolves construction and installed dependency graphs without
+installing or publishing packages. Install edges are exclusively manifest-authoritative.
 """
 from __future__ import annotations
 from dataclasses import dataclass
@@ -57,12 +56,12 @@ def resolve_native_dependencies(
     for name in sorted(selected):
         manifest = manifests[name]
         if manifest.dependencies:
-            raise SelectionError(f"{name}: legacy dependencies require explicit FS-004 classification")
+            raise SelectionError(f"{name}: legacy dependencies require explicit classification")
         build_needs = set(manifest.build_tools) | set(manifest.build_link_dependencies)
         installed_needs = set(manifest.build_link_dependencies) | set(manifest.runtime_dependencies)
         if name in build_needs | installed_needs:
             raise SelectionError(f"{name}: self-dependency")
-        # Build tools/link prerequisites may come from the verified Stage 1B
+        # Build tools/link prerequisites may come from the verified cross-chroot
         # provider during Bootstrap; installed relationships never may.
         for dep in build_needs:
             if dep in imported:

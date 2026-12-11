@@ -1,6 +1,6 @@
 # FS-002 — Cross-Chroot Temporary Tools Normative Requirements
 
-Evaluation classifications: **M** mechanical; **S** semantic; **B** both. All FS-002 requirements are active for evaluation. Classification is retained independently of state. Mechanical contract checks exercise implementation boundaries; qualified-host functional and relocation evidence also requires Semantic Review.
+Evaluation classifications: **M** mechanical; **S** semantic; **B** both. Requirements are active for evaluation unless explicitly marked inactive. Classification is retained independently of state. Mechanical contract checks exercise implementation boundaries; qualified-host functional and relocation evidence also requires Semantic Review.
 
 ### FS-002-NR-001 — Stage 1B Invocation
 **Classification: B**
@@ -52,6 +52,7 @@ Every Stage 1B construction recipe shall execute from the host in the existing f
 
 ### FS-002-NR-009 — Controlled Installation and Ownership
 **Classification: B**
+**State: Inactive**
 
 
 Stage 1B shall install only into its target filesystem and reject unintended collisions with imported or previously installed files. Any Binutils/GCC compiler-private transition, or GCC runtime/development-library transition under `/usr/lib` arising from the verified Stage 1A GCC handoff, shall require an explicitly bounded set of paths, verification of the prior imported content, and recorded identities of the staged replacements. A candidate assembled for review shall not supersede the imported root or become a published artifact until functional and relocation verification succeeds.
@@ -89,3 +90,8 @@ Every active FS-002 requirement classified M or B shall have an exact binding to
 **Classification: S**
 
 FS-002 shall be evaluated semantically against the selected accepted Design and reviewed Planning result. Passing mechanical Validation alone shall not constitute Acceptance; Acceptance requires intentional integration of satisfactory candidate state into `main`.
+
+### FS-002-NR-016 — Temporary Filesystem Construction
+**Classification: B**
+
+Stage 1B shall execute the ordered selected Bash recipes with installation confined to the private writable target filesystem restored from the verified Stage 1A artifact. Recipes may intentionally replace previously installed target files. The original input artifact shall remain unchanged. Package-specific installation and integration operations shall reside in the selected recipes. Successful construction and applicable functional and independent relocation verification shall precede publication.

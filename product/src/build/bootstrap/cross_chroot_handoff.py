@@ -1,13 +1,12 @@
-"""Stage 1C filesystem handoff: validated, metadata-last publication.
+"""Cross-chroot filesystem handoff: validated, metadata-last publication.
 
-Only an already independently restored and native-verified FS-002 candidate
+Only an already independently restored and native-verified cross-chroot candidate
 may become a complete cross-chroot handoff. The completion marker is metadata.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -33,37 +32,37 @@ def _sources(steps):
 
 
 def validate_cross_chroot_handoff(archive: Path, metadata: dict) -> None:
-    """Reject a partial, foreign, corrupted or nonverified Stage 1C handoff."""
+    """Reject a partial, foreign, corrupted or nonverified cross-chroot handoff."""
     if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
-        raise SelectionError("invalid Stage 1C handoff schema")
+        raise SelectionError("invalid cross-chroot handoff schema")
     artifact = metadata.get("artifact")
     parent = metadata.get("parent_stage_1a")
     if not isinstance(artifact, dict) or not isinstance(parent, dict):
-        raise SelectionError("missing Stage 1C artifact or parent provenance")
+        raise SelectionError("missing cross-chroot artifact or parent provenance")
     if (artifact.get("type"), artifact.get("stage"), artifact.get("filename"),
             artifact.get("format")) != ("cross-chroot", "1B", ARCHIVE_NAME, "tar.xz"):
-        raise SelectionError("invalid Stage 1C artifact identity")
+        raise SelectionError("invalid cross-chroot artifact identity")
     if not re.fullmatch(r"[0-9a-f]{64}", str(parent.get("sha256", ""))):
-        raise SelectionError("invalid parent Stage 1A digest")
+        raise SelectionError("invalid parent cross-toolchain digest")
     if parent.get("filename") != "cross-toolchain.tar.xz":
-        raise SelectionError("incorrect parent Stage 1A identity")
+        raise SelectionError("incorrect parent cross-toolchain identity")
     target = metadata.get("toolchain", {})
     if target.get("target") != "x86_64-distro-linux-gnu" or target.get("runtime_root") != "/":
-        raise SelectionError("invalid Stage 1C target mount contract")
+        raise SelectionError("invalid cross-chroot target mount contract")
     selections = metadata.get("sources")
     if not isinstance(selections, list) or not selections:
-        raise SelectionError("missing Stage 1C source selection provenance")
+        raise SelectionError("missing cross-chroot source selection provenance")
     seen = set()
     for source in selections:
         if not isinstance(source, dict) or set(source) != {
             "step", "package", "version", "sha256", "recipe", "supplements"
         }:
-            raise SelectionError("invalid Stage 1C source record")
+            raise SelectionError("invalid cross-chroot source record")
         if not all(isinstance(source[k], str) and source[k]
                    for k in ("step", "package", "version", "recipe")):
-            raise SelectionError("invalid Stage 1C source identity")
+            raise SelectionError("invalid cross-chroot source identity")
         if source["step"] in seen:
-            raise SelectionError("duplicate Stage 1C source selection")
+            raise SelectionError("duplicate cross-chroot source selection")
         seen.add(source["step"])
         if not re.fullmatch(r"[0-9a-f]{64}", source["sha256"]):
             raise SelectionError("invalid source fingerprint")
@@ -83,15 +82,15 @@ def validate_cross_chroot_handoff(archive: Path, metadata: dict) -> None:
     verification = metadata.get("verification")
     if not isinstance(verification, dict) or verification.get("functional") != "passed" or \
             verification.get("relocation") != "passed" or verification.get("elf_dependencies") != "passed":
-        raise SelectionError("Stage 1C verification incomplete")
+        raise SelectionError("cross-chroot verification incomplete")
     graph = verification.get("dependency_graph_sha256")
     if not re.fullmatch(r"[0-9a-f]{64}", str(graph)):
         raise SelectionError("invalid dependency graph identity")
     archive = Path(archive)
     if archive.name != ARCHIVE_NAME or archive.is_symlink() or not archive.is_file():
-        raise SelectionError("missing regular Stage 1C archive")
+        raise SelectionError("missing regular cross-chroot archive")
     if artifact.get("size_bytes") != archive.stat().st_size or artifact.get("sha256") != sha256_file(archive):
-        raise SelectionError("Stage 1C archive digest/size mismatch")
+        raise SelectionError("cross-chroot archive digest/size mismatch")
     _validate_candidate_archive(archive)
 
 
@@ -99,7 +98,7 @@ def validate_published_cross_chroot(artifacts: Path) -> dict:
     artifacts = Path(artifacts)
     path = artifacts / METADATA_NAME
     if path.is_symlink() or not path.is_file():
-        raise SelectionError("Stage 1C completion marker missing")
+        raise SelectionError("cross-chroot completion marker missing")
     metadata = json.loads(path.read_text(encoding="utf-8"))
     validate_cross_chroot_handoff(artifacts / ARCHIVE_NAME, metadata)
     return metadata
@@ -117,9 +116,9 @@ def publish_cross_chroot(
     workspace, staging, candidate = map(
         lambda p: Path(p).absolute(), (workspace, staging, candidate)
     )
-    if candidate != staging / "native-gcc-candidate-root":
-        raise SelectionError("handoff requires the approved native GCC candidate")
-    if staging != workspace / "staging" or not candidate.is_dir() or candidate.is_symlink():
+    if candidate != workspace / "root":
+        raise SelectionError("handoff requires the completed construction root")
+    if staging != workspace / "verification" or not candidate.is_dir() or candidate.is_symlink():
         raise SelectionError("invalid handoff workspace")
     functional = json.loads((staging / "native-gcc-functional-verification.json").read_text())
     relocation = json.loads((staging / "native-gcc-relocation-verification.json").read_text())
@@ -137,7 +136,7 @@ def publish_cross_chroot(
     parent = parent_metadata.get("artifact", {})
     if parent.get("type") != "cross-toolchain" or parent.get("stage") != "1A" or \
             not re.fullmatch(r"[0-9a-f]{64}", str(parent.get("sha256", ""))):
-        raise SelectionError("parent Stage 1A handoff identity missing")
+        raise SelectionError("parent cross-toolchain handoff identity missing")
     source_archive = staging / "native-gcc-relocation-candidate.tar.xz"
     if (source_archive.is_symlink() or not source_archive.is_file() or
         source_archive.stat().st_size != relocation.get("archive_size") or
@@ -153,7 +152,7 @@ def publish_cross_chroot(
     final_archive = artifacts / ARCHIVE_NAME
     final_metadata = artifacts / METADATA_NAME
     if any(p.exists() or p.is_symlink() for p in (final_archive, final_metadata)):
-        raise SelectionError("Stage 1C handoff already exists; refusing replacement")
+        raise SelectionError("cross-chroot handoff already exists; refusing replacement")
     metadata = {
         "schema_version": 1,
         "artifact": {

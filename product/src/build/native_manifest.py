@@ -1,7 +1,7 @@
-"""FS-004 explicit native dependency projection from authoritative manifests.
+"""Explicit native dependency projection from authoritative manifests.
 
 No synthetic dependencies, no inferred installed links, no execution.
-Legacy Stage 1A/B/FS-003 consumers continue to see their original fields.
+Host-executed bootstrap consumers continue to see their original fields.
 This selection alone is not a verified package collection or closure proof.
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ CATALOG = Path(__file__).resolve().parent / 'bootstrap/distro-buildroot/lists/na
 
 
 def load_native_manifests(directory: Path = PACKAGES, catalog_path: Path = CATALOG) -> dict[str, Manifest]:
-    """Explicitly project FS-004 categories from each unique source manifest."""
+    """Explicitly project categories from each unique source manifest."""
     manifests = load_manifests(directory)
     names = {item.name for item in load_native_catalog(catalog_path)}
     if names - set(manifests):

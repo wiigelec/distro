@@ -151,7 +151,7 @@
       ]
     },
     {
-      "requirement": "FS-002-NR-009",
+      "requirement": "FS-002-NR-016",
       "tasks": [
         "fs002-sandbox-install",
         "fs002-native-verification"
@@ -183,12 +183,6 @@
       ]
     },
     {
-      "requirement": "FS-003-NR-001",
-      "tasks": [
-        "fs003-invocation-selection"
-      ]
-    },
-    {
       "requirement": "FS-003-NR-002",
       "tasks": [
         "fs003-import-workspace"
@@ -198,12 +192,6 @@
       "requirement": "FS-003-NR-003",
       "tasks": [
         "fs003-import-workspace"
-      ]
-    },
-    {
-      "requirement": "FS-003-NR-004",
-      "tasks": [
-        "fs003-invocation-selection"
       ]
     },
     {
@@ -233,7 +221,8 @@
     {
       "requirement": "FS-003-NR-009",
       "tasks": [
-        "fs003-publication-integrity"
+        "fs003-publication-integrity",
+        "fs003-manage-publication-invocation"
       ]
     },
     {

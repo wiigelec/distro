@@ -1,4 +1,4 @@
-"""FS-002 cross-chroot: verified Stage 1A import, Stage 1B build and handoff."""
+"""Cross-chroot: verified cross-toolchain import, cross-chroot build and handoff."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +7,6 @@ import sys
 from build.bootstrap.cross_toolchain import PACKAGES, TARGET
 from build.bootstrap.cross_chroot_import import restore_cross_toolchain
 from build.bootstrap.cross_chroot_prerequisites import imported_prerequisites
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root
 from build.bootstrap.cross_chroot_construction import run_selected_recipes
 from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
@@ -16,11 +15,10 @@ from build.selection import load_manifests, select_steps, SelectionError
 STAGE = Path(__file__).resolve().parent / "cross-chroot"
 
 
-def prepare_stage(root: Path, archive: Path, *, diagnose_native_binutils: bool = False):
-    """Validate inputs and run Stage 1B; optionally stop after diagnostics.
+def prepare_stage(root: Path, archive: Path) -> Path:
+    """Validate inputs and construct a verified cross-chroot.
 
     Normal execution publishes only after functional and relocation gates pass.
-    Diagnostic mode retains staging evidence without a completed handoff.
     """
     if sys.platform != "linux":
         raise RuntimeError("Cross-chroot preparation requires a Linux host")
@@ -49,21 +47,5 @@ def prepare_stage(root: Path, archive: Path, *, diagnose_native_binutils: bool =
     )
     if not steps or metadata["toolchain"]["target"] != TARGET:
         raise SelectionError("invalid cross-chroot selection or target")
-    print("[cross-chroot] Recording cross-toolchain filesystem ownership", flush=True)
-    baseline = snapshot_imported_root(installed)
-    print(f"[cross-chroot] Imported {len(baseline)} entries; selected {len(steps)} steps", flush=True)
-    if diagnose_native_binutils:
-        if len(steps) < 2 or [step.id for step in steps[-2:]] != [
-            "native-binutils", "native-gcc"
-        ]:
-            raise SelectionError("diagnostic requires native Binutils and GCC as the final steps")
-        print("[cross-chroot] DIAGNOSTIC ONLY: staging native GCC for collision inventory", flush=True)
-        run_selected_recipes(root, manifests, steps, baseline,
-                             parent_metadata=metadata, publish=False)
-        raise RuntimeError("diagnostic runner returned unexpectedly; no verified cross-chroot artifact")
-    if len(steps) < 2 or [step.id for step in steps[-2:]] != [
-        "native-binutils", "native-gcc"
-    ]:
-        raise SelectionError("cross-chroot selection requires native Binutils and GCC last")
-    return run_selected_recipes(root, manifests, steps, baseline,
-                                parent_metadata=metadata, publish=True)
+    print(f"[cross-chroot] Selected {len(steps)} steps", flush=True)
+    return run_selected_recipes(root, manifests, steps, parent_metadata=metadata)

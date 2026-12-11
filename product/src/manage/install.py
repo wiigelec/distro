@@ -223,7 +223,7 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
                         artifact.stat().st_size != record['artifact']['size_bytes'] or
                         artifact.is_symlink()):
                     raise PackageError('install artifact changed since repository verification')
-            # Implicit ancestors of historical FS-003 packages default to 0755;
+            # Implicit ancestors of older packages default to 0755;
             # explicitly owned directories retain their selected exact modes.
             for walk_base, dirs, _files in os.walk(root, followlinks=False):
                 for name in dirs:

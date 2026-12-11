@@ -16,7 +16,7 @@ manifests, steps = selected_steps()
 expected = (
     ("binutils-pass1", "binutils", "2.47"),
     ("gcc-pass1", "gcc", "16.2.0"),
-    ("linux-headers", "linux", "7.1.8"),
+    ("linux-headers", "linux-headers", "7.1.8"),
     ("glibc", "glibc", "2.44"),
     ("gcc-libstdcpp", "gcc", "16.2.0"),
 )

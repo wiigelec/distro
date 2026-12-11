@@ -25,25 +25,10 @@ def _check(code: str) -> bool:
     return result.returncode == 0
 
 
-def invocation_selection_contract() -> bool:
-    """NR-001,004: selected native package and existing Build entry point."""
+def manage_publication_invocation_contract() -> bool:
+    """NR-009: explicit source exchange for standard Manage publication."""
     return _check('''
-from build.bootstrap.cross_toolchain import PACKAGES
-from build.bootstrap.distro_buildroot import STAGE
-from build.selection import load_manifests,select_steps
 from pathlib import Path
-import subprocess,sys
-manifests=load_manifests(PACKAGES)
-steps=select_steps(STAGE/'lists/distro-buildroot.yaml',manifests,STAGE)
-assert [(s.id,s.name,s.version,s.checksum) for s in steps]==[('sed','sed','4.10','b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7')]
-assert steps[0].recipe==STAGE/'recipes/sed.sh'
-assert not manifests['sed'].dependencies
-assert not hasattr(manifests['sed'],'version')
-script=steps[0].recipe.read_text()
-assert '"$DISTRO_SOURCE_DIR/configure"' in script and 'DESTDIR="$DISTRO_ROOT_DIR"' in script
-assert 'make -j"$DISTRO_JOBS"' in script
-p=subprocess.run([sys.executable,'-B','-m','build.cli','distro-buildroot','--help'],capture_output=True,text=True)
-assert p.returncode==0 and '--cross-chroot' in p.stdout and '--root' in p.stdout
 # FS-003 explicitly refines the DP-004 publish transport with a required
 # Build exchange source locator; never select an implicit ambient artifact.
 from manage.cli import main as manage_main
@@ -69,7 +54,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import inspect
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot,BuildrootImportError
-from build.bootstrap import distro_buildroot
 with TemporaryDirectory(prefix='fs003-import-') as d:
     base=Path(d); dest=base/'root'; dest.mkdir(); archive=base/'cross-chroot.tar.xz'
     for create in (False,True):
@@ -79,21 +63,34 @@ with TemporaryDirectory(prefix='fs003-import-') as d:
         else:raise AssertionError('unverified Stage 1B input accepted')
         assert not list(dest.iterdir())
 from unittest.mock import patch
+from build.native_collection_controller import prepare_collection, produce_one_native_package
+from build.native_package_execution import NativePackageStep
+from build.native_production import _separate
+from build.selection import SelectionError
+from types import SimpleNamespace
 with TemporaryDirectory(prefix='fs003-dispatch-') as d:
-    base=Path(d).resolve(); archive=base/'archive'
-    for diagnostic in (False,True):
-        work=base/str(diagnostic);work.mkdir()
-        with patch.object(distro_buildroot.sys,'platform','linux'), patch.object(distro_buildroot,'qualify_host'), patch.object(distro_buildroot,'_host_jobs',return_value=1), patch.object(distro_buildroot,'restore_cross_chroot') as restore, patch.object(distro_buildroot,'produce_one_native_package') as produce:
-            try: result=distro_buildroot.run_stage(work,archive,diagnostic=diagnostic)
-            except RuntimeError: assert diagnostic
-            else: assert not diagnostic and result.parent.parent==work/'repository'
-            restore.assert_called_once_with(archive,work/'root')
-            produce.assert_called_once()
-            kwargs=produce.call_args.kwargs
-            assert kwargs['workspace']==work and kwargs['selected_provider']==work/'root'
-            assert kwargs['repository_root']==work/'repository'
-            assert kwargs['diagnostic_stage']==(work/'staging/sed' if diagnostic else None)
-            assert (work/'repository').exists()!=diagnostic
+    base=Path(d).resolve(); archive=base/'archive'; work=base/'workspace';work.mkdir()
+    repository=base/'repository';repository.mkdir()
+    source=base/'source';source.mkdir()
+    manage=source/'manage';manage.touch()
+    step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
+    _separate(work,source,repository,archive)
+    try:_separate(work,source,work/'repository',archive)
+    except SelectionError:pass
+    else:raise AssertionError('overlapping publication accepted')
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),(step,))) as plan:
+        result=prepare_collection(work,archive,source,'0'*40)
+        restore.assert_called_once_with(archive,work/'bootstrap-root')
+        plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')
+        assert result.bootstrap_root==work/'bootstrap-root' and result.steps==(step,)
+    package_work=work/'packages/sed';package_work.mkdir(parents=True)
+    with patch('build.native_collection_controller.prepare_native_package',return_value=(Path('/source'),Path('/build'))), patch('build.native_collection_controller.execute_native_package') as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
+        exchange=produce_one_native_package(step,workspace=package_work,repository_root=repository,selected_provider=result.bootstrap_root,source_repository=source,manage=manage,jobs=1)
+        assert exchange==package_work/'exchange/sed'
+        assert (exchange/'payload').is_dir()
+        assert execute.call_args.args==(step,package_work/'build',result.bootstrap_root,exchange/'payload')
+        publish.assert_called_once_with(step,exchange,repository,manage)
+        assert not list(result.bootstrap_root.iterdir()) and not list(repository.iterdir())
 ''')
 
 
@@ -105,7 +102,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import inspect
 from build.native_sandbox import native_recipe_command
-from build.bootstrap.distro_buildroot import STAGE,run_stage
+from build.native_recipe_bindings import STAGE
 with TemporaryDirectory(prefix='fs003-native-') as d:
     base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
     for path in (work,root,stage):path.mkdir()
@@ -119,8 +116,8 @@ with TemporaryDirectory(prefix='fs003-native-') as d:
     assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
 from build.native_collection_controller import produce_one_native_package
 from build.native_package_execution import execute_native_package
-from build.bootstrap import distro_buildroot
-assert distro_buildroot.produce_one_native_package is produce_one_native_package
+from build import native_production, native_closure
+assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
 source=inspect.getsource(execute_native_package)
 assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
 assert 'require_preserved_imports(verified_root, baseline)' in source
@@ -138,8 +135,6 @@ def package_creation_contract() -> bool:
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from manage.package import create,verify,restore,PackageError,_json_bytes
-from build.bootstrap.distro_buildroot import run_stage
-import inspect
 from build.native_collection_controller import _selection, _manage_create_publish
 from build.native_package_execution import NativePackageStep
 from unittest.mock import patch
@@ -160,6 +155,20 @@ with TemporaryDirectory(prefix='fs003-package-') as d:
     restored=base/'restored';restored.mkdir()
     restore(package,restored)
     assert (restored/'usr/bin/sed').read_bytes()==b'example package data'
+    # Sequential verification must reject missing, extra, duplicate and corrupt members.
+    import io, tarfile
+    with tarfile.open(package, 'r:xz') as original:
+        members = [(m, original.extractfile(m).read() if m.isfile() else None) for m in original.getmembers()]
+    for case, records in enumerate((members[:-1], members+[members[-1]],
+                                    members[:-1]+[members[-2]],
+                                    members[:-1]+[(members[-1][0], b'x'*len(members[-1][1]))])):
+        invalid=base/('.package-invalid-'+str(case)+'.tar.xz')
+        with tarfile.open(invalid,'w:xz') as out:
+            for member, content in records:
+                out.addfile(member, io.BytesIO(content) if content is not None else None)
+        try:verify(invalid)
+        except PackageError:pass
+        else:raise AssertionError('invalid archive accepted by sequential verification')
     try:create('different',exchange)
     except PackageError:pass
     else:raise AssertionError('mismatched identity accepted')
@@ -257,20 +266,46 @@ with TemporaryDirectory(prefix='fs003-publish-') as d:
 
 
 def traceability_contract() -> bool:
-    """NR-013: all thirteen active mechanical requirements bound to required tasks."""
-    from validate_product import TASKS
-    text=(ROOT/'product/specs/FS-003-stage1c-initial-native-package.md').read_text()
-    bindings=json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())['bindings']
-    required={f'FS-003-NR-{number:03d}' for number in range(1,14)}
-    active=set()
-    for section in re.split(r'(?=^### FS-003-NR-\d{3})',text,flags=re.M):
-        match=re.match(r'### (FS-003-NR-\d{3})',section)
-        if not match or match.group(1) not in required:continue
-        if '**State: Inactive**' in section:return False
-        if not any(f'**Classification: {value}**' in section for value in ('M','B')):return False
-        active.add(match.group(1))
-    if active!=required:return False
-    bound={item['requirement']:item['tasks'] for item in bindings}
-    return all(name in bound and bound[name] and
-               all(task in TASKS and task.startswith('fs003-') for task in bound[name])
-               for name in required)
+    """Require exact active mechanical coverage, without binding semantic-only requirements."""
+    import re
+    from validate_product import TASKS, manifest_tasks
+    try:
+        spec = (ROOT / 'product/specs/FS-003-stage1c-initial-native-package.md').read_text(encoding='utf-8')
+        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
+        sections = re.split(r'(?=^### FS-003-NR-\d{3})', spec, flags=re.M)
+        classified = {}
+        active = set()
+        for section in sections:
+            match = re.match(r'### (FS-003-NR-\d{3})', section)
+            if not match:
+                continue
+            name = match.group(1)
+            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
+            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
+            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
+                return False
+            classified[name] = classification[0]
+            if not state and classification[0] in ('M', 'B'):
+                active.add(name)
+        expected = {f'FS-003-NR-{n:03d}': ('S' if n in (14, 15) else 'M' if n == 13 else 'B') for n in range(1, 16)}
+        if classified != expected:
+            return False
+        bound = {}
+        for binding in bindings:
+            name = binding['requirement']
+            if not name.startswith('FS-003-'):
+                continue
+            required = binding['tasks']
+            if name in bound or not required or len(required) != len(set(required)):
+                return False
+            if not all(t in TASKS and t.startswith('fs003-') for t in required):
+                return False
+            bound[name] = required
+        if set(bound) != active:
+            return False
+        if 'FS-003-NR-013' in active and bound['FS-003-NR-013'] != ['fs003-traceability']:
+            return False
+        scheduled = set(manifest_tasks())
+        return all(set(required) <= scheduled for required in bound.values())
+    except (OSError, ValueError, KeyError, TypeError):
+        return False

@@ -100,51 +100,70 @@ with TemporaryDirectory(prefix='fs002-import-') as d:
 
 
 def sandbox_install_contract() -> bool:
-    """NR-006,008,009: direct Bash sandbox wiring and collision refusal."""
+    """NR-006,008,016: direct Bash sandbox wiring, order and failure propagation."""
     return _check('''
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from build.bootstrap.cross_chroot_sandbox import staged_recipe_command
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root,check_staged_install,merge_staged_install,OwnershipError
+from types import SimpleNamespace
+from build.host_sandbox import recipe_command,run_recipe,SandboxError
 from build.bootstrap.cross_chroot import STAGE
+from build.bootstrap import cross_chroot_construction as c
+from build.bootstrap import cross_chroot_handoff as h
+import subprocess
 with TemporaryDirectory(prefix='fs002-install-') as d:
-    base=Path(d); work=base/'build'; root=base/'root'; stage=base/'stage'
-    for x in (work,root,stage):x.mkdir()
-    # recipe_command validates that both sandbox-visible /work paths exist.
-    (work/'source').mkdir()
-    (work/'build').mkdir()
+    base=Path(d); work=base/'build'; root=base/'root'
+    for x in (work,root):x.mkdir()
+    (work/'source').mkdir(); (work/'build').mkdir()
     with patch('build.host_sandbox._bwrap',return_value='/usr/bin/bwrap'):
-        cmd=staged_recipe_command(work,root,stage,STAGE/'recipes/bash.sh',source_dir='/work/source',build_dir='/work/build',package='bash',version='5.3',step_id='bash')
+        cmd=recipe_command(work,root,STAGE/'recipes/bash.sh',source_dir='/work/source',build_dir='/work/build',package='bash',version='5.3',step_id='bash')
     assert '--unshare-net' in cmd and '--clearenv' in cmd
-    assert ['--ro-bind',str(root),'/toolchain'] == cmd[cmd.index(str(root))-1:cmd.index(str(root))+2]
-    assert ['--bind',str(stage),'/install'] == cmd[cmd.index(str(stage))-1:cmd.index(str(stage))+2]
-    assert ['--setenv','DISTRO_ROOT_DIR','/install'] == cmd[cmd.index('DISTRO_ROOT_DIR')-1:cmd.index('DISTRO_ROOT_DIR')+2]
-    assert cmd[-2:]==['/bin/bash','/recipe/selected.sh']
-    (root/'existing').write_text('original'); before=snapshot_imported_root(root)
-    (stage/'existing').write_text('different')
-    try:check_staged_install(root,stage)
-    except OwnershipError:pass
-    else:raise AssertionError('collision accepted')
-    assert snapshot_imported_root(root)==before
-    (stage/'existing').unlink(); (stage/'new').write_text('new')
-    merge_staged_install(root,stage)
-    assert (root/'new').read_text()=='new' and (root/'existing').read_text()=='original'
+    assert ['--bind',str(root),'/toolchain'] == cmd[cmd.index(str(root))-1:cmd.index(str(root))+2]
+    assert ['--setenv','DISTRO_ROOT_DIR','/toolchain'] == cmd[cmd.index('DISTRO_ROOT_DIR')-1:cmd.index('DISTRO_ROOT_DIR')+2]
+    assert '/install' not in cmd and cmd[-2:]==['/bin/bash','/recipe/selected.sh']
+    assert all(cmd[i]=='--ro-bind' for i in range(len(cmd)-2) if cmd[i+1]==cmd[i+2] and cmd[i+1] in ('/usr','/bin','/etc','/lib','/lib64'))
+    with patch('build.host_sandbox.recipe_command',return_value=cmd),patch('build.host_sandbox.subprocess.run',side_effect=subprocess.CalledProcessError(1,cmd)) as call:
+        try:run_recipe()
+        except SandboxError:pass
+        else:raise AssertionError('failed sandbox accepted')
+        assert call.call_count==1
+with TemporaryDirectory(prefix='fs002-direct-') as d:
+    parent=Path(d); base=parent/'workspace'; base.mkdir(); work=base/'build'; root=base/'root'
+    work.mkdir(); root.mkdir(); (root/'existing').write_text('original')
+    archive=parent/'cross-toolchain.tar.xz'; archive.write_bytes(b'input')
+    marker=parent/'cross-toolchain.json'; marker.write_bytes(b'metadata')
+    steps=tuple(SimpleNamespace(id=n,name=n,version='1',recipe=STAGE/'recipes/bash.sh') for n in ('first','second'))
+    observed=[]
+    def prepare(step,manifest,build,cache):
+        source=build/'steps'/step.id/'source'; source.mkdir(parents=True); construction=source.parent/'build'; construction.mkdir(); return source,construction
+    def recipe(build,installed,script,**kw):
+        assert installed==root and build==work
+        observed.append(kw['step_id']); (installed/'existing').write_text(kw['step_id'])
+    def verify(installed,verification):
+        assert (installed/'existing').read_text()=='second'; assert observed==['first','second']
+    with patch.object(c,'prepare_step',side_effect=prepare),patch.object(c,'run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
+        c.run_selected_recipes(base,dict.fromkeys(('first','second')),steps,parent_metadata={})
+        assert smoke.call_count==reloc.call_count==publish.call_count==1
+    assert archive.read_bytes()==b'input' and marker.read_bytes()==b'metadata'
+    assert not (base/'staging').exists()
+    # A failed recipe must not reach verification or publication.
+    import shutil
+    shutil.rmtree(work/'sources'); shutil.rmtree(work/'steps')
+    with patch.object(c,'prepare_step',side_effect=prepare),patch.object(c,'run_recipe',side_effect=SandboxError('failed')),patch.object(c,'verify_native_root') as smoke,patch.object(h,'publish_cross_chroot') as publish:
+        try:c.run_selected_recipes(base,dict.fromkeys(('first','second')),steps,parent_metadata={})
+        except RuntimeError:pass
+        else:raise AssertionError('failed recipe accepted')
+        assert not smoke.called and not publish.called
 ''')
 
 
 def native_verification_contract() -> bool:
-    """NR-009,010: bounded GCC transitions and native/ELF gate construction."""
+    """NR-010,011,016: completed native/ELF gate construction."""
     return _check('''
 import inspect
 from build.bootstrap import cross_chroot_construction as c
 from build.bootstrap import cross_chroot_elf_audit as elf
-assert len(c.REVIEWED_GCC_DUPLICATES)==10
-assert len(c.REVIEWED_GCC_PRIOR_RUNTIME)==7
-candidate=inspect.getsource(c.construct_native_gcc_candidate_root)
-assert 'shutil.copytree(installed, candidate, symlinks=True)' in candidate
-assert 'merge_staged_install(candidate, stage)' in candidate
-smoke=inspect.getsource(c.verify_native_gcc_candidate)
+smoke=inspect.getsource(c.verify_native_root)
 for fragment in ('--unshare-net','--ro-bind','/bin/bash','smoke.c','smoke.cpp',
  '/usr/bin/gcc','/usr/bin/g++','/usr/bin/find','/usr/bin/xargs','/usr/bin/rsync',
  '/usr/bin/m4','/usr/bin/bison','/usr/bin/python3','/usr/bin/gzip',
@@ -156,8 +175,8 @@ assert '/usr/bin/python3 -I -c' in smoke
 assert '/usr/bin/gzip -9n /verify/gzip-roundtrip.txt' in smoke
 assert '/usr/bin/gzip -dc /verify/gzip-roundtrip.txt.gz' in smoke
 assert {'/usr/bin/bash','/usr/bin/gcc','/usr/bin/g++','/verify/smoke-c','/verify/smoke-cpp'} <= set(elf.BINARIES)
-reloc=inspect.getsource(c.verify_native_gcc_relocation)
-assert 'TemporaryDirectory' in reloc and 'verify_native_gcc_candidate' in reloc
+reloc=inspect.getsource(c.verify_native_relocation)
+assert 'TemporaryDirectory' in reloc and 'verify_native_root' in reloc
 ''')
 
 
@@ -208,15 +227,21 @@ def traceability_contract() -> bool:
     from validate_product import TASKS
     spec = (ROOT/'product/specs/FS-002-cross-chroot.md').read_text()
     evaluation = json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())
-    expected = {f'FS-002-NR-{n:03}' for n in list(range(1,13))+[14]}
+    expected = {f'FS-002-NR-{n:03}' for n in list(range(1,9))+[10,11,12,14,16]}
     sections = re.split(r'(?=^### FS-002-NR-\d{3})',spec,flags=re.M)
     actual = set()
+    seen = set()
     for section in sections:
         found = re.match(r'### (FS-002-NR-\d{3})',section)
-        if not found or found.group(1) not in expected:continue
-        if '**State: Inactive**' in section:return False
-        if not ('**Classification: B**' in section or '**Classification: M**' in section):return False
-        actual.add(found.group(1))
-    if actual != expected:return False
-    bound = {item['requirement']:item['tasks'] for item in evaluation['bindings']}
-    return all(r in bound and bound[r] and all(t in TASKS and t.startswith('fs002-') for t in bound[r]) for r in expected)
+        if not found:continue
+        rid=found.group(1)
+        if rid in seen:return False
+        seen.add(rid)
+        if '**State: Inactive**' in section:continue
+        if '**Classification: B**' in section or '**Classification: M**' in section:
+            actual.add(rid)
+    if seen != {f'FS-002-NR-{n:03}' for n in range(1,17)} or actual != expected:return False
+    bindings=[item for item in evaluation['bindings'] if item['requirement'].startswith('FS-002-')]
+    bound={item['requirement']:item['tasks'] for item in bindings}
+    return (len(bound)==len(bindings) and set(bound)==expected and
+            all(tasks and len(tasks)==len(set(tasks)) and all(t in TASKS and t.startswith('fs002-') for t in tasks) for tasks in bound.values()))

@@ -1,4 +1,4 @@
-"""FS-004 selected package loop using one verified Stage 1B provider.
+"""Selected package loop using one verified cross-chroot provider.
 
 Every selected native recipe uses the same construction and Build-to-Manage
 exchange. The Bootstrap command succeeds only after independent production
@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from build.bootstrap.cross_toolchain import _host_jobs
 from build.host_requirements import qualify_host
 from build.native_collection_controller import prepare_collection, produce_one_native_package
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root, require_preserved_imports
+from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import _mountpoint
 from build.selection import SelectionError
 from manage.repository import (verify_repository, verified_publication_records,
@@ -42,19 +42,13 @@ def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -
     if source == publication or source.is_relative_to(publication) or publication.is_relative_to(source):
         raise SelectionError('publication must be separate from immutable source repository')
     if publication == archive or publication.is_relative_to(archive) or archive.is_relative_to(publication):
-        raise SelectionError('publication overlaps Stage 1B handoff')
-
-
-def _manage(manage: Path, *arguments: str) -> None:
-    with _phase('Manage ' + arguments[0]):
-        subprocess.run([sys.executable, str(manage), *arguments],
-                       check=True, env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
+        raise SelectionError('publication overlaps cross-chroot handoff')
 
 
 def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
     """Produce selected packages and verify the independent production buildroot."""
     if sys.platform != 'linux':
-        raise SelectionError('FS-004 native package production requires Linux')
+        raise SelectionError('native package production requires Linux')
     qualify_host()
     workspace = Path(workspace).absolute()
     archive = Path(archive).absolute()
@@ -65,7 +59,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     if source.is_symlink() or not source.is_dir() or source.resolve(strict=True) != source:
         raise SelectionError('invalid selected source repository')
     if archive.is_symlink() or not archive.is_file():
-        raise SelectionError('Stage 1B handoff must be a real archive')
+        raise SelectionError('cross-chroot handoff must be a real archive')
     with _phase('Manage repository initial full verification'):
         records = verified_publication_records(publication)
     _separate(workspace, source, publication, archive)
@@ -75,7 +69,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     revision = subprocess.check_output(
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
-    with _phase('Stage 1B verify and restore / native selection'):
+    with _phase('cross-chroot verify and restore / native selection'):
         plan = prepare_collection(workspace, archive, source, revision)
     steps = {step.name: step for step in plan.steps}
     if len(steps) != len(plan.steps):
@@ -121,19 +115,19 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
                 before_publish=guard_bootstrap)
 
     # One provider, one constructor, one iteration over the selected schedule.
-    # Stage 1B is the full construction environment for the bootstrap collection,
+    # The cross-chroot is the full construction environment for the bootstrap collection,
     # never an input copied into any package's separately staged payload.
     # Bubblewrap's private bind destinations are created before taking the
     # preservation snapshot; subsequent recipes must not modify this root.
     for mount in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(plan.bootstrap_root, mount)
-    with _phase('snapshot verified Stage 1B construction root'):
+    with _phase('snapshot verified cross-chroot construction root'):
         bootstrap_baseline = snapshot_imported_root(plan.bootstrap_root)
 
     def guard_bootstrap() -> None:
         # The shared executor already checks root preservation after every
         # recipe. Re-check at the publication boundary to guard the handoff.
-        with _phase('verify Stage 1B provider before publication'):
+        with _phase('verify cross-chroot provider before publication'):
             require_preserved_imports(plan.bootstrap_root, bootstrap_baseline)
 
     for step in plan.steps:
@@ -166,7 +160,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
 
     # Independent production proof uses the ordinary Build package constructor,
     # which verifies/resolves the metapackage, installs a fresh Manage root,
-    # authenticates that root and rebuilds Sed without access to Stage 1B.
+    # authenticates that root and rebuilds Sed without access to cross-chroot.
     # Both proof paths live in the Build workspace, never in --publish.
     from build.native_closure import build_package
     with _phase('independent Manage-installed Sed r1 rebuild'):

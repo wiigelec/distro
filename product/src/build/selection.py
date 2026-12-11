@@ -64,7 +64,7 @@ class Manifest:
     dependencies: tuple[str, ...]
     host_tools: tuple[str, ...]
     supplements: dict[str, Source]
-    # FS-004 explicit categories; no implicit conversion of legacy dependencies.
+    # Explicit categories; no implicit conversion of legacy dependencies.
     build_tools: tuple[str, ...] = ()
     build_link_dependencies: tuple[str, ...] = ()
     runtime_dependencies: tuple[str, ...] = ()
@@ -162,8 +162,8 @@ def select_steps(list_file: Path, manifests: dict[str, Manifest], recipes_root: 
                  *, imported: Mapping[str, str] | None = None) -> tuple[Step, ...]:
     """Resolve manifest dependencies against prior steps or verified imported capabilities.
 
-    `imported` must come from a validated Stage 1A handoff and filesystem check,
-    not a stage list. Without it, Stage 1A's existing selection is unchanged.
+    `imported` must come from a validated cross-toolchain handoff and filesystem check,
+    not a stage list. Without it, cross-toolchain's existing selection is unchanged.
     """
     if imported is None:
         imported = {}
@@ -217,7 +217,7 @@ def select_steps(list_file: Path, manifests: dict[str, Manifest], recipes_root: 
             raise SelectionError(f"recipe unavailable or outside recipe root: {rel}")
         for dependency in manifests[name].dependencies:
             if dependency not in versions and dependency not in imported:
-                raise SelectionError(f"{name}: required prerequisite not selected earlier or verified in Stage 1A: {dependency}")
+                raise SelectionError(f"{name}: required prerequisite not selected earlier or verified in cross-toolchain: {dependency}")
         ids.add(sid)
         versions[name] = version
         steps.append(Step(sid, name, version, recipe, checksum.lower(), supplements))

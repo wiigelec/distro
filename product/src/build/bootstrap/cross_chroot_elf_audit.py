@@ -1,4 +1,4 @@
-"""FS-002 diagnostic: target-root-only ELF interpreter and DT_NEEDED closure.
+"""Cross-chroot verification: target-root-only ELF interpreter and DT_NEEDED closure.
 
 This is a bounded representative ELF audit, not full-system library coverage.
 No ldd or target code runs on the host. Host readelf only inspects bytes; all
@@ -135,7 +135,7 @@ def audit_native_elf(root: Path, scratch: Path, report: Path) -> dict:
     """Audit representative executables, generated C/C++, and transitive libs.
 
     /verify references scratch; every other path resolves inside target root.
-    The diagnostic JSON is written even when missing dependencies are found.
+    The verification JSON is written even when missing dependencies are found.
     """
     root = Path(root).absolute()
     scratch = Path(scratch).absolute()

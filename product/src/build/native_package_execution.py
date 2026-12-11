@@ -1,26 +1,26 @@
-"""FS-004 isolated native package preparation and execution primitives.
+"""Isolated native package preparation and execution primitives.
 
 This does not publish, install, merge, or assert complete distro-buildroot.
-Caller must supply *verified* Stage 1B root and imported capability evidence.
+Execution requires a verified construction root; bootstrap planning requires
+authenticated imported capability evidence.
 No second recipe runner: run_native_recipe is the existing shared executor.
 """
 from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Mapping
-import hashlib
 import time
 
-from build.selection import Step, SelectionError, _yaml, load_manifests
+from build.selection import Step, SelectionError, load_manifests
 from build.native_catalog import load_native_catalog
 from build.native_manifest import load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
 from build.bootstrap.cross_toolchain import TARGET, prepare_step
-from build.bootstrap.cross_chroot_ownership import snapshot_imported_root, require_preserved_imports
+from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import run_native_recipe
 
-# GCC supplements are inherited verbatim from the accepted Stage 1B selection.
-STAGE1B = Path(__file__).resolve().parent / 'bootstrap/cross-chroot/lists/cross-chroot.yaml'
+# GCC supplements are inherited verbatim from the accepted cross-chroot selection.
+CROSS_CHROOT_SELECTION = Path(__file__).resolve().parent / 'bootstrap/cross-chroot/lists/cross-chroot.yaml'
 
 
 @dataclass(frozen=True)
@@ -39,10 +39,10 @@ def plan_native_package_steps(repository: Path, revision: str, *,
     """Plan an immutable recipe/identity schedule; no host or target execution.
 
     The caller is responsible for authenticating imported capabilities against
-    the validated Stage 1B handoff, not merely accepting a declared mapping.
+    the validated cross-chroot handoff, not merely accepting a declared mapping.
     """
     if not isinstance(verified_imported, Mapping) or not verified_imported:
-        raise SelectionError('verified Stage 1B capability mapping required')
+        raise SelectionError('verified cross-chroot capability mapping required')
     repository = Path(repository).absolute()
     bindings = verify_native_recipe_revision(repository, revision)
     catalog = {s.name: s for s in load_native_catalog(CATALOG)}
@@ -81,7 +81,7 @@ def prepare_native_package(step: NativePackageStep, build: Path, cache: Path,
     if manifest.source.kind != 'local':
         raise SelectionError('local source selection differs from manifest')
     # The selected local definition is verified against Git before execution.
-    # FS-004 local recipes construct their payload in a fresh workspace.
+    # Local recipes construct their payload in a fresh workspace.
     location = build / 'steps' / step.name
     if location.exists() or location.is_symlink():
         raise SelectionError('native package workspace already exists')

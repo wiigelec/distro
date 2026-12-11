@@ -16,5 +16,5 @@ supplements:
     verification: sha256
 native:
   build_tools: ["make","binutils","glibc"]
-  build_link_dependencies: ["linux"]
+  build_link_dependencies: ["linux-headers"]
   runtime_dependencies: ["filesystem","glibc","binutils"]

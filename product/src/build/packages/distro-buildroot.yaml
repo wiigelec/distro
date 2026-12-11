@@ -27,6 +27,6 @@ runtime_dependencies:
   - python
   - binutils
   - gcc
-  - linux
+  - linux-headers
   - glibc
 host_tools: []

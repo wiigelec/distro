@@ -14,7 +14,7 @@ from fs001_tasks import entrypoint_contract, selection_contract, handoff_contrac
 from fs002_tasks import (invocation_selection_contract as fs002_invocation_selection, import_contract as fs002_import, sandbox_install_contract as fs002_sandbox_install, native_verification_contract as fs002_native_verification, publication_failure_contract as fs002_publication_failure, traceability_contract as fs002_traceability)
 
 from fs003_tasks import (
-    invocation_selection_contract as fs003_invocation_selection,
+    manage_publication_invocation_contract as fs003_manage_publication_invocation,
     import_workspace_contract as fs003_import_workspace,
     native_staging_contract as fs003_native_staging,
     package_creation_contract as fs003_package_creation,
@@ -44,7 +44,7 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs004-publication-integrity": fs004_publication_integrity,
     "fs004-qualified-host-evidence": fs004_qualified_host_evidence,
     "fs004-traceability": fs004_traceability,
-    "fs003-invocation-selection": fs003_invocation_selection,
+    "fs003-manage-publication-invocation": fs003_manage_publication_invocation,
     "fs003-import-workspace": fs003_import_workspace,
     "fs003-native-staging": fs003_native_staging,
     "fs003-package-creation": fs003_package_creation,

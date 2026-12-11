@@ -2,11 +2,11 @@
 set -euo pipefail
 : "${DISTRO_SOURCE_DIR:?}" "${DISTRO_BUILD_DIR:?}" "${DISTRO_ROOT_DIR:?}" "${DISTRO_TARGET:?}" "${DISTRO_JOBS:?}"
 # Build-side Python is compiled from the SAME sha256-verified CPython source,
-# exclusively inside /work. Never stage it or mount it in a native FS-004 run.
+# exclusively inside /work. Never install it in the target filesystem.
 mkdir -p "$DISTRO_BUILD_DIR/build-python" "$DISTRO_BUILD_DIR/target-python"
 cd "$DISTRO_BUILD_DIR/build-python"
 env CC=/usr/bin/gcc CXX=/usr/bin/g++ AR=/usr/bin/ar RANLIB=/usr/bin/ranlib \
-  "$DISTRO_SOURCE_DIR/configure" --build=x86_64-pc-linux-gnu --prefix=/work/fs002-build-python --without-ensurepip --disable-test-modules
+  "$DISTRO_SOURCE_DIR/configure" --build=x86_64-pc-linux-gnu --prefix=/work/build-python --without-ensurepip --disable-test-modules
 make -j"$DISTRO_JOBS" python
 [[ -x "$PWD/python" ]]
 build_python="$PWD/python"
@@ -27,5 +27,5 @@ export ac_cv_file__dev_ptmx=yes ac_cv_file__dev_ptc=no ac_cv_buggy_getaddrinfo=n
 make -j"$DISTRO_JOBS"
 make DESTDIR="$DISTRO_ROOT_DIR" install
 [[ -x "$DISTRO_ROOT_DIR/usr/bin/python3.13" ]]
-# The target /usr/bin/python3 must be part of the *staged* payload.
+# The target /usr/bin/python3 must be installed.
 [[ -e "$DISTRO_ROOT_DIR/usr/bin/python3" || -L "$DISTRO_ROOT_DIR/usr/bin/python3" ]]

@@ -1,0 +1,620 @@
+{
+  "schema_version": 1,
+  "evidence_kind": "recorded-qualified-host-clean-bootstrap-regression",
+  "issue": 28,
+  "source_revision": "256e898d436858ad3398f0dc1877431dc2ab6771",
+  "branch": "issue-28-stale-code-cleanup",
+  "design_amendment_revision": "6f2c8840430a23a5507819dedaf77404dbdf92a8",
+  "planning_reconciliation_revision": "7f635097cf9b0190e205a2453288bb5f1f12e2ea",
+  "date": "2026-12-10",
+  "host": "wiig-server",
+  "kernel": "7.3.7-arch1-1",
+  "architecture": "x86_64",
+  "logical_cpus": 32,
+  "memtotal_kib": 98893116,
+  "controlled_regression": {
+    "workspace": "/mnt/storage/distro/build/distro-issue28-direct.YQ5mAAcM",
+    "result": "passed",
+    "elapsed_seconds": 1916.801,
+    "input_preservation": "passed",
+    "handoff": {
+      "artifact": {
+        "filename": "cross-chroot.tar.xz",
+        "format": "tar.xz",
+        "sha256": "6c80e68f02152413abdfe4292b54ddfcc67df8c79aa8ca9b9d976cbeb6666cc0",
+        "size_bytes": 597665728,
+        "stage": "1B",
+        "type": "cross-chroot"
+      },
+      "build": {
+        "created_utc": "2026-12-10T21:25:56.538871+00:00",
+        "revision": "256e898d436858ad3398f0dc1877431dc2ab6771",
+        "working_tree_clean": true
+      },
+      "parent_stage_1a": {
+        "filename": "cross-toolchain.tar.xz",
+        "sha256": "614b0be7ffaf2d24b3ed6369e99f0a859cc4f5ec3caf7b94481fae152833a032"
+      },
+      "schema_version": 1,
+      "sources": [
+        {
+          "package": "bash",
+          "recipe": "bash.sh",
+          "sha256": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba",
+          "step": "bash",
+          "supplements": [],
+          "version": "5.3"
+        },
+        {
+          "package": "coreutils",
+          "recipe": "coreutils.sh",
+          "sha256": "16535a9adf0b10037364e2d612aad3d9f4eca3a344949ced74d12faf4bd51d25",
+          "step": "coreutils",
+          "supplements": [],
+          "version": "9.10"
+        },
+        {
+          "package": "findutils",
+          "recipe": "findutils.sh",
+          "sha256": "1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5",
+          "step": "findutils",
+          "supplements": [],
+          "version": "4.10.0"
+        },
+        {
+          "package": "rsync",
+          "recipe": "rsync.sh",
+          "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+          "step": "rsync",
+          "supplements": [],
+          "version": "3.5.2"
+        },
+        {
+          "package": "gzip",
+          "recipe": "gzip.sh",
+          "sha256": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48",
+          "step": "gzip",
+          "supplements": [],
+          "version": "1.15"
+        },
+        {
+          "package": "m4",
+          "recipe": "m4.sh",
+          "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+          "step": "m4",
+          "supplements": [],
+          "version": "1.4.21"
+        },
+        {
+          "package": "bison",
+          "recipe": "bison.sh",
+          "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+          "step": "bison",
+          "supplements": [],
+          "version": "3.8.2"
+        },
+        {
+          "package": "python",
+          "recipe": "python.sh",
+          "sha256": "16ede7bb7cdbfa895d11b0642fa0e523f291e6487194d53cf6d3b338c3a17ea2",
+          "step": "python",
+          "supplements": [],
+          "version": "3.13.11"
+        },
+        {
+          "package": "sed",
+          "recipe": "sed.sh",
+          "sha256": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7",
+          "step": "sed",
+          "supplements": [],
+          "version": "4.10"
+        },
+        {
+          "package": "grep",
+          "recipe": "grep.sh",
+          "sha256": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9",
+          "step": "grep",
+          "supplements": [],
+          "version": "3.12"
+        },
+        {
+          "package": "gawk",
+          "recipe": "gawk.sh",
+          "sha256": "3dd430f0cd3b4428c6c3f6afc021b9cd3c1f8c93f7a688dc268ca428a90b4ac1",
+          "step": "gawk",
+          "supplements": [],
+          "version": "5.4.0"
+        },
+        {
+          "package": "make",
+          "recipe": "make.sh",
+          "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+          "step": "make",
+          "supplements": [],
+          "version": "4.4.1"
+        },
+        {
+          "package": "diffutils",
+          "recipe": "diffutils.sh",
+          "sha256": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd",
+          "step": "diffutils",
+          "supplements": [],
+          "version": "3.12"
+        },
+        {
+          "package": "tar",
+          "recipe": "tar.sh",
+          "sha256": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+          "step": "tar",
+          "supplements": [],
+          "version": "1.35"
+        },
+        {
+          "package": "binutils",
+          "recipe": "native-binutils.sh",
+          "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+          "step": "native-binutils",
+          "supplements": [],
+          "version": "2.47"
+        },
+        {
+          "package": "gcc",
+          "recipe": "native-gcc.sh",
+          "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+          "step": "native-gcc",
+          "supplements": [
+            {
+              "package": "gmp",
+              "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+              "version": "6.3.0"
+            },
+            {
+              "package": "mpc",
+              "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+              "version": "1.4.1"
+            },
+            {
+              "package": "mpfr",
+              "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+              "version": "4.2.2"
+            }
+          ],
+          "version": "16.2.0"
+        }
+      ],
+      "toolchain": {
+        "runtime_root": "/",
+        "target": "x86_64-distro-linux-gnu"
+      },
+      "verification": {
+        "dependency_graph_sha256": "7f08919cb28fc764d98bc1fe5373bf731a55110dff486e0766f911bea2061116",
+        "elf_dependencies": "passed",
+        "functional": "passed",
+        "relocation": "passed"
+      }
+    },
+    "metadata_sha256": "b4e1352bdd76ff98978c7addfaf8183d428869750e8cbbf4fb976d9224afd1f3"
+  },
+  "clean_regression": {
+    "workspace": "/mnt/storage/distro/build/distro-issue28-final.UxofyYmW",
+    "result": "passed",
+    "phase_elapsed_seconds": {
+      "validation-before": 8,
+      "cross-toolchain": 1171,
+      "cross-chroot": 1883,
+      "distro-buildroot": 5334,
+      "repository-verification": 47,
+      "independent-sed": 347,
+      "independent-repository-verification": 1,
+      "validation-after": 8,
+      "total": 8823
+    },
+    "cross_toolchain_handoff": {
+      "artifact": {
+        "filename": "cross-toolchain.tar.xz",
+        "format": "tar.xz",
+        "sha256": "3a65761771ce4f97f28732f84129eda709aa52cd3024b8f8299de454c1dae078",
+        "size_bytes": 469827024,
+        "stage": "1A",
+        "type": "cross-toolchain"
+      },
+      "build": {
+        "created_utc": "2026-12-10T22:00:17.114293+00:00",
+        "duration_seconds": 1165.933,
+        "host_triplet": "x86_64-pc-linux-gnu",
+        "revision": "256e898d436858ad3398f0dc1877431dc2ab6771",
+        "working_tree_clean": true
+      },
+      "schema_version": 1,
+      "sources": [
+        {
+          "package": "binutils",
+          "recipe": "binutils-pass1.sh",
+          "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+          "step": "binutils-pass1",
+          "supplements": [],
+          "version": "2.47"
+        },
+        {
+          "package": "gcc",
+          "recipe": "gcc-pass1.sh",
+          "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+          "step": "gcc-pass1",
+          "supplements": [
+            {
+              "package": "gmp",
+              "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+              "version": "6.3.0"
+            },
+            {
+              "package": "mpc",
+              "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+              "version": "1.4.1"
+            },
+            {
+              "package": "mpfr",
+              "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+              "version": "4.2.2"
+            }
+          ],
+          "version": "16.2.0"
+        },
+        {
+          "package": "linux",
+          "recipe": "linux-headers.sh",
+          "sha256": "ff01dcb449279d5b4cfccdb01fee639cf5ff1803f1749a77844dd33915422c49",
+          "step": "linux-headers",
+          "supplements": [],
+          "version": "7.1.8"
+        },
+        {
+          "package": "glibc",
+          "recipe": "glibc.sh",
+          "sha256": "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667",
+          "step": "glibc",
+          "supplements": [],
+          "version": "2.44"
+        },
+        {
+          "package": "gcc",
+          "recipe": "gcc-libstdcpp.sh",
+          "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+          "step": "gcc-libstdcpp",
+          "supplements": [],
+          "version": "16.2.0"
+        }
+      ],
+      "toolchain": {
+        "sysroot": "/toolchain",
+        "target": "x86_64-distro-linux-gnu",
+        "tools_prefix": "/toolchain/tools"
+      },
+      "verification": {
+        "functional": "passed",
+        "relocation": "passed"
+      }
+    },
+    "cross_chroot_handoff": {
+      "artifact": {
+        "filename": "cross-chroot.tar.xz",
+        "format": "tar.xz",
+        "sha256": "d4f4b9cf1121d2352247e1562d655e54cfef63e18c0da2aa4dfc275fb59dae82",
+        "size_bytes": 597655944,
+        "stage": "1B",
+        "type": "cross-chroot"
+      },
+      "build": {
+        "created_utc": "2026-12-10T22:30:31.800587+00:00",
+        "revision": "256e898d436858ad3398f0dc1877431dc2ab6771",
+        "working_tree_clean": true
+      },
+      "parent_stage_1a": {
+        "filename": "cross-toolchain.tar.xz",
+        "sha256": "3a65761771ce4f97f28732f84129eda709aa52cd3024b8f8299de454c1dae078"
+      },
+      "schema_version": 1,
+      "sources": [
+        {
+          "package": "bash",
+          "recipe": "bash.sh",
+          "sha256": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba",
+          "step": "bash",
+          "supplements": [],
+          "version": "5.3"
+        },
+        {
+          "package": "coreutils",
+          "recipe": "coreutils.sh",
+          "sha256": "16535a9adf0b10037364e2d612aad3d9f4eca3a344949ced74d12faf4bd51d25",
+          "step": "coreutils",
+          "supplements": [],
+          "version": "9.10"
+        },
+        {
+          "package": "findutils",
+          "recipe": "findutils.sh",
+          "sha256": "1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5",
+          "step": "findutils",
+          "supplements": [],
+          "version": "4.10.0"
+        },
+        {
+          "package": "rsync",
+          "recipe": "rsync.sh",
+          "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+          "step": "rsync",
+          "supplements": [],
+          "version": "3.5.2"
+        },
+        {
+          "package": "gzip",
+          "recipe": "gzip.sh",
+          "sha256": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48",
+          "step": "gzip",
+          "supplements": [],
+          "version": "1.15"
+        },
+        {
+          "package": "m4",
+          "recipe": "m4.sh",
+          "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+          "step": "m4",
+          "supplements": [],
+          "version": "1.4.21"
+        },
+        {
+          "package": "bison",
+          "recipe": "bison.sh",
+          "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+          "step": "bison",
+          "supplements": [],
+          "version": "3.8.2"
+        },
+        {
+          "package": "python",
+          "recipe": "python.sh",
+          "sha256": "16ede7bb7cdbfa895d11b0642fa0e523f291e6487194d53cf6d3b338c3a17ea2",
+          "step": "python",
+          "supplements": [],
+          "version": "3.13.11"
+        },
+        {
+          "package": "sed",
+          "recipe": "sed.sh",
+          "sha256": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7",
+          "step": "sed",
+          "supplements": [],
+          "version": "4.10"
+        },
+        {
+          "package": "grep",
+          "recipe": "grep.sh",
+          "sha256": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9",
+          "step": "grep",
+          "supplements": [],
+          "version": "3.12"
+        },
+        {
+          "package": "gawk",
+          "recipe": "gawk.sh",
+          "sha256": "3dd430f0cd3b4428c6c3f6afc021b9cd3c1f8c93f7a688dc268ca428a90b4ac1",
+          "step": "gawk",
+          "supplements": [],
+          "version": "5.4.0"
+        },
+        {
+          "package": "make",
+          "recipe": "make.sh",
+          "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+          "step": "make",
+          "supplements": [],
+          "version": "4.4.1"
+        },
+        {
+          "package": "diffutils",
+          "recipe": "diffutils.sh",
+          "sha256": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd",
+          "step": "diffutils",
+          "supplements": [],
+          "version": "3.12"
+        },
+        {
+          "package": "tar",
+          "recipe": "tar.sh",
+          "sha256": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+          "step": "tar",
+          "supplements": [],
+          "version": "1.35"
+        },
+        {
+          "package": "binutils",
+          "recipe": "native-binutils.sh",
+          "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+          "step": "native-binutils",
+          "supplements": [],
+          "version": "2.47"
+        },
+        {
+          "package": "gcc",
+          "recipe": "native-gcc.sh",
+          "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+          "step": "native-gcc",
+          "supplements": [
+            {
+              "package": "gmp",
+              "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+              "version": "6.3.0"
+            },
+            {
+              "package": "mpc",
+              "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+              "version": "1.4.1"
+            },
+            {
+              "package": "mpfr",
+              "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+              "version": "4.2.2"
+            }
+          ],
+          "version": "16.2.0"
+        }
+      ],
+      "toolchain": {
+        "runtime_root": "/",
+        "target": "x86_64-distro-linux-gnu"
+      },
+      "verification": {
+        "dependency_graph_sha256": "7f08919cb28fc764d98bc1fe5373bf731a55110dff486e0766f911bea2061116",
+        "elf_dependencies": "passed",
+        "functional": "passed",
+        "relocation": "passed"
+      }
+    },
+    "bootstrap_file_sha256": {
+      "cross-toolchain/artifacts/cross-toolchain.tar.xz": "3a65761771ce4f97f28732f84129eda709aa52cd3024b8f8299de454c1dae078",
+      "cross-toolchain/artifacts/cross-toolchain.json": "15fb093a13f1a6f854feb189165109acda2a92987eb1372918c24d01f7cdb034",
+      "cross-chroot/artifacts/cross-chroot.tar.xz": "d4f4b9cf1121d2352247e1562d655e54cfef63e18c0da2aa4dfc275fb59dae82",
+      "cross-chroot/artifacts/cross-chroot.json": "902a3d1144d59dbaf8f8980c1f46d7cad4290d519cf45244608ad8320a76cf3c"
+    },
+    "bootstrap_input_preservation": "passed",
+    "native_production": {
+      "published_payloads_reused": 0,
+      "payload_packages_published": 19,
+      "metapackage_published": "distro-buildroot 1 x86_64 r1",
+      "published_payloads": [
+        "filesystem 1",
+        "linux 7.1.8",
+        "glibc 2.44",
+        "bash 5.3",
+        "binutils 2.47",
+        "coreutils 9.10",
+        "diffutils 3.12",
+        "findutils 4.10.0",
+        "gawk 5.4.0",
+        "gcc 16.2.0",
+        "grep 3.12",
+        "gzip 1.15",
+        "m4 1.4.21",
+        "make 4.4.1",
+        "python 3.13.11",
+        "rsync 3.5.2",
+        "sed 4.10",
+        "tar 1.35",
+        "bison 3.8.2"
+      ],
+      "repository_file_sha256": {
+        "repository/artifacts/make-4.4.1-x86_64-r1.tar.xz": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+        "repository/artifacts/m4-1.4.21-x86_64-r1.tar.xz": "0fb35cc70b32af8837365c59142ba0ed0a1e2280ff419d4d0c2675b8efa82311",
+        "repository/artifacts/gawk-5.4.0-x86_64-r1.tar.xz": "195c6024aeac53192ce94ee9c2e72421c58b1e2fc2bea802897a8ed8902f9c3a",
+        "repository/artifacts/linux-7.1.8-x86_64-r1.tar.xz": "1b20f094c5b7c375342df8c19bc94c449b4da32de1433617b12b7130aa5d170d",
+        "repository/artifacts/bash-5.3-x86_64-r1.tar.xz": "1dc68d1e02e24531742bb20f83ff17571cc31e71054d4aeffe7d5f4ae077c425",
+        "repository/artifacts/coreutils-9.10-x86_64-r1.tar.xz": "2df0d5e42c12578d3876bd4febcd3ad5a1e1692c8141d516a6ca56367bf51726",
+        "repository/artifacts/findutils-4.10.0-x86_64-r1.tar.xz": "49da3d268d59a45ba8944dd34362de352264ef816f303bb9fa5b51e945059073",
+        "repository/artifacts/filesystem-1-x86_64-r1.tar.xz": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+        "repository/artifacts/tar-1.35-x86_64-r1.tar.xz": "6a63a58c79f78567b6e46785c400d5152e74d3a09d4f2e9b57873a5abb58b878",
+        "repository/artifacts/rsync-3.5.2-x86_64-r1.tar.xz": "78dd71bfcd9217bb53769c0f19fe8a3b923a69d287c5568c5b898ce8c886c401",
+        "repository/artifacts/distro-buildroot-1-x86_64-r1.tar.xz": "8217f9e3e9b1d6633a9e97a3514835b20f14b38144bc9d0763d62d03ff027234",
+        "repository/artifacts/gcc-16.2.0-x86_64-r1.tar.xz": "85ff339564934ef6f28215b13dc500cec483eefa24a4cc5c0d08a2a71c0f0b90",
+        "repository/artifacts/grep-3.12-x86_64-r1.tar.xz": "926ee0985ba97d5389a5fea2314df2050908ab4955fc969452b787e87580b1ca",
+        "repository/artifacts/diffutils-3.12-x86_64-r1.tar.xz": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+        "repository/artifacts/python-3.13.11-x86_64-r1.tar.xz": "cf9a993974f591cb39b7f5a845f4600128ad2689360d3de839644131d6c37add",
+        "repository/artifacts/binutils-2.47-x86_64-r1.tar.xz": "d4f251c331d85c5a4216e239be7448664102b73d74a1b52dd91c0efb0cf6ad2d",
+        "repository/artifacts/sed-4.10-x86_64-r1.tar.xz": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+        "repository/index.json": "e378e5146f9fc906f145f231461ef404f2b424a592ebe91395fc5c90abb5000a",
+        "repository/artifacts/bison-3.8.2-x86_64-r1.tar.xz": "e6126af39af2776df341a82f0df9920c252e21946cb0459b855b87aff7cf9bba",
+        "repository/artifacts/glibc-2.44-x86_64-r1.tar.xz": "e76777842dfb009b910d942fff90503fcc30f105e5c74c86d576b754b4b675d7",
+        "repository/artifacts/gzip-1.15-x86_64-r1.tar.xz": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c"
+      },
+      "repository_files_preserved": 21,
+      "package_production_seconds": {
+        "filesystem 1": 35.4,
+        "linux 7.1.8": 131.4,
+        "glibc 2.44": 267.8,
+        "bash 5.3": 101.7,
+        "binutils 2.47": 180.2,
+        "coreutils 9.10": 165.5,
+        "diffutils 3.12": 98.1,
+        "findutils 4.10.0": 105.0,
+        "gawk 5.4.0": 78.7,
+        "gcc 16.2.0": 1778.1,
+        "grep 3.12": 173.5,
+        "gzip 1.15": 143.9,
+        "m4 1.4.21": 179.3,
+        "make 4.4.1": 136.5,
+        "python 3.13.11": 302.6,
+        "rsync 3.5.2": 207.0,
+        "sed 4.10": 177.9,
+        "tar 1.35": 181.1,
+        "bison 3.8.2": 176.8,
+        "distro-buildroot 1": 129.5
+      },
+      "final_repository_verification_seconds": 47.7,
+      "internal_independent_proof": {
+        "result": "passed",
+        "elapsed_seconds": 394.5,
+        "recipe_seconds": 46.3,
+        "identity": "sed 4.10 x86_64 r1",
+        "repository": "/mnt/storage/distro/build/distro-issue28-final.UxofyYmW/distro-buildroot/fs004-proof-publish-v_iw7qb1"
+      }
+    },
+    "independent_production": {
+      "result": "passed",
+      "identity": "sed 4.10 x86_64 r1",
+      "provider": "fresh Manage-installed distro-buildroot",
+      "recipe_seconds": 46.4,
+      "repository_file_sha256": {
+        "independent-repository/artifacts/sed-4.10-x86_64-r1.tar.xz": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+        "independent-repository/index.json": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43"
+      },
+      "repository_verification_seconds": 0.154
+    },
+    "validation_before": "PASS design-corpus\nPASS repository-structure\nPASS planning-structure\nPASS manifest-integrity\nPASS validation-entrypoint\nPASS docs-alignment\nPASS ci-delegation\nPASS validation-gate\nPASS framework-regression\nProduct Validation: PASS\n\nreal    0m7.390s\nuser    0m6.435s\nsys     0m0.889s",
+    "validation_after": "PASS design-corpus\nPASS repository-structure\nPASS planning-structure\nPASS manifest-integrity\nPASS validation-entrypoint\nPASS docs-alignment\nPASS ci-delegation\nPASS validation-gate\nPASS framework-regression\nProduct Validation: PASS\n\nreal    0m7.758s\nuser    0m6.702s\nsys     0m0.984s",
+    "retained_storage": "4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/bootstrap-artifacts.sha256\n7.5G    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-chroot\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-chroot-before.sha256\n8.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-chroot-handoff.json\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-chroot-preservation.log\n5.2M    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-chroot.log\n12G     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-toolchain\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-toolchain-before.sha256\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-toolchain-handoff.json\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-toolchain-preservation.log\n21M     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/cross-toolchain.log\n17G     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/distro-buildroot\n25M     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/distro-buildroot.log\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/environment.log\n2.4G    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/independent-build\n364K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/independent-repository\n16K     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/independent-repository-index.json\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/independent-repository-verification.log\n40K     /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/independent-sed.log\n1.5M    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/native-repository-index.json\n570M    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/repository\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/repository-after.sha256\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/repository-before.sha256\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/repository-verification.log\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/timings.tsv\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/validation-after.log\n4.0K    /mnt/storage/distro/build/distro-issue28-final.UxofyYmW/validation-before.log\nFilesystem              Size  Used Avail Use% Mounted on\n/dev/mapper/vg-storage  1.5T  728G  707G  51% /mnt/storage",
+    "execution_log_sha256": {
+      "cross-chroot-preservation.log": "2a930ec6d9aa2b9d7edde8be26f289c1c674084a18026b6c6af4aecae3b2d15b",
+      "cross-chroot.log": "2b05790eb7293950ffa32b601d2d67b4e0582de19a977a725c70532f9096586e",
+      "cross-toolchain-preservation.log": "7ec8fabb1457ce92a1bff4a18dea2a8b4d91d345563f9cbb462914930b45c610",
+      "cross-toolchain.log": "09b23ef04b4529bb8aa3cdd2874115324453c9e5393af4c1d0824600d7612a17",
+      "distro-buildroot.log": "5597f378b26a00f853c291dd3a9687da33cedb29bd0a807ad3da5c3d6f6552c9",
+      "environment.log": "7a07975f70a1839da4c2ef05a0e181b1595c06469216d3babb3942ed9d500cba",
+      "final-storage.log": "e48c6d5f7227d3ff08dcfb579e50b799d68762196b5b1be10c6a96b9cbfe8ea0",
+      "independent-repository-verification.log": "275689f33ec6c37751d2ef9f73c00863fde9f1a3a03597565b7916864112feea",
+      "independent-sed.log": "075bfdd8dcf6ffe5e31fc9273acf0ec49a92dcaaa527ca3d6e3489152e388b1c",
+      "repository-verification.log": "4f082073fbae64d1888dce9db570e60916af4dc9bd182a476997c529bfb97afe",
+      "storage.log": "ddcbc1be5491e7b3d097d43e98eeedd3e07bbcd456da5d61b211fcac47e2b001",
+      "validation-after.log": "ab02b3229c6a122aa77d718032b4b1e778c80a7d4f6d7495f0c26dd71b9592f2",
+      "validation-before.log": "7e03c775e582de1513bed12f5fb3c6f7a441b2a3efde8f2191cf63d547a09667"
+    }
+  },
+  "performance_comparison": {
+    "historical_fs004_evidence": "product/validation/fs004-final-qualified-host-evidence.json",
+    "historical_kernel": "7.2.9-arch1-1",
+    "repository_verification_seconds": {
+      "previous": 81.7,
+      "current": 47.7
+    },
+    "internal_independent_proof_seconds": {
+      "previous": 566.1,
+      "current": 394.5
+    },
+    "standalone_sed_recipe_seconds": {
+      "previous": 47.8,
+      "current": 46.4
+    },
+    "limitations": "Observed host timings, not isolated benchmarks; kernel differs. Earlier staged cross-chroot run failed before publication and is not an equivalent successful-build baseline."
+  },
+  "transcript_sha256": {
+    "controlled_regression": "8d7a5403926828c12a7688c7b65a69dc23762d8e4a3eb8d6cc233e1597b71573",
+    "clean_regression_tail": "206c0a4a9a03cada5db7fad004119f9d025a091a6b99143e75f431902303f504",
+    "consolidated_evidence": "ee1c893ddb5290724f2cd393c3210ab1c8b35057aef3a7f94c1bc8c794126e2e"
+  },
+  "limitations": [
+    "Recorded host-reported evidence; archive and full log bytes were not independently retrieved or rehashed.",
+    "Repository index identities recorded, index contents not included in supplied consolidated transcript.",
+    "Internal independent proof artifact digest not included; separate independent Sed artifact and index digests recorded.",
+    "Storage measurements are rounded retained usage, not peak usage.",
+    "Nonfatal CPython libmpdec warnings observed; cause not investigated.",
+    "Evidence recording does not constitute Semantic Review or Acceptance."
+  ]
+}

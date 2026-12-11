@@ -1,9 +1,8 @@
-"""FS-004 native collection controller: independent package production only.
+"""Native collection controller: independent package production only.
 
 Bootstrap handoff and source provenance are authenticated before any recipe.
-This module DOES NOT build or advertise a completed Stage 1C collection.
-Stage 1B is the common bootstrap construction provider; the later
-published closure uses the same shared executor with a Manage-installed root.
+The shared constructor accepts a verified cross-chroot or Manage-installed
+provider. Collection completion is the responsibility of the bootstrap controller.
 """
 from __future__ import annotations
 
@@ -30,12 +29,12 @@ class CollectionPlan:
 def _real_empty(path: Path) -> Path:
     path = Path(path).absolute()
     if path.is_symlink() or not path.is_dir() or path.resolve(strict=True) != path or any(path.iterdir()):
-        raise SelectionError('FS-004 requires a fresh, real, empty workspace')
+        raise SelectionError('native package construction requires a fresh, real, empty workspace')
     return path
 
 
 def prepare_collection(workspace: Path, archive: Path, repository: Path, revision: str) -> CollectionPlan:
-    """Restore verified Stage 1B and resolve all selected package relationships.
+    """Restore verified cross-chroot and resolve all selected package relationships.
 
     Source/recipe authority is checked against the immutable Git revision.
     The caller must not treat this bootstrap root as an installed collection.
@@ -93,8 +92,7 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
                                repository_root: Path, selected_provider: Path,
                                source_repository: Path, manage: Path,
                                jobs: int, revision: int = 1,
-                               before_publish: Callable[[], None] | None = None,
-                               diagnostic_stage: Path | None = None) -> Path:
+                               before_publish: Callable[[], None] | None = None) -> Path:
     """Construct and publish exactly one package in the caller's verified root.
 
     The constructor has no repository skip logic, package-name branching,
@@ -110,7 +108,7 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     build = workspace / 'build'
     cache = build / 'sources'
     exchange = workspace / 'exchange' / step.name
-    stage = exchange / 'payload' if diagnostic_stage is None else Path(diagnostic_stage)
+    stage = exchange / 'payload'
     for folder in (build, cache, build / 'steps', stage):
         folder.mkdir(parents=True, exist_ok=True)
     if any(stage.iterdir()) or (exchange / 'selection.json').exists():
@@ -121,8 +119,6 @@ def produce_one_native_package(step: NativePackageStep, *, workspace: Path,
     # Re-authenticate the provider before publication; never publish with changed inputs.
     if before_publish is not None:
         before_publish()
-    if diagnostic_stage is not None:
-        return stage
     _write_selection(exchange, step, revision=revision)
     _manage_create_publish(step, exchange, repository_root, manage)
     return exchange

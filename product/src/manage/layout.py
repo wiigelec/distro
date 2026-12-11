@@ -1,4 +1,4 @@
-"""FS-004 merged-/usr layout and canonical package ownership authority.
+"""Merged-/usr layout and canonical package ownership authority.
 
 The filesystem package owns aliases. Consumers resolve approved aliases to
 canonical paths; no arbitrary filesystem link may become an install ancestor.
@@ -44,7 +44,7 @@ def canonical_path(path: str) -> str:
 def _filesystem(records: list[dict]) -> dict | None:
     selected = [r for r in records if r['identity']['name'] == 'filesystem']
     if not selected:
-        return None  # Legacy FS-003 repositories need no filesystem package.
+        return None  # Legacy package layouts need no filesystem package.
     if len(selected) != 1 or selected[0]['identity']['version'] != '1':
         raise PackageError('ambiguous or incorrect selected filesystem package')
     fs = selected[0]

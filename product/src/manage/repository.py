@@ -1,4 +1,4 @@
-"""FS-003 local Manage repository publication, one authoritative index.
+"""Local Manage repository publication, one authoritative index.
 
 The repository index is the only publication authority. Artifact files are
 immutable; orphan candidates are nonselectable after an interrupted publish.
@@ -90,7 +90,7 @@ def verify_repository(repo: Path) -> dict:
 def publish(package: str, repo: Path, exchange: Path) -> Path:
     """Publish a verified Manage-created artifact through a single-writer index.
 
-    The explicit Build exchange is an FS-003 transport extension to DP-004's
+    The explicit Build exchange is a transport refinement to DP-004's
     create/publish operations; it never changes the selected package identity.
     """
     repo = _regular_directory(repo)

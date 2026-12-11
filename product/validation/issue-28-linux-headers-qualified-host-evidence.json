@@ -1,0 +1,695 @@
+{
+  "schema_version": 1,
+  "issue": 28,
+  "evidence_kind": "supplementary recorded qualified-host regression for Linux headers package identity reconciliation",
+  "source_revision": "aa9dd9815ceeeae7a1f679c16470c351986fba50",
+  "prior_evidence": "product/validation/issue-28-qualified-host-evidence.json",
+  "planning_revision": "1c543ef4df6757bf54028c10780893489c79058d",
+  "host": {
+    "hostname": "wiig-server",
+    "kernel": "7.3.7-arch1-1",
+    "architecture": "x86_64",
+    "host_triplet": "x86_64-pc-linux-gnu"
+  },
+  "bootstrap": {
+    "workspace": "/mnt/storage/distro/build/distro-issue28-headers.t0zOsVS0",
+    "exit_status": 0,
+    "completed_utc": "2026-12-11T20:08:55Z",
+    "initial_validation": "passed",
+    "final_validation": "passed",
+    "source_revision_and_cleanliness_guards": "passed",
+    "wall_seconds": {
+      "initial_validation": 7.619,
+      "cross_toolchain": 1175.753,
+      "cross_chroot": 1901.578,
+      "distro_buildroot": 5385.613,
+      "final_validation": 8.154,
+      "construction_total": 8462.944
+    },
+    "retained_workspace_du_report": "37G",
+    "cross_toolchain_sources": [
+      {
+        "package": "binutils",
+        "recipe": "binutils-pass1.sh",
+        "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+        "step": "binutils-pass1",
+        "supplements": [],
+        "version": "2.47"
+      },
+      {
+        "package": "gcc",
+        "recipe": "gcc-pass1.sh",
+        "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+        "step": "gcc-pass1",
+        "supplements": [
+          {
+            "package": "gmp",
+            "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+            "version": "6.3.0"
+          },
+          {
+            "package": "mpc",
+            "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+            "version": "1.4.1"
+          },
+          {
+            "package": "mpfr",
+            "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+            "version": "4.2.2"
+          }
+        ],
+        "version": "16.2.0"
+      },
+      {
+        "package": "linux-headers",
+        "recipe": "linux-headers.sh",
+        "sha256": "ff01dcb449279d5b4cfccdb01fee639cf5ff1803f1749a77844dd33915422c49",
+        "step": "linux-headers",
+        "supplements": [],
+        "version": "7.1.8"
+      },
+      {
+        "package": "glibc",
+        "recipe": "glibc.sh",
+        "sha256": "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667",
+        "step": "glibc",
+        "supplements": [],
+        "version": "2.44"
+      },
+      {
+        "package": "gcc",
+        "recipe": "gcc-libstdcpp.sh",
+        "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+        "step": "gcc-libstdcpp",
+        "supplements": [],
+        "version": "16.2.0"
+      }
+    ],
+    "handoff_sha256": {
+      "cross-toolchain/artifacts/cross-toolchain.json": "05fddadbd761e32127194254cb6d6cd10cb2075b0b5be5942daaee7b1518fe9e",
+      "cross-toolchain/artifacts/cross-toolchain.tar.xz": "bc91332b20a74f71a023e3e25ab9f47da7983691db7369a1be8d3ef865505faf",
+      "cross-chroot/artifacts/cross-chroot.json": "e23078384d3d543477e380f8a50ca4927a5c4001231df938ccf8e778a157b438",
+      "cross-chroot/artifacts/cross-chroot.tar.xz": "fafe9352e7c4e08a90204cb87eb9003b26638585e8c211c8201ef8f4f8516d01"
+    },
+    "cross_toolchain_verification": {
+      "functional": "passed",
+      "relocation": "passed"
+    },
+    "cross_chroot_verification": {
+      "functional": "passed",
+      "relocation": "passed",
+      "elf_dependencies": "passed",
+      "dependency_graph_sha256": "7f08919cb28fc764d98bc1fe5373bf731a55110dff486e0766f911bea2061116"
+    },
+    "published_payload_packages": 19,
+    "published_metapackages": 1,
+    "published_packages_reused": 0,
+    "internal_managed_sed_proof": "passed",
+    "final_repository_verification_seconds": 47.4,
+    "repository_index_sha256": "21a813f64c848aa41b71ab56ace9b8fbb0324eb47bde4f9d14978ea8da3159ff",
+    "packages": [
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "bash",
+          "revision": 1,
+          "version": "5.3"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "bash-5.3-x86_64-r1.tar.xz",
+          "sha256": "1dc68d1e02e24531742bb20f83ff17571cc31e71054d4aeffe7d5f4ae077c425",
+          "size_bytes": 3124628
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "binutils",
+          "revision": 1,
+          "version": "2.47"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "binutils-2.47-x86_64-r1.tar.xz",
+          "sha256": "a59ad639804a4ca1bdbcd99925f3cbfacc820f2cb3bbbefd4285848d3b3f2189",
+          "size_bytes": 15565648
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "bison",
+          "revision": 1,
+          "version": "3.8.2"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "bison-3.8.2-x86_64-r1.tar.xz",
+          "sha256": "b7ad8cb1d9cfe19b44bbfc9f465d349cc4748f233f66750c44b02169c8d1b8b7",
+          "size_bytes": 1233132
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "coreutils",
+          "revision": 1,
+          "version": "9.10"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "coreutils-9.10-x86_64-r1.tar.xz",
+          "sha256": "2df0d5e42c12578d3876bd4febcd3ad5a1e1692c8141d516a6ca56367bf51726",
+          "size_bytes": 6160452
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "diffutils",
+          "revision": 1,
+          "version": "3.12"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "diffutils-3.12-x86_64-r1.tar.xz",
+          "sha256": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+          "size_bytes": 595464
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "distro-buildroot",
+          "revision": 1,
+          "version": "1"
+        },
+        "relationships": [
+          {
+            "name": "bash",
+            "version": "5.3"
+          },
+          {
+            "name": "binutils",
+            "version": "2.47"
+          },
+          {
+            "name": "bison",
+            "version": "3.8.2"
+          },
+          {
+            "name": "coreutils",
+            "version": "9.10"
+          },
+          {
+            "name": "diffutils",
+            "version": "3.12"
+          },
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "findutils",
+            "version": "4.10.0"
+          },
+          {
+            "name": "gawk",
+            "version": "5.4.0"
+          },
+          {
+            "name": "gcc",
+            "version": "16.2.0"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          },
+          {
+            "name": "grep",
+            "version": "3.12"
+          },
+          {
+            "name": "gzip",
+            "version": "1.15"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.1.8"
+          },
+          {
+            "name": "m4",
+            "version": "1.4.21"
+          },
+          {
+            "name": "make",
+            "version": "4.4.1"
+          },
+          {
+            "name": "python",
+            "version": "3.13.11"
+          },
+          {
+            "name": "rsync",
+            "version": "3.5.2"
+          },
+          {
+            "name": "sed",
+            "version": "4.10"
+          },
+          {
+            "name": "tar",
+            "version": "1.35"
+          }
+        ],
+        "artifact": {
+          "filename": "distro-buildroot-1-x86_64-r1.tar.xz",
+          "sha256": "56d7d5e448420cc65385b4abb457d4db7c3e22cb559b7d30456bd3f43603d490",
+          "size_bytes": 476
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "filesystem",
+          "revision": 1,
+          "version": "1"
+        },
+        "relationships": [],
+        "artifact": {
+          "filename": "filesystem-1-x86_64-r1.tar.xz",
+          "sha256": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+          "size_bytes": 728
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "findutils",
+          "revision": 1,
+          "version": "4.10.0"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "findutils-4.10.0-x86_64-r1.tar.xz",
+          "sha256": "49da3d268d59a45ba8944dd34362de352264ef816f303bb9fa5b51e945059073",
+          "size_bytes": 604864
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gawk",
+          "revision": 1,
+          "version": "5.4.0"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "gawk-5.4.0-x86_64-r1.tar.xz",
+          "sha256": "195c6024aeac53192ce94ee9c2e72421c58b1e2fc2bea802897a8ed8902f9c3a",
+          "size_bytes": 2214212
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gcc",
+          "revision": 1,
+          "version": "16.2.0"
+        },
+        "relationships": [
+          {
+            "name": "binutils",
+            "version": "2.47"
+          },
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.1.8"
+          }
+        ],
+        "artifact": {
+          "filename": "gcc-16.2.0-x86_64-r1.tar.xz",
+          "sha256": "d43fc8627005f462d3fa4760bd1f008d5497e006788e46c3ef23f2248fa852a1",
+          "size_bytes": 482204260
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "glibc",
+          "revision": 1,
+          "version": "2.44"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.1.8"
+          }
+        ],
+        "artifact": {
+          "filename": "glibc-2.44-x86_64-r1.tar.xz",
+          "sha256": "08b3acddcae356faa6f456d484978a2d869300bd87e82fb7494a3cb2b0699a7c",
+          "size_bytes": 24786152
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "grep",
+          "revision": 1,
+          "version": "3.12"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "grep-3.12-x86_64-r1.tar.xz",
+          "sha256": "926ee0985ba97d5389a5fea2314df2050908ab4955fc969452b787e87580b1ca",
+          "size_bytes": 432956
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gzip",
+          "revision": 1,
+          "version": "1.15"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "gzip-1.15-x86_64-r1.tar.xz",
+          "sha256": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c",
+          "size_bytes": 203756
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "linux-headers",
+          "revision": 1,
+          "version": "7.1.8"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          }
+        ],
+        "artifact": {
+          "filename": "linux-headers-7.1.8-x86_64-r1.tar.xz",
+          "sha256": "1cdb4ad9cfff2a0534a61b26b4998ae584ec7567db2d62cee6bf39eabae81054",
+          "size_bytes": 1516116
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "m4",
+          "revision": 1,
+          "version": "1.4.21"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "m4-1.4.21-x86_64-r1.tar.xz",
+          "sha256": "0fb35cc70b32af8837365c59142ba0ed0a1e2280ff419d4d0c2675b8efa82311",
+          "size_bytes": 444700
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "make",
+          "revision": 1,
+          "version": "4.4.1"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "make-4.4.1-x86_64-r1.tar.xz",
+          "sha256": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+          "size_bytes": 685856
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "python",
+          "revision": 1,
+          "version": "3.13.11"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "python-3.13.11-x86_64-r1.tar.xz",
+          "sha256": "0b2fca26b8e90df328c4e7ee44ab6861f96ccb20a0ca681c292590d75a3a761a",
+          "size_bytes": 53038308
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "rsync",
+          "revision": 1,
+          "version": "3.5.2"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "rsync-3.5.2-x86_64-r1.tar.xz",
+          "sha256": "78dd71bfcd9217bb53769c0f19fe8a3b923a69d287c5568c5b898ce8c886c401",
+          "size_bytes": 952856
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "sed",
+          "revision": 1,
+          "version": "4.10"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "sed-4.10-x86_64-r1.tar.xz",
+          "sha256": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+          "size_bytes": 345996
+        }
+      },
+      {
+        "identity": {
+          "architecture": "x86_64",
+          "name": "tar",
+          "revision": 1,
+          "version": "1.35"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ],
+        "artifact": {
+          "filename": "tar-1.35-x86_64-r1.tar.xz",
+          "sha256": "6a63a58c79f78567b6e46785c400d5152e74d3a09d4f2e9b57873a5abb58b878",
+          "size_bytes": 1239188
+        }
+      }
+    ],
+    "regression_log_sha256": "0afa8c6486a524cc92ce409a12386ce3f7c03393d4933937e3ae12b939524ba5"
+  },
+  "ordinary_production": {
+    "workspace": "/mnt/storage/distro/build/distro-issue28-headers-proof.Wx8HHIO9",
+    "exit_status": 0,
+    "wall_seconds": 350.759,
+    "recipe_seconds": 46.6,
+    "artifact_identity": {
+      "name": "sed",
+      "version": "4.10",
+      "architecture": "x86_64",
+      "revision": 1
+    },
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "repository_index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+    "provider_preservation": "passed",
+    "verified_output_repository_packages": 1,
+    "input_repository_files_preserved": 21,
+    "production_log_sha256": "c2bf69fb017c71cefa5900d752aede44cf306368ae002e3f390dd3b8527f11a2",
+    "original_bootstrap_paths_unavailable": "not explicitly tested"
+  },
+  "isolated_production": {
+    "workspace": "/mnt/storage/distro/build/distro-issue28-headers-isolated.2NcFh2ho",
+    "exit_status": 0,
+    "wall_seconds": 351.403,
+    "recipe_seconds": 46.7,
+    "artifact_identity": {
+      "name": "sed",
+      "version": "4.10",
+      "architecture": "x86_64",
+      "revision": 1
+    },
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "repository_index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+    "provider_preservation": "passed",
+    "verified_output_repository_packages": 1,
+    "input_repository_files_preserved": 21,
+    "production_log_sha256": "b75c71e4ee16c0271e74d9c8007cb388eb09e5a9779d53aaca6223bf48a1e09b",
+    "original_bootstrap_paths_unavailable": true,
+    "original_repository_files_preserved": 21,
+    "source_revision_preservation": "passed",
+    "outer_sandbox": "Bubblewrap --bind / / --dev /dev --tmpfs original regression workspace; copied published repository only; existing nested recipe sandbox unchanged",
+    "completed_utc": "2026-12-11T20:27:16Z"
+  },
+  "isolation_harness_history": {
+    "initial_attempt_workspace": "/mnt/storage/distro/build/distro-issue28-headers-isolated.WDYaCnO9",
+    "original_paths_unavailable": "passed",
+    "failure": "Git revision discovery failed with /dev/null permission denied (Git exit 128); package construction not reached",
+    "correction": "Added --dev /dev and device/Git preflight to outer Bubblewrap harness; no product change",
+    "corrected_attempt": "passed"
+  },
+  "limitations": [
+    "Host-reported observations and digests from supplied terminal output; artifact and full host-log bytes not independently authenticated by reviewer.",
+    "No new before/after digest check of the four Bootstrap handoff files was recorded in this run; their final digests are recorded, not a new preservation claim.",
+    "Retained workspace usage is not peak storage. Timings are observations, not controlled causal benchmarks.",
+    "Ordinary and isolated Sed output digests agree in these observations; no general byte reproducibility claim.",
+    "Optional ACL, xattr and Perl configuration limitations observed; no claim of full upstream test suite execution.",
+    "Prior controlled negative regression and prior evidence remain separate; no claim of rerunning that controlled regression on this revision.",
+    "Evidence publication is not Acceptance or integration."
+  ]
+}
