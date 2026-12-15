@@ -518,16 +518,18 @@ class ConfigurationTests(unittest.TestCase):
 
 
     def test_native_manage_output_integration(self):
-        """Exercise the actual Manage exchange with synthetic staged content."""
+        """Exercise actual Manage output with valid layout and ordinary content."""
         if not (BUILD.parent / 'manage/package.py').is_file():
             self.skipTest('reconstructed fixture lacks the Manage implementation')
         from build.native_output import NativeOutput, manage_output, selection_record
         from build.native_request import NativeRequest, resolve_native_request
         from build.resolution import PrerequisiteProvider
-        from manage.package import verify
+        from manage.package import PackageError, verify
+        from manage.layout import DIRECTORIES, LINKS
         from manage.repository import verify_repository
         from unittest.mock import Mock
         from dataclasses import replace
+        import os, subprocess
         base = Path(self.tmp.name)
         publication = base / 'publication'; publication.mkdir()
         ops, identities, _ = self.native_fixture()
@@ -539,17 +541,32 @@ class ConfigurationTests(unittest.TestCase):
         guard = Mock()
         context = NativeOutput(base, request.revision, base, guard)
         expected = selection_record(resolved)
+        # Invalid filesystem payload must not become an authoritative publication.
+        bad = base / 'invalid'; (bad / 'payload').mkdir(parents=True)
+        (bad / 'payload/fixture.txt').write_bytes(b'fixture')
+        with self.assertRaisesRegex(PackageError, 'filesystem package does not own exact selected layout'):
+            manage_output(resolved, bad, replace(context, publication=publication))
+        self.assertFalse((publication / 'index.json').exists())
+        self.assertFalse(any(publication.iterdir()))
         for name, publish in (('unpublished', False), ('published', True)):
             exchange = base / name; payload = exchange / 'payload'
-            (payload / 'usr/share/distro').mkdir(parents=True)
-            (payload / 'usr/share/distro/fixture.txt').write_bytes(b'fixture')
+            payload.mkdir(parents=True)
+            # Execute the maintained local filesystem recipe against a private
+            # temporary destination, not a second copy of the layout policy.
+            subprocess.run(['bash', str(resolved.selection.recipe)], check=True,
+                           env={**os.environ, 'DISTRO_ROOT_DIR': str(payload)})
             actual = manage_output(resolved, exchange,
                                    replace(context, publication=publication if publish else None))
             self.assertTrue(actual.is_file())
             metadata = verify(actual)
             self.assertEqual(metadata['identity'], expected['identity'])
             self.assertEqual(metadata['relationships'], expected['relationships'])
-            self.assertTrue(any(p['path'] == 'usr/share/distro/fixture.txt' for p in metadata['paths']))
+            paths = {p['path']: p for p in metadata['paths']}
+            self.assertEqual(set(paths), set(DIRECTORIES) | set(LINKS))
+            for path, mode in DIRECTORIES.items():
+                self.assertEqual(paths[path], dict(path=path, type='directory', mode=mode))
+            for path, (target, _) in LINKS.items():
+                self.assertEqual((paths[path]['type'], paths[path]['target']), ('symlink', target))
             if publish:
                 self.assertTrue(actual.is_relative_to(publication))
                 records = verify_repository(publication)['packages']
@@ -558,7 +575,23 @@ class ConfigurationTests(unittest.TestCase):
             else:
                 self.assertTrue(actual.is_relative_to(exchange))
                 self.assertFalse(any(publication.iterdir()))
-        self.assertEqual(guard.call_count, 4)
+        # An ordinary package may share canonical directories, but must own
+        # its own payload. This checks publication, not installed closure.
+        ordinary, = resolve_native_request(request, providers=providers, package='sed').operations
+        exchange = base / 'ordinary'; payload = exchange / 'payload'
+        (payload / 'usr/bin').mkdir(parents=True)
+        for directory in (payload / 'usr', payload / 'usr/bin'):
+            directory.chmod(0o755)
+        (payload / 'usr/bin/sed').write_bytes(b'synthetic payload, not executable Sed')
+        actual = manage_output(ordinary, exchange, replace(context, publication=publication))
+        metadata = verify(actual)
+        expected = selection_record(ordinary)
+        self.assertEqual(metadata['identity'], expected['identity'])
+        self.assertEqual(metadata['relationships'], expected['relationships'])
+        self.assertTrue(actual.is_relative_to(publication))
+        self.assertEqual({r['identity']['name'] for r in verify_repository(publication)['packages']},
+                         {'filesystem', 'sed'})
+        self.assertEqual(guard.call_count, 8)
 
 
 if __name__ == "__main__":
