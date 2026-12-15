@@ -36,6 +36,10 @@ These categories describe information authority and flow, not necessarily separa
 
 Dynamic configuration shall not override authoritative manifest requirements, weaken applicable verification requirements, or introduce an independent source of package dependency declarations.
 
+Static configuration may establish applicable verification policy within the requirements of Product Design. Resolved configuration identifies the verification behavior and parameters applicable to a construction request. Execution-derived configuration supplies observed verification results and the identities of the objects to which those results apply.
+
+Configuration shall not authorize omission or weakening of verification required by the applicable construction contract. The construction engine shall enforce applicable verification and completion conditions and shall not treat an unverified configuration assertion as evidence that verification has succeeded.
+
 Missing, inconsistent, unsupported, or unsatisfied configuration shall cause the applicable operation to fail rather than silently establish alternate policy or construction behavior.
 
 ## Package Manifests — Static Definitions
@@ -124,6 +128,12 @@ The sandbox technology, namespace and mount configuration, resource allowlist, e
 Build uses one common construction engine for Bootstrap and ordinary package production.
 
 Selection resolution and construction are distinct responsibilities within Build. Selection resolution establishes a complete construction request from authoritative package requirements, applicable selection policy, and discovered configuration. The construction engine consumes the resolved request without independently reselecting packages according to Bootstrap stage or host identity.
+
+Resolved construction requests establish the applicable construction operations and their required execution ordering. Package identity does not imply that a package may be constructed only once within a construction sequence.
+
+A construction sequence may select multiple construction operations for the same package where different construction contexts, recipes, or preceding construction results are required.
+
+The common construction engine shall preserve the applicable ordering and construction dependencies without independently introducing Bootstrap-specific sequencing policy. The representation and resolution of construction ordering remain for bounded Planning.
 
 The construction request establishes the applicable:
 
