@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 import sys
 
-from build.bootstrap.cross_toolchain import run_stage, selected_steps
+from build.bootstrap.cross_toolchain import run_stage, stage_selection
 from build.bootstrap.cross_chroot import prepare_stage
 from build.native_production import run_package_production
 from build.native_closure import build_package
@@ -69,8 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_host:
             if sys.platform != "linux":
                 raise RuntimeError("Cross-toolchain construction requires a Linux host")
-            selected_steps()
-            qualify_host()
+            qualified = qualify_host()
+            stage_selection(qualified.capabilities)
             probe_bubblewrap()
             print("Cross-toolchain host preflight: PASS")
             return 0

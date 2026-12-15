@@ -229,5 +229,50 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(prepare.call_count,1); self.assertEqual(execute.call_count,1)
 
 
+    def test_host_policy_and_observation(self):
+        from build import host_requirements as hr
+        from unittest.mock import patch
+        policy = hr.load_host_policy()
+        self.assertEqual((policy.system, policy.machine, policy.kernel_minimum), ('Linux','x86_64','5.10'))
+        self.assertEqual(len(policy.tools),20)
+        self.assertEqual(next(t.command for t in policy.tools if t.name=='gxx'),'g++')
+        def banner(args):
+            return 'uutils 0.8' if args[0].endswith('/sort') else '99.9.9'
+        with patch.object(hr,'_executable',side_effect=lambda cmd,p: Path('/usr/bin')/cmd), patch.object(hr,'_capture',side_effect=banner), patch.object(hr.platform,'system',return_value='Linux'), patch.object(hr.platform,'machine',return_value='x86_64'), patch.object(hr.platform,'release',return_value='7.1.0'), patch.object(hr.os,'geteuid',return_value=1000), patch.object(hr,'_check_shell_tools') as shell, patch.object(hr,'_check_native_compilers',return_value='x86_64-fixture') as compilers:
+            observed = hr.qualify_host()
+            self.assertEqual(observed.capabilities,frozenset(t.name for t in policy.tools))
+            self.assertEqual(observed.host_triplet,'x86_64-fixture')
+            self.assertEqual(next(t.minimum for t in observed.tools if t.capability=='coreutils'),'0.8')
+            shell.assert_called_once_with(policy); compilers.assert_called_once_with(policy)
+        with patch.object(hr,'_executable',side_effect=lambda cmd,p: Path('/usr/bin')/cmd), patch.object(hr,'_capture',return_value='0.0'):
+            with self.assertRaises(hr.HostRequirementsError): hr._check_tools(policy)
+
+    def test_host_policy_rejections_and_variation(self):
+        from build import host_requirements as hr
+        from copy import deepcopy
+        original=yaml.safe_load(hr.POLICY.read_text())
+        for change in (lambda d:d.update(kernel_minimum='invalid'),lambda d:d.update(machine='arm'),lambda d:d['tools'].pop('gxx'),lambda d:d['tools']['gcc'].update(command='false'),lambda d:d['required_commands'].remove('bwrap'),lambda d:d.update(allowed_locations=['/tmp']),lambda d:d['tools']['coreutils'].pop('uutils_minimum'),lambda d:d.update(skip_probe=True)):
+            data=deepcopy(original); change(data)
+            with self.assertRaises(hr.HostRequirementsError): hr.load_host_policy(self.write(data))
+        data=deepcopy(original); data['tools']['make']['minimum']='99.0'
+        policy=hr.load_host_policy(self.write(data))
+        self.assertEqual(next(t.minimum for t in policy.tools if t.name=='make'),'99.0')
+        self.assertFalse(hr._at_least('4.4.1','99.0'))
+
+    def test_stage1a_mandatory_inputs(self):
+        from build.bootstrap import cross_toolchain as ct
+        from build.host_requirements import load_host_policy
+        from unittest.mock import patch
+        from dataclasses import replace
+        tools=frozenset(t.name for t in load_host_policy().tools)
+        _, resolved=ct.stage_selection(tools)
+        self.assertEqual(len(resolved.operations),5)
+        with self.assertRaises(SelectionError): ct.stage_selection(tools-{'gxx'})
+        ops=tuple(o.selection for o in resolved.operations)
+        bad=tuple(replace(o,supplements=()) if o.id=='gcc-pass1' else o for o in ops)
+        with patch.object(ct,'load_operations',return_value=bad):
+            with self.assertRaisesRegex(SelectionError,'GMP/MPFR/MPC'): ct.stage_selection(tools)
+
+
 if __name__ == "__main__":
     unittest.main()

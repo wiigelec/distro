@@ -1,0 +1,85 @@
+# LFS 13.1-systemd Chapter 2 floors and supported host compatibility.
+schema_version: 1
+system: Linux
+machine: x86_64
+kernel_minimum: '5.10'
+allowed_locations:
+- /usr
+- /bin
+tools:
+  bash:
+    command: bash
+    minimum: '3.2'
+  binutils:
+    command: ld
+    minimum: 2.13.1
+  bison:
+    command: bison
+    minimum: '2.7'
+  coreutils:
+    command: sort
+    minimum: '8.1'
+    uutils_minimum: '0.8'
+  diffutils:
+    command: diff
+    minimum: 2.8.1
+  findutils:
+    command: find
+    minimum: 4.2.31
+  gawk:
+    command: gawk
+    minimum: 4.0.1
+  gcc:
+    command: gcc
+    minimum: '5.4'
+  gxx:
+    command: g++
+    minimum: '5.4'
+  grep:
+    command: grep
+    minimum: 2.5.1a
+  gzip:
+    command: gzip
+    minimum: 1.3.12
+  m4:
+    command: m4
+    minimum: 1.4.10
+  make:
+    command: make
+    minimum: '4.0'
+  patch:
+    command: patch
+    minimum: 2.5.4
+  perl:
+    command: perl
+    minimum: 5.8.8
+  python3:
+    command: python3
+    minimum: '3.4'
+  sed:
+    command: sed
+    minimum: 4.1.5
+  tar:
+    command: tar
+    minimum: '1.22'
+  texinfo:
+    command: makeinfo
+    minimum: '5.0'
+  xz:
+    command: xz
+    minimum: 5.0.0
+required_commands:
+- readelf
+- as
+- ld
+- gcc
+- g++
+- bwrap
+compatibility:
+  shell:
+  - /bin/sh
+  - /bin/bash
+  awk:
+  - /usr/bin/awk
+  - /usr/bin/gawk
+  yacc: /usr/bin/yacc

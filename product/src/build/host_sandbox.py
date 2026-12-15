@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from build.host_resources import HOST_TOOL_PATH
+
 
 class SandboxError(RuntimeError):
     """Host isolation cannot be established or sandboxed recipe failed."""
@@ -17,7 +19,7 @@ TARGET_ROOT = Path("/toolchain")
 
 
 def _bwrap() -> str:
-    exe = shutil.which("bwrap")
+    exe = shutil.which("bwrap", path=HOST_TOOL_PATH)
     if not exe:
         raise SandboxError("bubblewrap (bwrap) is required; no unrestricted fallback")
     return exe
@@ -108,14 +110,14 @@ def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
 def run_recipe(*args, **kwargs) -> None:
     cmd = recipe_command(*args, **kwargs)
     try:
-        subprocess.run(cmd, check=True, env={"PATH": os.defpath})
+        subprocess.run(cmd, check=True, env={"PATH": HOST_TOOL_PATH})
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"sandboxed recipe did not complete: {exc}") from exc
 
 
 def probe_bubblewrap() -> None:
     """Exercise namespaces, mount behavior and read-only host access."""
-    exe = shutil.which("bash")
+    exe = shutil.which("bash", path=HOST_TOOL_PATH)
     if not exe or not Path(exe).is_file():
         raise SandboxError("host bash is required")
     cmd = _base_command()
@@ -128,7 +130,7 @@ def probe_bubblewrap() -> None:
             "! (echo forbidden > /etc/distro-preflight-write-test) 2>/dev/null"]
     try:
         subprocess.run(cmd, check=True,
-                       env={"PATH": os.defpath, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
+                       env={"PATH": HOST_TOOL_PATH, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"Bubblewrap namespace/mount preflight failed: {exc}") from exc

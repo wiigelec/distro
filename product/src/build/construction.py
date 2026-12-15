@@ -10,8 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import time
 
 from build.resolution import ResolvedSelection
+from build.configuration import OperationSelection
 from build.selection import SelectionError, Step
 from build.source_preparation import prepare_step
 from build.host_sandbox import run_recipe
@@ -45,6 +47,14 @@ def _real_directory(path: Path) -> Path:
     if not path.is_dir() or path.resolve() != path or path.is_symlink():
         raise SelectionError('construction requires canonical real directories')
     return path
+
+
+def upstream_step(op: OperationSelection) -> Step:
+    """Lossless adapter for existing source preparation and handoff schema."""
+    if op.source.checksum is None:
+        raise SelectionError('upstream operation requires a fixed checksum')
+    return Step(op.id, op.source.package, op.source.version, op.recipe,
+                op.source.checksum, {s.name: (s.version, s.checksum) for s in op.supplements})
 
 
 def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
@@ -91,18 +101,23 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             (not steps_root.is_dir() or any(steps_root.iterdir()))):
         raise SelectionError('construction requires fresh operation workspaces')
     completed = []
-    for resolved in request.selection.operations:
+    for index, resolved in enumerate(request.selection.operations, 1):
         op = resolved.selection
-        step = Step(op.id, op.source.package, op.source.version, op.recipe,
-                    op.source.checksum, {s.name: (s.version, s.checksum) for s in op.supplements})
+        step = upstream_step(op)
+        started = time.monotonic()
+        prefix = f'[build] [{index}/{len(request.selection.operations)}] {step.id} ({step.name} {step.version})'
+        print(f'{prefix}: Preparing verified sources', flush=True)
         try:
             source, work = prepare_step(step, resolved.manifest, build, cache)
+            print(f"{prefix}: Source ready; Starting recipe", flush=True)
             run_recipe(build, root, step.recipe,
                        source_dir='/work/' + source.relative_to(build).as_posix(),
                        build_dir='/work/' + work.relative_to(build).as_posix(),
                        package=step.name, version=step.version, step_id=step.id,
                        target=request.target, jobs=request.jobs)
         except Exception as exc:
+            print(f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}", flush=True)
             raise RuntimeError(f'{step.id} failed: {exc}') from exc
+        print(f"{prefix}: Recipe complete ({time.monotonic()-started:.1f}s)", flush=True)
         completed.append(CompletedOperation(step.id, step.name, step.version, source, work))
     return tuple(completed)

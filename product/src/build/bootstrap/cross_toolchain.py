@@ -12,15 +12,17 @@ import subprocess
 import tarfile
 import time
 
-from build.host_sandbox import probe_bubblewrap, run_recipe
+from build.host_sandbox import probe_bubblewrap
 from build.bootstrap.cross_toolchain_metadata import (
     ARCHIVE_NAME, METADATA_NAME, make_metadata, validate_handoff,
     validate_published_handoff,
 )
-from build.host_requirements import qualify_host
+from build.host_requirements import qualify_host, load_host_policy
 from build.bootstrap.cross_toolchain_verification import verify_cross_toolchain
-from build.selection import load_manifests, select_steps, SelectionError
-from build.source_preparation import prepare_step
+from build.selection import load_manifests, SelectionError
+from build.configuration import load_source_catalog, load_operations
+from build.resolution import resolve_selection
+from build.construction import ConstructionRequest, construct, upstream_step
 from build.host_resources import host_jobs as _host_jobs
 
 TARGET = "x86_64-distro-linux-gnu"
@@ -28,11 +30,32 @@ STAGE = Path(__file__).resolve().parent / "cross-toolchain"
 PACKAGES = Path(__file__).resolve().parents[1] / "packages"
 
 
-def selected_steps():
-    """Stage-specific list and recipes, shared authoritative manifests."""
+def stage_selection(host_tools: frozenset[str]):
+    """Resolve the explicit Stage 1A request, preserving its maintained recipe contracts."""
     manifests = load_manifests(PACKAGES)
-    steps = select_steps(STAGE / "lists" / "cross-toolchain.yaml", manifests, STAGE)
-    return manifests, steps
+    build_root = PACKAGES.parent
+    catalog = load_source_catalog(build_root / 'lists/sources.yaml', manifests)
+    operations = load_operations(STAGE / 'lists/construction.yaml', catalog, build_root,
+                                 publishable=False)
+    for op in operations:
+        if not op.recipe.is_relative_to(STAGE / 'recipes'):
+            raise SelectionError('cross-toolchain recipe must be in its selected context')
+        # Preserve the existing mandatory GCC pass-1 supplementary input gate.
+        # This is a maintained recipe requirement, not a version/digest selection.
+        if op.id == 'gcc-pass1' or op.recipe.name == 'gcc-pass1.sh':
+            if op.source.package != 'gcc' or {s.name for s in op.supplements} != {'gmp','mpfr','mpc'}:
+                raise SelectionError('GCC pass 1 requires pinned GMP/MPFR/MPC')
+    return manifests, resolve_selection(operations, manifests, ordering='prescribed',
+                                        host_tools=host_tools)
+
+
+def selected_steps():
+    """Inspect exact configuration against declared policy, not observed qualification.
+
+    No execution is authorized by this inspection interface.
+    """
+    manifests, selection = stage_selection(frozenset(t.name for t in load_host_policy().tools))
+    return manifests, tuple(upstream_step(op.selection) for op in selection.operations)
 
 
 def _validate_candidate_archive(archive: Path) -> None:
@@ -160,10 +183,11 @@ def run_stage(root: Path):
         raise RuntimeError("Cross-toolchain construction requires a Linux host")
     started = time.monotonic()
     print("[cross-toolchain] Selecting package definitions", flush=True)
-    manifests, steps = selected_steps()
     # Qualify host binaries before probing sandbox or altering workspace.
     print("[cross-toolchain] Host qualification", flush=True)
-    qualify_host()
+    qualified = qualify_host()
+    _, selection = stage_selection(qualified.capabilities)
+    steps = tuple(upstream_step(op.selection) for op in selection.operations)
     print("[cross-toolchain] Sandbox preflight", flush=True)
     probe_bubblewrap()
     print("[cross-toolchain] Preflight complete", flush=True)
@@ -181,31 +205,13 @@ def run_stage(root: Path):
     installed.mkdir()
     cache = build / "sources"
     cache.mkdir()
-    total = len(steps)
-    for index, step in enumerate(steps, 1):
-        step_started = time.monotonic()
-        prefix = f"[cross-toolchain] [{index}/{total}] {step.id} ({step.name} {step.version})"
-        print(f"{prefix}: Preparing verified sources", flush=True)
-        try:
-            source_dir, construction_dir = prepare_step(step, manifests[step.name], build, cache)
-            print(f"{prefix}: Source ready; Starting recipe", flush=True)
-            run_recipe(build, installed, step.recipe,
-                   source_dir="/work/" + str(source_dir.relative_to(build)),
-                   build_dir="/work/" + str(construction_dir.relative_to(build)),
-                   package=step.name, version=step.version, step_id=step.id,
-                       target=TARGET, jobs=jobs)
-        except Exception as exc:
-            print(f"{prefix}: FAILED after {time.monotonic() - step_started:.1f}s: {exc}", flush=True)
-            raise RuntimeError(f"{step.id} failed: {exc}") from exc
-        print(f"{prefix}: Recipe complete ({time.monotonic() - step_started:.1f}s)", flush=True)
+    construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
+                                  'host', 'fresh', 'shared-root', 'archive'))
     print("[cross-toolchain] Functional verification", flush=True)
     verify_cross_toolchain(build, installed, target=TARGET)
     print(f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)", flush=True)
     print("[cross-toolchain] Archiving and relocation verification", flush=True)
-    host_triplet = subprocess.run(["gcc", "-dumpmachine"], check=True,
-                                  capture_output=True, text=True,
-                                  env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}).stdout.strip()
     published = publish_archive(root, installed, target=TARGET, steps=steps,
-                                host_triplet=host_triplet, started=started)
+                                host_triplet=qualified.host_triplet, started=started)
     print(f"[cross-toolchain] Construction complete ({time.monotonic() - started:.1f}s): {published}", flush=True)
     return published

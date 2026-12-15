@@ -55,7 +55,7 @@ def entrypoint_contract() -> bool:
         return False
     # The real build path must go through the shared Build construction entrypoint.
     cli = (BUILD_SRC / "build" / "cli.py").read_text(encoding="utf-8")
-    return "run_stage(args.root)" in cli and "selected_steps()" in cli
+    return "run_stage(args.root)" in cli and "stage_selection(qualified.capabilities)" in cli
 
 
 def handoff_contract() -> bool:
@@ -190,14 +190,14 @@ with TemporaryDirectory(prefix="fs001-native-contract-") as directory:
         dest.mkdir()
         extracted.append(dest)
     with patch.object(sp,"_archive",return_value=root/"download.tar.xz"), patch.object(sp,"_extract_single",side_effect=extract):
-        first = ct.prepare_step(step1,manifest,work,cache)
-        second = ct.prepare_step(step2,manifest,work,cache)
+        first = sp.prepare_step(step1,manifest,work,cache)
+        second = sp.prepare_step(step2,manifest,work,cache)
     assert first[0] != second[0] and first[1] != second[1]
     assert first[0].parent == work/"steps"/"gcc-pass1"
     assert second[0].parent == work/"steps"/"gcc-libstdcpp"
     assert all(p.is_dir() for p in (*first,*second))
     try:
-        ct.prepare_step(step1,manifest,work,cache)
+        sp.prepare_step(step1,manifest,work,cache)
     except Exception:
         pass
     else:
@@ -315,6 +315,7 @@ from types import SimpleNamespace
 import io,tarfile,subprocess
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
+from build.host_requirements import load_host_policy
 from build.selection import SelectionError
 
 def rejected(fn, exception):
@@ -338,12 +339,21 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
     # Construction failures propagate and cannot publish handoff metadata.
     construction=root/"construction"
     construction.mkdir()
-    with patch.object(ct,"selected_steps",return_value=({},[SimpleNamespace(id="bad",name="bad",version="1",recipe=root/"missing.sh")])), \
-         patch.object(ct,"qualify_host"), patch.object(ct,"probe_bubblewrap"), \
-         patch.object(ct,"_host_jobs",return_value=1), \
-         patch.object(ct,"prepare_step",side_effect=SelectionError("source rejected")):
+    with patch.object(ct.sys,"platform","cygwin"), patch.object(ct,"qualify_host") as qualify:
+        try:
+            ct.run_stage(construction)
+        except RuntimeError as exc:
+            assert "requires a Linux host" in str(exc), str(exc)
+        else:
+            raise AssertionError("non-Linux construction accepted")
+        qualify.assert_not_called()
+        assert not any(construction.iterdir())
+    with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=SimpleNamespace(capabilities=frozenset(t.name for t in load_host_policy().tools),host_triplet="x86_64-fixture")), \
+         patch.object(ct,"probe_bubblewrap"), patch.object(ct,"_host_jobs",return_value=1), \
+         patch("build.construction.prepare_step",side_effect=SelectionError("source rejected")) as prepare:
         rejected(lambda: ct.run_stage(construction), RuntimeError)
-    assert not (artifacts/md.METADATA_NAME).exists()
+        prepare.assert_called_once()
+    assert not (construction/"artifacts"/md.METADATA_NAME).exists()
     # Pre-existing handoffs must not be silently replaced.
     (artifacts/md.ARCHIVE_NAME).write_bytes(b"existing")
     rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0),RuntimeError)
@@ -420,6 +430,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
+from build.host_requirements import load_host_policy
 
 def rejected(fn, exc=Exception):
     try: fn()
@@ -460,27 +471,28 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
     # The initial functional check must stop publication even when compilation is mocked.
     workspace = root / "build-workspace"
     workspace.mkdir()
-    step=SimpleNamespace(id="one",name="one",version="1",recipe=root/"fake.sh")
-    with patch.object(ct,"selected_steps",return_value=({"one":object()},[step])), \
-         patch.object(ct,"qualify_host"),patch.object(ct,"probe_bubblewrap"), \
+    qualified=SimpleNamespace(capabilities=frozenset(t.name for t in load_host_policy().tools),host_triplet="x86_64-fixture")
+    with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=qualified),patch.object(ct,"probe_bubblewrap"), \
          patch.object(ct,"_host_jobs",return_value=1), \
-         patch.object(ct,"prepare_step",return_value=(root,root)), \
-         patch.object(ct,"run_recipe"), \
-         patch.object(ct,"verify_cross_toolchain",side_effect=RuntimeError("initial functional failure")), \
+         patch("build.construction.prepare_step",return_value=(workspace/"build"/"source",workspace/"build"/"work")), \
+         patch("build.construction.run_recipe") as execute, \
+         patch.object(ct,"verify_cross_toolchain",side_effect=RuntimeError("initial functional failure")) as verify, \
          patch.object(ct,"publish_archive") as publish:
         rejected(lambda: ct.run_stage(workspace),RuntimeError)
+        assert execute.call_count == len(ct.selected_steps()[1])
+        verify.assert_called_once()
         publish.assert_not_called()
     assert not (workspace/"artifacts"/md.METADATA_NAME).exists()
     # Recipe execution failure must likewise prevent publication.
     second=root/"recipe-workspace"
     second.mkdir()
-    with patch.object(ct,"selected_steps",return_value=({"one":object()},[step])), \
-         patch.object(ct,"qualify_host"),patch.object(ct,"probe_bubblewrap"), \
+    with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=qualified),patch.object(ct,"probe_bubblewrap"), \
          patch.object(ct,"_host_jobs",return_value=1), \
-         patch.object(ct,"prepare_step",return_value=(root,root)), \
-         patch.object(ct,"run_recipe",side_effect=RuntimeError("recipe failed")), \
+         patch("build.construction.prepare_step",return_value=(second/"build"/"source",second/"build"/"work")), \
+         patch("build.construction.run_recipe",side_effect=RuntimeError("recipe failed")) as execute, \
          patch.object(ct,"publish_archive") as publish:
         rejected(lambda: ct.run_stage(second),RuntimeError)
+        execute.assert_called_once()
         publish.assert_not_called()
     # Export failures must not leave a published pair.
     output=root/"export-workspace"
