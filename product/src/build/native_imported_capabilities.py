@@ -9,8 +9,14 @@ from pathlib import Path
 import stat
 
 from build.bootstrap.cross_chroot_handoff import validate_cross_chroot_handoff
-from build.native_package_execution import CROSS_CHROOT_SELECTION, plan_native_package_steps
-from build.selection import SelectionError, _yaml
+from build.selection import SelectionError, load_manifests
+from build.configuration import load_source_catalog, load_operations
+from build.construction import upstream_step
+from build.resolution import PrerequisiteProvider
+from build.native_request import load_native_request, resolve_native_request
+
+BUILD = Path(__file__).resolve().parent
+CROSS_CHROOT_SELECTION = BUILD / "bootstrap/cross-chroot/lists/construction.yaml"
 
 # Selected tool names, not an invented package version catalog. These tools
 # are present in the cross-chroot handoff and are necessary to break bootstrap
@@ -22,32 +28,10 @@ _REQUIRED_TOOLS = {
     'binutils': ('as', 'ld'),
 }
 
-# FS-002 Issues #15, #17, and #19: exact source-pin compatibility for the
-# separately verified Findutils, Rsync, M4, Bison and Python additions.
-# No floating version allowance: reviewed native source pins remain authoritative
-# for all other packages. Required binaries must be in the restored root.
-_REVIEWED_CROSS_CHROOT_ADDITIONS = {
-    'findutils': ('4.10.0',
-                  '1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5',
-                  ('find', 'xargs')),
-    # FS-002 Issue #17: independently verified twelve-step cross-chroot handoff.
-    'rsync': ('3.5.2',
-              'a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8',
-              ('rsync',)),
-    # FS-002 gzip bugfix: pin and independently check the target executable.
-    'gzip': ('1.15',
-             '9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48',
-             ('gzip',)),
-    # FS-002 Issue #19: verified fifteen-step cross-chroot handoff.
-    'm4': ('1.4.21',
-           'f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66',
-           ('m4',)),
-    'bison': ('3.8.2',
-              '9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2',
-              ('bison',)),
-    'python': ('3.13.11',
-               '16ede7bb7cdbfa895d11b0642fa0e523f291e6487194d53cf6d3b338c3a17ea2',
-               ('python3', 'python3.13')),
+# Maintained executable checks, independent of selected release pins.
+_ADDITIONAL_TOOLS = {
+    'findutils': ('find', 'xargs'), 'rsync': ('rsync',), 'gzip': ('gzip',),
+    'm4': ('m4',), 'bison': ('bison',), 'python': ('python3',),
 }
 
 
@@ -58,23 +42,13 @@ class VerifiedCrossChrootProvider:
     root: Path
 
 
-def _pinned_cross_chroot(path: Path) -> dict[str, tuple[str, str]]:
-    """Resolve the exact accepted cross-chroot selections; reject ambiguity."""
-    data = _yaml(path)
-    steps = data.get('steps')
-    if not isinstance(steps, list) or not steps:
-        raise SelectionError('cross-chroot source selection is missing')
-    selected = {}
-    for entry in steps:
-        if not isinstance(entry, dict):
-            raise SelectionError('invalid cross-chroot source entry')
-        name, version, checksum = (entry.get(k) for k in ('name','version','checksum'))
-        if not all(isinstance(x,str) and x for x in (name,version,checksum)):
-            raise SelectionError('invalid cross-chroot source identity')
-        if name in selected:
-            raise SelectionError('ambiguous cross-chroot source identity')
-        selected[name] = (version,checksum.lower())
-    return selected
+def _selected_sources(path: Path):
+    """Use the same exact operation selections as the producing stage."""
+    from build.bootstrap.cross_chroot_handoff import _sources
+    manifests = load_manifests(BUILD / 'packages')
+    catalog = load_source_catalog(BUILD / 'lists/sources.yaml', manifests)
+    operations = load_operations(path, catalog, BUILD, publishable=False)
+    return _sources(tuple(upstream_step(op) for op in operations))
 
 
 def _executable_in_root(root: Path, program: str) -> None:
@@ -113,38 +87,69 @@ def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
     except (OSError,ValueError) as exc:
         raise SelectionError('cross-chroot metadata invalid') from exc
     validate_cross_chroot_handoff(archive,metadata)
-    accepted = _pinned_cross_chroot(selection_file)
-    declared = {}
-    for item in metadata['sources']:
-        name = item['package']
-        if name in declared or (name not in accepted and
-                                name not in _REVIEWED_CROSS_CHROOT_ADDITIONS):
-            raise SelectionError('ambiguous or unsupported cross-chroot source')
-        declared[name] = (item['version'],item['sha256'])
-    expected = dict(accepted)
-    for name, (version, checksum, programs) in _REVIEWED_CROSS_CHROOT_ADDITIONS.items():
-        # Only these pinned cross-chroot additions are permitted; unknown versions
-        # and arbitrary sources are rejected by the exact expected equality.
-        if name in declared:
-            expected[name] = (version, checksum)
-            for program in programs:
-                _executable_in_root(root, program)
-    if declared != expected:
-        raise SelectionError('cross-chroot handoff differs from selected source pins')
-    for name, programs in _REQUIRED_TOOLS.items():
+    expected = _selected_sources(selection_file)
+    if metadata['sources'] != expected:
+        raise SelectionError('cross-chroot handoff differs from selected source pins/order')
+    declared = {item['package']: item['version'] for item in expected}
+    if len(declared) != len(expected):
+        raise SelectionError('ambiguous cross-chroot source identity')
+    for name, programs in {**_REQUIRED_TOOLS, **_ADDITIONAL_TOOLS}.items():
         if name not in declared:
             raise SelectionError('missing selected cross-chroot tool capability: ' + name)
         for program in programs:
-            _executable_in_root(root,program)
+            _executable_in_root(root, program)
+    # Python's versioned executable is derived from the selected release.
+    parts = declared['python'].split('.')
+    if len(parts) != 3 or not all(p.isdecimal() for p in parts):
+        raise SelectionError('invalid selected Python release')
+    _executable_in_root(root, 'python' + '.'.join(parts[:2]))
     # The existing handoff verifier already checks archive bytes, size and ELF
     # evidence. This digest is a traceable identity, not an installed relation.
     return VerifiedCrossChrootProvider(metadata['artifact']['sha256'],
-                                  tuple(sorted((n, declared[n][0]) for n in _REQUIRED_TOOLS)),root)
+                                  tuple(sorted((n, declared[n]) for n in _REQUIRED_TOOLS)),root)
 
 
 def plan_native_packages_from_handoff(repository: Path, revision: str, *,
                                       archive: Path, restored_root: Path):
     """Tie the existing planner to an authenticated bootstrap provider."""
+    from build.local_provenance import verify_local_source
+    from build.selection import Source
+    repository = Path(repository).absolute()
+    # The selection used to authenticate this handoff must itself be committed.
+    if repository / 'product/src/build' != BUILD:
+        raise SelectionError('handoff selection must belong to selected Build repository')
+    verify_local_source(Source('', 'git-tree', 'local', (
+        CROSS_CHROOT_SELECTION.relative_to(repository).as_posix(),
+        (BUILD / 'lists/sources.yaml').relative_to(repository).as_posix(),
+    )), repository, revision)
     evidence = authenticate_cross_chroot_provider(archive,restored_root)
-    return evidence, plan_native_package_steps(repository,revision,
-                           verified_imported=dict(evidence.capabilities))
+    providers = tuple(PrerequisiteProvider(n, v, 'imported', evidence.archive_sha256)
+                      for n, v in evidence.capabilities)
+    request = load_native_request(repository, revision)
+    resolved = resolve_native_request(request, providers=providers)
+    # Temporary adapter to the existing collection executor. The metapackage
+    # remains coordinated by native_production until its migration.
+    from build.native_package_execution import NativePackageStep
+    from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
+    from build.native_catalog import load_native_catalog
+    bindings = {b.name: b for b in verify_native_recipe_revision(repository, revision)}
+    legacy = {o.name: o for o in load_native_catalog(CATALOG)}
+    payloads = tuple(o for o in resolved.operations if o.selection.source.package != 'distro-buildroot')
+    if set(bindings) != set(legacy) or set(legacy) != {o.selection.source.package for o in payloads}:
+        raise SelectionError('legacy native executor selection disagreement')
+    for o in payloads:
+        op = o.selection
+        old, binding = legacy[op.source.package], bindings[op.source.package]
+        if ((op.source.version, op.source.checksum, op.recipe) !=
+                (binding.version, binding.checksum, binding.recipe) or
+                {s.name: (s.version, s.checksum) for s in op.supplements} != old.supplements or
+                op.output.payload_policy != old.payload_policy or
+                (op.output.architecture, op.output.revision) != ('x86_64', 1)):
+            raise SelectionError('legacy native executor cannot represent resolved selection')
+    steps = tuple(NativePackageStep(
+        upstream_step(o.selection) if o.manifest.source.kind == 'upstream' else None,
+        o.selection.source.package, o.selection.source.version, o.selection.recipe,
+        tuple((i.name, i.version) for i in o.installed_relationships),
+        o.manifest.source.kind, o.selection.output.payload_policy)
+        for o in payloads)
+    return evidence, steps

@@ -348,5 +348,61 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(archive.read_bytes(),b'fixture')
 
 
+    def test_native_request_git_provenance(self):
+        from build.native_request import load_native_request, resolve_native_request
+        from build.resolution import PrerequisiteProvider
+        import shutil, subprocess
+        repository = Path(self.tmp.name)/'git'; repository.mkdir()
+        target = repository/'product/src/build'
+        shutil.copytree(BUILD/'packages',target/'packages')
+        shutil.copytree(BUILD/'lists',target/'lists')
+        stage = target/'bootstrap/distro-buildroot'
+        shutil.copytree(BUILD/'bootstrap/distro-buildroot/lists',stage/'lists')
+        (stage/'recipes').mkdir()
+        for op in self.native_fixture()[0]:
+            (stage/'recipes'/op.recipe.name).write_text('#!/usr/bin/env bash\ntrue\n')
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(repository),*args],stderr=subprocess.STDOUT,text=True).strip()
+        git('init'); git('add','.'); git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','fixture')
+        rev=git('rev-parse','HEAD')
+        request=load_native_request(repository,rev)
+        versions={i.name:i.version for i in request.identities}
+        imported=tuple(PrerequisiteProvider(n,versions[n],'imported','fixture') for n in ('gcc','make','bash','binutils'))
+        selected=resolve_native_request(request,providers=imported)
+        self.assertEqual(len(selected.operations),20)
+        self.assertEqual(selected.operations[-1].selection.id,'distro-buildroot')
+        providers=tuple(PrerequisiteProvider(i.name,i.version,'installed','fixture',i) for i in request.identities)
+        ordinary=resolve_native_request(request,providers=providers,package='sed')
+        self.assertEqual([o.selection.id for o in ordinary.operations],['sed'])
+        with self.assertRaises(SelectionError): resolve_native_request(request,providers=imported,package='sed')
+        (stage/'recipes/sed.sh').write_text('#!/usr/bin/env bash\nfalse\n')
+        with self.assertRaises(SelectionError): load_native_request(repository,rev)
+
+    def test_imported_source_pin_authority(self):
+        from build import native_imported_capabilities as nic
+        from unittest.mock import patch
+        from copy import deepcopy
+        import json
+        root=Path(self.tmp.name)/'root'; (root/'usr/bin').mkdir(parents=True)
+        archive=Path(self.tmp.name)/'cross-chroot.tar.xz'; archive.write_bytes(b'fixture')
+        expected=nic._selected_sources(nic.CROSS_CHROOT_SELECTION)
+        metadata={'sources':expected,'artifact':{'sha256':'a'*64}}
+        marker=archive.with_name('cross-chroot.json')
+        for programs in (*nic._REQUIRED_TOOLS.values(),*nic._ADDITIONAL_TOOLS.values(),('python3.13',)):
+            for program in programs:
+                exe=root/'usr/bin'/program; exe.write_bytes(b'fixture'); exe.chmod(0o755)
+        marker.write_text(json.dumps(metadata))
+        with patch.object(nic,'validate_cross_chroot_handoff') as gate:
+            evidence=nic.authenticate_cross_chroot_provider(archive,root)
+            gate.assert_called_once()
+            self.assertEqual(len(evidence.capabilities),4)
+            for field,value in [('sha256','b'*64),('version','99.0'),('recipe','wrong.sh')]:
+                bad=deepcopy(metadata); bad['sources'][0][field]=value
+                marker.write_text(json.dumps(bad))
+                with self.assertRaises(SelectionError): nic.authenticate_cross_chroot_provider(archive,root)
+            marker.write_text(json.dumps(metadata)); (root/'usr/bin/python3.13').unlink()
+            with self.assertRaises(SelectionError): nic.authenticate_cross_chroot_provider(archive,root)
+
+
 if __name__ == "__main__":
     unittest.main()
