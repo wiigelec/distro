@@ -1,0 +1,166 @@
+# Referenced construction selections; recipe paths are Build-root-relative.
+schema_version: 1
+operations:
+- id: filesystem
+  source: filesystem-1
+  recipe: bootstrap/distro-buildroot/recipes/filesystem.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: bash
+  source: bash-5.3
+  recipe: bootstrap/distro-buildroot/recipes/bash.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: coreutils
+  source: coreutils-9.10
+  recipe: bootstrap/distro-buildroot/recipes/coreutils.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: sed
+  source: sed-4.10
+  recipe: bootstrap/distro-buildroot/recipes/sed.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: grep
+  source: grep-3.12
+  recipe: bootstrap/distro-buildroot/recipes/grep.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: gawk
+  source: gawk-5.4.0
+  recipe: bootstrap/distro-buildroot/recipes/gawk.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: make
+  source: make-4.4.1
+  recipe: bootstrap/distro-buildroot/recipes/make.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: diffutils
+  source: diffutils-3.12
+  recipe: bootstrap/distro-buildroot/recipes/diffutils.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: tar
+  source: tar-1.35
+  recipe: bootstrap/distro-buildroot/recipes/tar.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: findutils
+  source: findutils-4.10.0
+  recipe: bootstrap/distro-buildroot/recipes/findutils.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: rsync
+  source: rsync-3.5.2
+  recipe: bootstrap/distro-buildroot/recipes/rsync.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: gzip
+  source: gzip-1.15
+  recipe: bootstrap/distro-buildroot/recipes/gzip.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: m4
+  source: m4-1.4.21
+  recipe: bootstrap/distro-buildroot/recipes/m4.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: bison
+  source: bison-3.8.2
+  recipe: bootstrap/distro-buildroot/recipes/bison.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: python
+  source: python-3.13.11
+  recipe: bootstrap/distro-buildroot/recipes/python.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: binutils
+  source: binutils-2.47
+  recipe: bootstrap/distro-buildroot/recipes/binutils.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: gcc
+  source: gcc-16.2.0
+  recipe: bootstrap/distro-buildroot/recipes/gcc.sh
+  supplements:
+  - gcc-gmp-6.3.0
+  - gcc-mpfr-4.2.2
+  - gcc-mpc-1.4.1
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: linux-headers
+  source: linux-headers-7.1.8
+  recipe: bootstrap/distro-buildroot/recipes/linux-headers.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: glibc
+  source: glibc-2.44
+  recipe: bootstrap/distro-buildroot/recipes/glibc.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: required
+- id: distro-buildroot
+  source: distro-buildroot-1
+  recipe: bootstrap/distro-buildroot/recipes/distro-buildroot.sh
+  supplements: []
+  identity:
+    architecture: x86_64
+    revision: 1
+  payload_policy: empty
