@@ -274,5 +274,79 @@ class ConfigurationTests(unittest.TestCase):
             with self.assertRaisesRegex(SelectionError,'GMP/MPFR/MPC'): ct.stage_selection(tools)
 
 
+    def test_stage1b_authenticated_provider_binding(self):
+        from build.bootstrap import cross_chroot as cc
+        from build.host_requirements import load_host_policy
+        from dataclasses import replace
+        from copy import deepcopy
+        from unittest.mock import patch
+        root = Path(self.tmp.name) / 'restored'
+        tools = root / 'tools/bin'
+        tools.mkdir(parents=True)
+        pin = self.catalog.sources['binutils-2.47']
+        metadata = {'artifact': {'sha256': 'b'*64},
+                    'toolchain': {'target': cc.TARGET, 'sysroot': '/toolchain', 'tools_prefix': '/toolchain/tools'},
+                    'sources': [{'package': pin.package, 'version': pin.version, 'sha256': pin.checksum}]}
+        # This fixture exercises the restored capability and pin binding only.
+        # The actual controller must authenticate the archive before invoking it.
+        with self.assertRaises(ValueError): cc.authenticated_providers(metadata, root)
+        for tool in ('as','ld'):
+            (tools / (cc.TARGET+'-'+tool)).write_bytes(b'fixture')
+        providers = cc.authenticated_providers(metadata, root)
+        self.assertEqual([(p.name,p.version,p.origin,p.evidence) for p in providers],
+                         [('binutils',pin.version,'imported','b'*64)])
+        bad = deepcopy(metadata); bad['sources'][0]['sha256'] = 'a'*64
+        with self.assertRaisesRegex(SelectionError,'exact source selection'):
+            cc.authenticated_providers(bad, root)
+        capabilities = frozenset(t.name for t in load_host_policy().tools)
+        selected = cc.stage_selection(capabilities, providers)
+        gcc = selected.operations[-1]
+        self.assertEqual(gcc.selection.id,'native-gcc')
+        self.assertTrue(any(p.name=='binutils' and p.origin=='imported' and p.reference=='b'*64 for p in gcc.prerequisites))
+        with self.assertRaises(SelectionError): cc.stage_selection(capabilities-{'gxx'},providers)
+        ops = tuple(o.selection for o in selected.operations)
+        bad_ops = ops[:-1] + (replace(ops[-1],supplements=()),)
+        with patch.object(cc,'load_operations',return_value=bad_ops):
+            with self.assertRaisesRegex(SelectionError,'GMP/MPFR/MPC'): cc.stage_selection(capabilities,providers)
+
+    def test_stage1b_selection_drives_verification(self):
+        from build.bootstrap import cross_chroot as cc
+        from build.bootstrap import cross_chroot_construction as c
+        from build.bootstrap import cross_chroot_handoff as h
+        from build.host_requirements import load_host_policy
+        from build.resolution import PrerequisiteProvider, resolve_selection
+        from dataclasses import replace
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        capabilities = frozenset(t.name for t in load_host_policy().tools)
+        providers = (PrerequisiteProvider('binutils','2.47','imported','fixture'),)
+        selection = cc.stage_selection(capabilities,providers)
+        ops = tuple(o.selection for o in selection.operations)
+        changed = tuple(replace(o,source=replace(o.source,version='3.13.99',checksum='a'*64))
+                        if o.source.package=='python' else o for o in ops)
+        varied = resolve_selection(changed,self.manifests,ordering='prescribed',providers=providers,host_tools=capabilities)
+        base = Path(self.tmp.name)/'workspace'; base.mkdir()
+        archive = Path(self.tmp.name)/'cross-toolchain.tar.xz'; archive.write_bytes(b'fixture')
+        # The actual coordinator must obtain qualified observations, restore the
+        # authenticated parent and bind providers before entering construction.
+        with patch.object(cc.sys,'platform','linux'), patch.object(cc,'qualify_host',return_value=SimpleNamespace(capabilities=capabilities)) as qualify, patch.object(cc,'probe_bubblewrap') as probe, patch.object(cc,'restore_cross_toolchain',return_value={'toolchain':{'target':cc.TARGET}}) as restore, patch.object(cc,'authenticated_providers',return_value=providers) as authenticate, patch.object(cc,'stage_selection',return_value=varied) as resolve, patch.object(cc,'run_selected_recipes',return_value=base/'out') as run:
+            self.assertEqual(cc.prepare_stage(base,archive),base/'out')
+            qualify.assert_called_once(); probe.assert_called_once()
+            restore.assert_called_once_with(archive,base/'root')
+            authenticate.assert_called_once_with(restore.return_value,base/'root')
+            resolve.assert_called_once_with(capabilities,providers)
+            run.assert_called_once_with(base,varied,parent_metadata=restore.return_value)
+        with patch.object(c,'_host_jobs',return_value=1),patch.object(c,'construct') as engine,patch.object(c,'verify_native_binutils_structure') as structure,patch.object(c,'verify_native_root') as smoke,patch.object(c,'verify_native_relocation') as relocation,patch.object(h,'publish_cross_chroot',return_value=base/'out') as publish:
+            self.assertEqual(c.run_selected_recipes(base,varied,parent_metadata={}),base/'out')
+            request = engine.call_args.args[0]
+            self.assertIs(request.selection,varied)
+            self.assertEqual((request.execution,request.provider,request.destination,request.output),('host','imported','shared-root','archive'))
+            structure.assert_called_once_with(base/'root')
+            smoke.assert_called_once_with(base/'root',base/'verification',python_version='3.13.99')
+            relocation.assert_called_once_with(base/'root',base/'verification',python_version='3.13.99')
+            self.assertEqual(next(s.version for s in publish.call_args.args[3] if s.name=='python'),'3.13.99')
+        self.assertEqual(archive.read_bytes(),b'fixture')
+
+
 if __name__ == "__main__":
     unittest.main()

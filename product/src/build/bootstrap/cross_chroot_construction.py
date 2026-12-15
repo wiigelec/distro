@@ -6,17 +6,17 @@ import json
 import os
 import shutil
 import stat
-import time
+import re
 
 from build.bootstrap.cross_toolchain import TARGET
 from build.host_resources import host_jobs as _host_jobs
-from build.source_preparation import prepare_step
+from build.construction import ConstructionRequest, construct, upstream_step
+from build.resolution import ResolvedSelection
 from build.filesystem_inventory import snapshot_imported_root
-from build.host_sandbox import run_recipe
 from build.selection import SelectionError
 
 
-def verify_native_root(candidate: Path, staging_root: Path) -> dict:
+def verify_native_root(candidate: Path, staging_root: Path, *, python_version: str) -> dict:
     """Smoke-test target-native utilities and C/C++ inside the candidate root.
 
     Bubblewrap exposes NO host /usr, /bin, /lib, /lib64 or /etc. A read-only
@@ -27,6 +27,8 @@ def verify_native_root(candidate: Path, staging_root: Path) -> dict:
 
     from build.host_sandbox import _bwrap, _workspace_mounts
 
+    if not isinstance(python_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", python_version):
+        raise SelectionError("selected Python release must be an exact numeric version")
     candidate = Path(candidate).absolute()
     staging_root = Path(staging_root).absolute()
     if not candidate.is_dir() or candidate.is_symlink():
@@ -88,7 +90,7 @@ YACC
 /usr/bin/bison -o /verify/parser.c /verify/parser.y
 /usr/bin/gcc -O0 -o /verify/parser /verify/parser.c
 [[ "$(/verify/parser)" == BISON_NATIVE_OK ]]
-/usr/bin/python3 -I -c 'import sys,json,pathlib,hashlib,re; assert sys.version_info[:3] == (3,13,11); assert json.loads("{\"ok\":true}")["ok"]; assert hashlib.sha256(b"abc").hexdigest().startswith("ba7816"); assert re.fullmatch(r"[a-z]+", "test")'
+/usr/bin/python3 -I -c 'import sys,json,pathlib,hashlib,re; assert sys.version_info[:3] == tuple(map(int,sys.argv[1].split("."))); assert json.loads("{\"ok\":true}")["ok"]; assert hashlib.sha256(b"abc").hexdigest().startswith("ba7816"); assert re.fullmatch(r"[a-z]+", "test")' "$1"
 /usr/bin/diff -q /verify/a.txt /verify/b.txt >/dev/null
 /usr/bin/tar -cf /verify/test.tar -C /verify a.txt
 /usr/bin/gcc -O0 -o /verify/smoke-c /verify/smoke.c
@@ -129,7 +131,7 @@ printf 'NATIVE_BASH_UTILITIES_C_CPP_OK\n'
         "--bind", str(scratch), "/verify",
         "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LC_ALL", "C",
         "--setenv", "HOME", "/verify", "--setenv", "TMPDIR", "/verify",
-        "--chdir", "/verify", "--", "/bin/bash", "-c", checks,
+        "--chdir", "/verify", "--", "/bin/bash", "-c", checks, "verify", python_version,
     ]
     report = staging_root / "native-gcc-functional-verification.json"
     try:
@@ -185,7 +187,7 @@ printf 'NATIVE_BASH_UTILITIES_C_CPP_OK\n'
 
 
 
-def verify_native_relocation(candidate: Path, staging_root: Path) -> dict:
+def verify_native_relocation(candidate: Path, staging_root: Path, *, python_version: str) -> dict:
     """Verify a candidate archive through independent restoration and native smoke tests.
 
     This MUST NOT publish an artifact or a completion marker. The restored root
@@ -245,7 +247,7 @@ def verify_native_relocation(candidate: Path, staging_root: Path) -> dict:
             )
             if snapshot_imported_root(restored) != before_candidate:
                 raise SelectionError("restored candidate identity differs from archived candidate")
-            relocated_smoke = verify_native_root(restored, restore_staging)
+            relocated_smoke = verify_native_root(restored, restore_staging, python_version=python_version)
             if relocated_smoke.get("success") is not True:
                 raise SelectionError("restored candidate functional verification failed")
             if (smoke.get("elf_dependencies", {}).get("dependency_graph_sha256") !=
@@ -294,7 +296,7 @@ def verify_native_binutils_structure(root: Path) -> None:
             raise SelectionError(f"invalid native x86-64 ELF executable: {path}")
 
 
-def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
+def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
                          *, parent_metadata: dict) -> Path:
     """Construct the temporary filesystem directly, then verify and publish it."""
     workspace = Path(workspace).absolute()
@@ -303,40 +305,26 @@ def run_selected_recipes(workspace: Path, manifests: dict, steps: tuple,
     build, installed = workspace / "build", workspace / "root"
     if not build.is_dir() or build.is_symlink() or not installed.is_dir() or installed.is_symlink():
         raise SelectionError("cross-chroot build and installed roots are required")
-    if not steps:
-        raise SelectionError("empty cross-chroot selection")
+    steps = tuple(upstream_step(op.selection) for op in selection.operations)
+    python_versions = {step.version for step in steps if step.name == 'python'}
+    if len(python_versions) != 1:
+        raise SelectionError('cross-chroot verification requires a selected Python release')
+    python_version, = python_versions
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", python_version):
+        raise SelectionError('selected Python release must be an exact numeric version')
     cache = build / "sources"
     cache.mkdir(exist_ok=False)
-    (build / "steps").mkdir(exist_ok=False)
     jobs = _host_jobs()
     print(f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}", flush=True)
-    for index, step in enumerate(steps, 1):
-        started = time.monotonic()
-        prefix = f"[cross-chroot] [{index}/{len(steps)}] {step.id} ({step.version})"
-        if step.name not in manifests:
-            raise SelectionError(f"missing authoritative manifest: {step.name}")
-        print(f"{prefix}: fetching and verifying sources", flush=True)
-        try:
-            source, construction = prepare_step(step, manifests[step.name], build, cache)
-            print(f"{prefix}: executing isolated recipe", flush=True)
-            run_recipe(
-                build, installed, step.recipe,
-                source_dir="/work/" + source.relative_to(build).as_posix(),
-                build_dir="/work/" + construction.relative_to(build).as_posix(),
-                package=step.name, version=step.version, step_id=step.id,
-                target=TARGET, jobs=jobs,
-            )
-        except Exception as exc:
-            print(f"{prefix}: FAILED ({exc}); retaining workspace for inspection", flush=True)
-            raise RuntimeError(f"cross-chroot {step.id} failed: {exc}") from exc
-        print(f"{prefix}: installed ({time.monotonic() - started:.1f}s)", flush=True)
+    construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
+                                  'host', 'imported', 'shared-root', 'archive'))
     verification = workspace / "verification"
     verification.mkdir()
     print("[cross-chroot] Verifying completed native tools", flush=True)
     verify_native_binutils_structure(installed)
-    verify_native_root(installed, verification)
+    verify_native_root(installed, verification, python_version=python_version)
     print("[cross-chroot] Verifying independent archive restoration", flush=True)
-    verify_native_relocation(installed, verification)
+    verify_native_relocation(installed, verification, python_version=python_version)
     from build.bootstrap.cross_chroot_handoff import publish_cross_chroot
     result = publish_cross_chroot(workspace, verification, installed, steps, parent_metadata)
     print(f"[cross-chroot] Verified handoff published: {result}", flush=True)
