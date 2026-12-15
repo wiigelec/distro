@@ -1,9 +1,8 @@
 """Common construction lifecycle foundation for resolved Build requests.
 
-This slice implements controlled host execution into a private temporary root.
-Native staging and Manage outputs are not yet supported. A completed operation
-records successful recipe execution, not a verified or published stage artifact.
-Callers must perform the existing stage functional and publication gates.
+Host and native operations share one resolved lifecycle. Host stage handoff
+verification remains mandatory in its coordinator. Native outputs use Manage
+and independently verify the provider and staged payload.
 """
 from __future__ import annotations
 
@@ -12,9 +11,10 @@ from pathlib import Path
 import re
 import time
 
-from build.resolution import ResolvedSelection
+from build.resolution import ResolvedSelection, PackageIdentity
 from build.configuration import OperationSelection
-from build.selection import SelectionError, Step
+from build.selection import SelectionError, Step, _name, _version, _DIGEST
+from build.native_output import NativeOutput, verify_recipe, prepare_local, execute_staged, manage_output
 from build.source_preparation import prepare_step
 from build.host_sandbox import run_recipe
 
@@ -31,6 +31,7 @@ class ConstructionRequest:
     provider: str
     destination: str
     output: str
+    native: NativeOutput | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class CompletedOperation:
     version: str
     source_dir: Path
     build_dir: Path
+    artifact: Path | None = None
 
 
 def _real_directory(path: Path) -> Path:
@@ -60,12 +62,20 @@ def upstream_step(op: OperationSelection) -> Step:
 def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
     """Execute precisely the resolved order; stop on the first failed operation.
 
-    The caller has qualified the host and, for an imported provider, verified
-    and restored the handoff. A provider label alone cannot authenticate it.
-    This function cannot publish an artifact or bypass the caller's stage gates.
+    Coordinators authenticate the root and selected source authority before entry.
+    Native mode requires a maintained provider re-verification capability; a label
+    alone is not evidence. Host mode cannot publish a stage artifact.
     """
-    if (request.execution, request.destination, request.output) != (
-            'host', 'shared-root', 'archive') or request.provider not in ('fresh', 'imported'):
+    native = request.execution == 'native'
+    if native:
+        if ((request.destination, request.output) != ('staged', 'package') or
+                request.provider not in ('imported', 'installed') or
+                not isinstance(request.native, NativeOutput) or
+                not callable(request.native.verify_provider)):
+            raise SelectionError('unsupported native construction parameter combination')
+    elif ((request.execution, request.destination, request.output) !=
+            ('host', 'shared-root', 'archive') or request.provider not in ('fresh', 'imported')
+            or request.native is not None):
         raise SelectionError('unsupported construction parameter combination')
     if (type(request.jobs) is not int or request.jobs < 1 or
             not isinstance(request.target, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', request.target)):
@@ -76,25 +86,68 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         raise SelectionError('invalid construction workspace separation')
     if request.provider == 'fresh' and any(root.iterdir()):
         raise SelectionError('fresh construction root must be empty')
-    if not request.selection.operations or request.selection.installed_order:
-        raise SelectionError('invalid temporary construction selection')
-    # Validate the complete ordered selection before any recipe executes.
+    if not request.selection.operations or bool(request.selection.installed_order) != native:
+        raise SelectionError('invalid construction selection')
+    if native:
+        context = request.native
+        exchange_root = _real_directory(context.exchange_root)
+        repository = _real_directory(context.source_repository)
+        paths = [build, root, exchange_root, repository]
+        if context.publication is not None:
+            paths.append(_real_directory(context.publication))
+        for i, one in enumerate(paths):
+            for other in paths[i+1:]:
+                if one.is_relative_to(other) or other.is_relative_to(one):
+                    raise SelectionError('native construction paths overlap')
+        if any(exchange_root.iterdir()):
+            raise SelectionError('native exchange root must be fresh and empty')
+        for mount in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
+            _real_directory(root / mount)
+        identities = {i.name: i for i in request.selection.installed_order}
+        if len(identities) != len(request.selection.installed_order):
+            raise SelectionError('ambiguous selected package identity')
+    # Validate the entire operation sequence before recipe execution.
     seen = set()
     for resolved in request.selection.operations:
         op, manifest = resolved.selection, resolved.manifest
-        if (op.id in seen or op.output is not None or op.source.checksum is None
-                or manifest.name != op.source.package or manifest.source.kind != 'upstream'
-                or resolved.installed_relationships):
-            raise SelectionError('invalid resolved temporary operation')
-        if any(p.origin not in ('host', 'operation', 'imported') or
-               (p.origin == 'operation' and p.reference not in seen) or
-               (p.origin == 'imported' and request.provider != 'imported')
+        if (not _name(op.id) or not _name(op.source.package) or not _version(op.source.version)
+                or op.id in seen or manifest.name != op.source.package or
+                (op.output is not None) != native):
+            raise SelectionError('invalid resolved construction operation')
+        if manifest.source.kind == 'upstream':
+            if not isinstance(op.source.checksum, str) or not _DIGEST.fullmatch(op.source.checksum):
+                raise SelectionError('invalid upstream source checksum')
+        elif not native or manifest.source.kind != 'local' or op.source.checksum is not None or op.supplements:
+            raise SelectionError('invalid local construction source')
+        if native:
+            if (op.id != op.source.package or op.output.architecture != 'x86_64' or
+                    type(op.output.revision) is not int or op.output.revision < 1 or
+                    op.output.payload_policy not in ('required', 'empty') or
+                    identities.get(op.source.package) != PackageIdentity(op.source.package, op.source.version,
+                                                                         op.output.architecture, op.output.revision)):
+                raise SelectionError('invalid native output identity or policy')
+            names = [i.name for i in resolved.installed_relationships]
+            if (names != sorted(set(names)) or op.source.package in names or
+                    any(identities.get(i.name) != i for i in resolved.installed_relationships) or
+                    (op.output.payload_policy == 'empty' and not names)):
+                raise SelectionError('invalid resolved installed relationships')
+            origins = ('operation', request.provider)
+        else:
+            if resolved.installed_relationships:
+                raise SelectionError('temporary operation cannot have installed relationships')
+            origins = ('host', 'operation', 'imported') if request.provider == 'imported' else ('host', 'operation')
+        if any(p.origin not in origins or (p.origin == 'operation' and p.reference not in seen)
                for p in resolved.prerequisites):
             raise SelectionError('incompatible or unsatisfied resolved prerequisite')
         if (not op.recipe.is_file() or op.recipe.resolve() != op.recipe.absolute()
-                or any(s.package != manifest.name or s.name not in manifest.supplements
+                or any(s.package != manifest.name or s.name not in manifest.supplements or
+                       not isinstance(s.checksum, str) or not _DIGEST.fullmatch(s.checksum)
                        for s in op.supplements)):
             raise SelectionError('invalid selected recipe or supplementary input')
+        if native:
+            if set(s.name for s in op.supplements) != set(manifest.supplements):
+                raise SelectionError('native supplementary sources are incomplete')
+            verify_recipe(resolved, context)
         seen.add(op.id)
     steps_root = build / 'steps'
     if steps_root.is_symlink() or (steps_root.exists() and
@@ -103,21 +156,36 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
     completed = []
     for index, resolved in enumerate(request.selection.operations, 1):
         op = resolved.selection
-        step = upstream_step(op)
         started = time.monotonic()
-        prefix = f'[build] [{index}/{len(request.selection.operations)}] {step.id} ({step.name} {step.version})'
+        prefix = f'[build] [{index}/{len(request.selection.operations)}] {op.id} ({op.source.package} {op.source.version})'
         print(f'{prefix}: Preparing verified sources', flush=True)
+        artifact = None
         try:
-            source, work = prepare_step(step, resolved.manifest, build, cache)
+            if native:
+                context.verify_provider()
+                verify_recipe(resolved, context)
+            if resolved.manifest.source.kind == 'local':
+                source, work = prepare_local(resolved, build)
+            else:
+                source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache)
             print(f"{prefix}: Source ready; Starting recipe", flush=True)
-            run_recipe(build, root, step.recipe,
-                       source_dir='/work/' + source.relative_to(build).as_posix(),
-                       build_dir='/work/' + work.relative_to(build).as_posix(),
-                       package=step.name, version=step.version, step_id=step.id,
-                       target=request.target, jobs=request.jobs)
+            if native:
+                exchange = exchange_root / op.id
+                exchange.mkdir(exist_ok=False)
+                stage = exchange / 'payload'
+                stage.mkdir()
+                execute_staged(resolved, build, root, stage, source, work,
+                               target=request.target, jobs=request.jobs)
+                artifact = manage_output(resolved, exchange, context)
+            else:
+                run_recipe(build, root, op.recipe,
+                           source_dir='/work/' + source.relative_to(build).as_posix(),
+                           build_dir='/work/' + work.relative_to(build).as_posix(),
+                           package=op.source.package, version=op.source.version, step_id=op.id,
+                           target=request.target, jobs=request.jobs)
         except Exception as exc:
             print(f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}", flush=True)
-            raise RuntimeError(f'{step.id} failed: {exc}') from exc
-        print(f"{prefix}: Recipe complete ({time.monotonic()-started:.1f}s)", flush=True)
-        completed.append(CompletedOperation(step.id, step.name, step.version, source, work))
+            raise RuntimeError(f'{op.id} failed: {exc}') from exc
+        print(f"{prefix}: Operation complete ({time.monotonic()-started:.1f}s)", flush=True)
+        completed.append(CompletedOperation(op.id, op.source.package, op.source.version, source, work, artifact))
     return tuple(completed)

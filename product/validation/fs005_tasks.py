@@ -404,5 +404,162 @@ class ConfigurationTests(unittest.TestCase):
             with self.assertRaises(SelectionError): nic.authenticate_cross_chroot_provider(archive,root)
 
 
+    def test_native_common_lifecycle(self):
+        from build.construction import ConstructionRequest, construct
+        from build.native_output import NativeOutput
+        from build.native_request import NativeRequest, resolve_native_request
+        from build.resolution import PrerequisiteProvider
+        from unittest.mock import patch, Mock
+        from dataclasses import replace
+        from types import ModuleType
+        import json
+        base=Path(self.tmp.name)
+        build, root, exchange, repo, publication=(base/n for n in ('build','root','exchange','source-repo','publication'))
+        for folder in (build,root,exchange,repo,publication): folder.mkdir()
+        cache=build/'sources'; cache.mkdir()
+        for name in ('dev','proc','tmp','run','work','install','recipe'): (root/name).mkdir()
+        ops,identities,_=self.native_fixture()
+        providers=tuple(PrerequisiteProvider(i.name,i.version,'installed','fixture',i) for i in identities)
+        request=NativeRequest(ops,self.manifests,identities,'a'*40)
+        guard=Mock()
+        context=NativeOutput(repo,request.revision,exchange,guard)
+        selection=resolve_native_request(request,providers=providers,package='filesystem')
+        parameters=ConstructionRequest(selection,build,root,cache,'x86_64-distro-linux-gnu',2,'native','installed','staged','package',context)
+        events=[]
+        def recipe(work,provider,stage,script,**kw):
+            self.assertEqual((work,provider),(build,root))
+            self.assertEqual(stage,exchange/'filesystem/payload')
+            self.assertTrue((build/'steps/filesystem/source').is_dir())
+            (stage/'payload.txt').write_text('fixture')
+            events.append('recipe')
+        def create(name,location):
+            events.append('create'); self.assertEqual(name,'filesystem')
+            data=json.loads((location/'selection.json').read_text())
+            self.assertEqual(data['identity'],dict(name='filesystem',version='1',architecture='x86_64',revision=1))
+            artifact=location/'fixture.tar.xz'; artifact.write_bytes(b'mock artifact'); return artifact
+        def verify(artifact):
+            events.append('verify'); return json.loads((artifact.parent/'selection.json').read_text())
+        package=ModuleType('manage.package'); package.create=Mock(side_effect=create); package.verify=Mock(side_effect=verify)
+        repository=ModuleType('manage.repository'); repository.publish=Mock(); repository.verify_repository=Mock(); repository.match_selected_records=Mock()
+        manage=ModuleType('manage'); manage.__path__=[]
+        with patch.dict(sys.modules,{'manage':manage,'manage.package':package,'manage.repository':repository}), patch('build.construction.verify_recipe') as provenance, patch('build.native_output.run_native_recipe',side_effect=recipe), patch('build.construction.run_recipe') as host:
+            completed,=construct(parameters)
+            self.assertEqual(completed.artifact,exchange/'filesystem/fixture.tar.xz')
+            self.assertEqual(events,['recipe','create','verify'])
+            self.assertEqual(guard.call_count,3)
+            self.assertEqual(provenance.call_count,2)
+            host.assert_not_called(); repository.publish.assert_not_called()
+            with self.assertRaises(SelectionError): construct(parameters)
+        # Same native execution path, explicit published output and empty payload.
+        import shutil
+        shutil.rmtree(build/'steps'); shutil.rmtree(exchange); exchange.mkdir()
+        events.clear(); guard.reset_mock()
+        meta=resolve_native_request(request,providers=providers,package='distro-buildroot')
+        def create_meta(name,location):
+            events.append('create'); self.assertEqual(name,'distro-buildroot')
+            self.assertEqual(list((location/'payload').iterdir()),[])
+            artifact=location/'fixture.tar.xz'; artifact.write_bytes(b'mock artifact'); return artifact
+        package.create.side_effect=create_meta
+        def publish(name,repository_path,location):
+            events.append('publish'); self.assertEqual(repository_path,publication)
+            return publication/'fixture.tar.xz'
+        repository.publish.side_effect=publish
+        repository.verify_repository.return_value={'packages':[]}
+        with patch.dict(sys.modules,{'manage':manage,'manage.package':package,'manage.repository':repository}), patch('build.construction.verify_recipe'), patch('build.native_output.run_native_recipe',side_effect=lambda *a,**kw:events.append('recipe')):
+            result,=construct(replace(parameters,selection=meta,native=replace(context,publication=publication)))
+            self.assertEqual(result.artifact,publication/'fixture.tar.xz')
+            self.assertEqual(events,['recipe','create','verify','publish'])
+            repository.verify_repository.assert_called_once_with(publication)
+            wanted=repository.match_selected_records.call_args.args[1]['distro-buildroot']
+            self.assertEqual(wanted[2],'empty'); self.assertEqual(len(wanted[1]),19)
+            self.assertTrue(repository.match_selected_records.call_args.kwargs['require_all'])
+
+    def test_native_common_fail_closed(self):
+        from build.construction import ConstructionRequest, construct
+        from build.native_output import NativeOutput
+        from build.native_request import NativeRequest, resolve_native_request
+        from build.resolution import PrerequisiteProvider
+        from unittest.mock import patch, Mock
+        from dataclasses import replace
+        import shutil
+        base=Path(self.tmp.name)
+        build,root,exchange,repo=(base/n for n in ('build','root','exchange','source-repo'))
+        for folder in (build,root,exchange,repo): folder.mkdir()
+        cache=build/'sources'; cache.mkdir()
+        for name in ('dev','proc','tmp','run','work','install','recipe'): (root/name).mkdir()
+        ops,identities,_=self.native_fixture()
+        providers=tuple(PrerequisiteProvider(i.name,i.version,'installed','fixture',i) for i in identities)
+        request=NativeRequest(ops,self.manifests,identities,'a'*40)
+        selected=resolve_native_request(request,providers=providers,package='filesystem')
+        guard=Mock(); context=NativeOutput(repo,request.revision,exchange,guard)
+        parameters=ConstructionRequest(selected,build,root,cache,'x86_64-distro-linux-gnu',1,'native','installed','staged','package',context)
+        with patch('build.construction.verify_recipe'), patch('build.native_output.run_native_recipe') as recipe, patch('build.construction.manage_output') as output:
+            for bad in (replace(parameters,native=None),replace(parameters,provider='fresh'),replace(parameters,destination='shared-root'),replace(parameters,native=replace(context,exchange_root=root)),replace(parameters,native=replace(context,verify_provider=None))):
+                with self.assertRaises(SelectionError): construct(bad)
+            recipe.assert_not_called(); output.assert_not_called()
+            guard.side_effect=SelectionError('provider rejected')
+            with self.assertRaisesRegex(RuntimeError,'provider rejected'): construct(parameters)
+            recipe.assert_not_called(); output.assert_not_called()
+            guard.side_effect=None
+            # A required payload cannot be empty.
+            with self.assertRaisesRegex(RuntimeError,'payload disagrees'): construct(parameters)
+            recipe.assert_called_once(); output.assert_not_called()
+            shutil.rmtree(build/'steps'); shutil.rmtree(exchange); exchange.mkdir(); recipe.reset_mock()
+            # A native recipe failure must never reach package assembly.
+            recipe.side_effect=RuntimeError('recipe failed')
+            with self.assertRaisesRegex(RuntimeError,'recipe failed'): construct(parameters)
+            output.assert_not_called()
+            shutil.rmtree(build/'steps'); shutil.rmtree(exchange); exchange.mkdir()
+            # Provider modifications (including additions) fail closed.
+            def corrupt(*args,**kwargs): (root/'unexpected').write_text('changed')
+            recipe.side_effect=corrupt
+            with self.assertRaisesRegex(RuntimeError,'provider changed'): construct(parameters)
+            output.assert_not_called()
+
+
+    def test_native_manage_output_integration(self):
+        """Exercise the actual Manage exchange with synthetic staged content."""
+        if not (BUILD.parent / 'manage/package.py').is_file():
+            self.skipTest('reconstructed fixture lacks the Manage implementation')
+        from build.native_output import NativeOutput, manage_output, selection_record
+        from build.native_request import NativeRequest, resolve_native_request
+        from build.resolution import PrerequisiteProvider
+        from manage.package import verify
+        from manage.repository import verify_repository
+        from unittest.mock import Mock
+        from dataclasses import replace
+        base = Path(self.tmp.name)
+        publication = base / 'publication'; publication.mkdir()
+        ops, identities, _ = self.native_fixture()
+        providers = tuple(PrerequisiteProvider(i.name, i.version, 'installed', 'fixture', i)
+                          for i in identities)
+        request = NativeRequest(ops, self.manifests, identities, 'a'*40)
+        resolved, = resolve_native_request(request, providers=providers,
+                                           package='filesystem').operations
+        guard = Mock()
+        context = NativeOutput(base, request.revision, base, guard)
+        expected = selection_record(resolved)
+        for name, publish in (('unpublished', False), ('published', True)):
+            exchange = base / name; payload = exchange / 'payload'
+            (payload / 'usr/share/distro').mkdir(parents=True)
+            (payload / 'usr/share/distro/fixture.txt').write_bytes(b'fixture')
+            actual = manage_output(resolved, exchange,
+                                   replace(context, publication=publication if publish else None))
+            self.assertTrue(actual.is_file())
+            metadata = verify(actual)
+            self.assertEqual(metadata['identity'], expected['identity'])
+            self.assertEqual(metadata['relationships'], expected['relationships'])
+            self.assertTrue(any(p['path'] == 'usr/share/distro/fixture.txt' for p in metadata['paths']))
+            if publish:
+                self.assertTrue(actual.is_relative_to(publication))
+                records = verify_repository(publication)['packages']
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]['identity'], expected['identity'])
+            else:
+                self.assertTrue(actual.is_relative_to(exchange))
+                self.assertFalse(any(publication.iterdir()))
+        self.assertEqual(guard.call_count, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
