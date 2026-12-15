@@ -91,5 +91,85 @@ class ConfigurationTests(unittest.TestCase):
         # Fixture selection only; no claim of source availability or verification.
 
 
+    def test_common_ordered_resolution(self):
+        from build.resolution import resolve_selection, PrerequisiteProvider
+        tools = frozenset(t for m in self.manifests.values() for t in m.host_tools)
+        for stage in ('cross-toolchain', 'cross-chroot'):
+            base = BUILD / 'bootstrap' / stage
+            ops = load_operations(base / 'lists/construction.yaml', self.catalog, BUILD, publishable=False)
+            imported = {} if stage == 'cross-toolchain' else {'binutils': self.catalog.sources['binutils-2.47'].version}
+            providers = tuple(PrerequisiteProvider(n,v,'imported','fixture') for n,v in imported.items())
+            old = select_steps(base / 'lists' / (stage+'.yaml'), self.manifests, base, imported=imported)
+            new = resolve_selection(ops,self.manifests,ordering='prescribed',providers=providers,host_tools=tools)
+            self.assertEqual(tuple(s.id for s in old),tuple(o.selection.id for o in new.operations))
+            self.assertFalse(new.installed_order)
+            if stage == 'cross-toolchain':
+                gcc = [o for o in new.operations if o.selection.source.package == 'gcc']
+                self.assertEqual(len(gcc),2)
+                self.assertNotEqual(gcc[0].selection.id,gcc[1].selection.id)
+                with self.assertRaises(SelectionError):
+                    resolve_selection(ops,self.manifests,ordering='prescribed')
+                with self.assertRaises(SelectionError):
+                    resolve_selection(tuple(reversed(ops)),self.manifests,ordering='prescribed',host_tools=tools)
+
+    def native_fixture(self):
+        from build.resolution import PackageIdentity, PrerequisiteProvider
+        ops = load_operations(BUILD/'lists/native-production.yaml',self.catalog,BUILD,publishable=True)
+        identities = tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
+        versions = {i.name:i.version for i in identities}
+        providers = tuple(PrerequisiteProvider(n,versions[n],'imported','fixture') for n in ('gcc','make','bash','binutils'))
+        return ops,identities,providers
+
+    def test_common_native_resolution(self):
+        from build.resolution import resolve_selection
+        from build.native_manifest import plan_selected_native_dependencies
+        ops,identities,providers = self.native_fixture()
+        old = plan_selected_native_dependencies(imported={p.name:p.version for p in providers})
+        payload = tuple(o.id for o in ops if o.id != 'distro-buildroot')
+        new = resolve_selection(ops,self.manifests,ordering='dependency',identities=identities,providers=providers,after={'distro-buildroot':payload})
+        self.assertEqual(tuple(o.selection.id for o in new.operations),old.construction_order+('distro-buildroot',))
+        self.assertEqual(tuple(i.name for i in new.installed_order),old.installed_order+('distro-buildroot',))
+        for o in new.operations[:-1]:
+            self.assertEqual(tuple((i.name,i.version) for i in o.installed_relationships),old.installed_relationships[o.selection.id])
+        self.assertEqual({i.name for i in new.operations[-1].installed_relationships},set(payload))
+
+    def test_bounded_production_resolution(self):
+        from build.resolution import resolve_selection, PrerequisiteProvider
+        ops,identities,_ = self.native_fixture()
+        sed = tuple(o for o in ops if o.id == 'sed')
+        providers = tuple(PrerequisiteProvider(i.name,i.version,'installed','fixture',i) for i in identities if i.name in ('make','gcc','glibc'))
+        new = resolve_selection(sed,self.manifests,ordering='dependency',identities=identities,providers=providers)
+        self.assertEqual(tuple(o.selection.id for o in new.operations),('sed',))
+        self.assertEqual({i.name for i in new.operations[0].installed_relationships},{'filesystem','glibc'})
+        self.assertTrue(all(p.origin=='installed' for p in new.operations[0].prerequisites))
+        for bad in (providers[:-1],providers+(providers[0],)):
+            with self.assertRaises(SelectionError):
+                resolve_selection(sed,self.manifests,ordering='dependency',identities=identities,providers=bad)
+        with self.assertRaises(SelectionError):
+            resolve_selection(sed,self.manifests,ordering='dependency',identities=tuple(i for i in identities if i.name!='glibc'),providers=providers)
+
+    def test_resolution_rejections(self):
+        from dataclasses import replace
+        from build.resolution import resolve_selection
+        ops,identities,providers = self.native_fixture()
+        kwargs = dict(ordering='dependency',identities=identities,providers=providers)
+        with self.assertRaises(SelectionError):
+            resolve_selection(ops,self.manifests,**dict(kwargs,providers=(replace(providers[0],version='99.0'),)+providers[1:]))
+        with self.assertRaises(SelectionError):
+            resolve_selection(ops,self.manifests,**dict(kwargs,providers=(replace(providers[0],identity=next(i for i in identities if i.name==providers[0].name)),)+providers[1:]))
+        with self.assertRaises(SelectionError):
+            resolve_selection(ops,self.manifests,after={'bash':('sed',),'sed':('bash',)},**kwargs)
+        manifests=dict(self.manifests)
+        m=manifests['filesystem']; manifests['filesystem']=replace(m,runtime_dependencies=('sed',))
+        with self.assertRaises(SelectionError):
+            resolve_selection(ops,manifests,**kwargs)
+        # Distinct release selection flows through the same resolver.
+        sed=next(o for o in ops if o.id=='sed')
+        changed=replace(sed,source=replace(sed.source,version='99.0',checksum='a'*64))
+        identities=tuple(replace(i,version='99.0') if i.name=='sed' else i for i in identities)
+        new=resolve_selection(tuple(changed if o.id=='sed' else o for o in ops),self.manifests,ordering='dependency',identities=identities,providers=providers)
+        self.assertEqual(next(o.selection.source.version for o in new.operations if o.selection.id=='sed'),'99.0')
+
+
 if __name__ == "__main__":
     unittest.main()
