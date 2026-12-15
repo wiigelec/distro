@@ -8,7 +8,9 @@ import shutil
 import stat
 import time
 
-from build.bootstrap.cross_toolchain import TARGET, _host_jobs, prepare_step
+from build.bootstrap.cross_toolchain import TARGET
+from build.host_resources import host_jobs as _host_jobs
+from build.source_preparation import prepare_step
 from build.filesystem_inventory import snapshot_imported_root
 from build.host_sandbox import run_recipe
 from build.selection import SelectionError

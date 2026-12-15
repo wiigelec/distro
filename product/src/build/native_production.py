@@ -13,7 +13,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-from build.bootstrap.cross_toolchain import _host_jobs
+from build.host_resources import host_jobs as _host_jobs
 from build.host_requirements import qualify_host
 from build.native_collection_controller import prepare_collection, produce_one_native_package
 from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports

@@ -169,6 +169,7 @@ from unittest.mock import patch
 import subprocess
 from build.bootstrap import cross_toolchain as ct
 from build import host_sandbox as hs
+from build import source_preparation as sp
 from build.selection import Step, Source, Manifest
 
 with TemporaryDirectory(prefix="fs001-native-contract-") as directory:
@@ -188,7 +189,7 @@ with TemporaryDirectory(prefix="fs001-native-contract-") as directory:
     def extract(_archive, dest):
         dest.mkdir()
         extracted.append(dest)
-    with patch.object(ct,"_archive",return_value=root/"download.tar.xz"), patch.object(ct,"_extract_single",side_effect=extract):
+    with patch.object(sp,"_archive",return_value=root/"download.tar.xz"), patch.object(sp,"_extract_single",side_effect=extract):
         first = ct.prepare_step(step1,manifest,work,cache)
         second = ct.prepare_step(step2,manifest,work,cache)
     assert first[0] != second[0] and first[1] != second[1]

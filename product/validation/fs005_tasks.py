@@ -171,5 +171,63 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(next(o.selection.source.version for o in new.operations if o.selection.id=='sed'),'99.0')
 
 
+    def test_common_construction_lifecycle(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from build.construction import ConstructionRequest, construct
+        from build.resolution import resolve_selection
+        import tarfile
+        base = Path(self.tmp.name)
+        build, root = base/'build', base/'root'
+        cache = build/'sources'
+        cache.mkdir(parents=True); root.mkdir()
+        tree = base/'fixture'; tree.mkdir(); (tree/'payload').write_text('fixture')
+        archive = base/'fixture.tar.xz'
+        with tarfile.open(archive, 'w:xz') as tar:
+            tar.add(tree, arcname='fixture')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (cache/(digest+'.tar.xz')).write_bytes(archive.read_bytes())
+        ops = load_operations(BUILD/'bootstrap/cross-toolchain/lists/construction.yaml',self.catalog,BUILD,publishable=False)
+        # Two operations sharing one verified fixture source, distinct workspaces.
+        first = replace(ops[0],source=replace(ops[0].source,checksum=digest))
+        second = replace(first,id='fixture-repeat')
+        tools = frozenset(self.manifests[first.source.package].host_tools)
+        selected = resolve_selection((first,second),self.manifests,ordering='prescribed',host_tools=tools)
+        request = ConstructionRequest(selected,build,root,cache,'x86_64-distro-linux-gnu',2,'host','fresh','shared-root','archive')
+        with patch('build.construction.run_recipe') as execute, patch('build.source_preparation.fetch_verified',side_effect=AssertionError('verified cache should be reused')):
+            results = construct(request)
+        self.assertEqual(tuple(r.id for r in results),(first.id,second.id))
+        self.assertNotEqual(results[0].source_dir,results[1].source_dir)
+        self.assertNotEqual(results[0].build_dir,results[1].build_dir)
+        self.assertTrue(all((r.source_dir/'payload').read_text()=='fixture' for r in results))
+        self.assertEqual([c.kwargs['step_id'] for c in execute.call_args_list],[first.id,second.id])
+        self.assertTrue(all(c.args[:2]==(build,root) for c in execute.call_args_list))
+        with self.assertRaises(SelectionError): construct(request)
+
+    def test_construction_rejects_and_stops(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from build.construction import ConstructionRequest, construct
+        from build.resolution import resolve_selection
+        base=Path(self.tmp.name); build=base/'build'; root=base/'root'; cache=build/'sources'
+        cache.mkdir(parents=True); root.mkdir()
+        ops=load_operations(BUILD/'bootstrap/cross-toolchain/lists/construction.yaml',self.catalog,BUILD,publishable=False)
+        tools=frozenset(t for m in self.manifests.values() for t in m.host_tools)
+        selected=resolve_selection(ops,self.manifests,ordering='prescribed',host_tools=tools)
+        request=ConstructionRequest(selected,build,root,cache,'x86_64-distro-linux-gnu',1,'host','fresh','shared-root','archive')
+        with patch('build.construction.prepare_step') as prepare, patch('build.construction.run_recipe') as execute:
+            for bad in (replace(request,execution='native'),replace(request,jobs=0),replace(request,root=build),replace(request,output='package')):
+                with self.assertRaises(SelectionError): construct(bad)
+            prepare.assert_not_called(); execute.assert_not_called()
+            prepare.side_effect=SelectionError('source rejected')
+            with self.assertRaisesRegex(RuntimeError,'source rejected'): construct(request)
+            self.assertEqual(prepare.call_count,1); execute.assert_not_called()
+            prepare.reset_mock(side_effect=True)
+            prepare.return_value=(build/'source',build/'work')
+            execute.side_effect=RuntimeError('recipe rejected')
+            with self.assertRaisesRegex(RuntimeError,'recipe rejected'): construct(request)
+            self.assertEqual(prepare.call_count,1); self.assertEqual(execute.call_count,1)
+
+
 if __name__ == "__main__":
     unittest.main()

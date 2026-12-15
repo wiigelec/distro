@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from build.bootstrap.cross_toolchain import _host_jobs
+from build.host_resources import host_jobs as _host_jobs
 from build.local_provenance import verify_local_source
 from build.native_catalog import load_native_catalog
 from build.native_collection_controller import produce_one_native_package
