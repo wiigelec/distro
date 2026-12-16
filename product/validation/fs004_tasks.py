@@ -14,8 +14,87 @@ from fs003_tasks import _check
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def common_source_configuration_contract() -> bool:
+    """Exercise shared source authority and controlled selection variation."""
+    return _check(r'''
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import yaml
+from build.configuration import load_source_catalog, load_operations
+from build.selection import load_manifests, SelectionError
+
+root = Path('product/src/build').resolve()
+manifests = load_manifests(root / 'packages')
+source_path = root / 'lists/sources.yaml'
+source_data = yaml.safe_load(source_path.read_text())
+catalog = load_source_catalog(source_path, manifests)
+toolchain = root / 'bootstrap/cross-toolchain/lists/construction.yaml'
+native = root / 'lists/native-production.yaml'
+cross_ops = load_operations(toolchain, catalog, root, publishable=False)
+native_ops = load_operations(native, catalog, root, publishable=True)
+gcc = [o for o in cross_ops if o.source.package == 'gcc']
+assert len(gcc) == 2 and gcc[0].id != gcc[1].id
+assert gcc[0].source is gcc[1].source
+assert next(o for o in native_ops if o.source.package == 'gcc').source is gcc[0].source
+
+def rejects(fn):
+    try:
+        fn()
+    except SelectionError:
+        return
+    raise AssertionError('invalid configuration accepted')
+
+with TemporaryDirectory(prefix='fs005-selection-') as d:
+    base = Path(d)
+    sources = base / 'sources.yaml'
+    operations = base / 'operations.yaml'
+    def write(path, data):
+        path.write_text(yaml.safe_dump(data), encoding='utf-8')
+    original = yaml.safe_load(toolchain.read_text())
+    # Synthetic pins only: no source acquisition or upstream authenticity claim.
+    varied = deepcopy(source_data)
+    gcc_ref = next(k for k, v in catalog.sources.items() if v == gcc[0].source)
+    gmp_ref = next(k for k, v in catalog.supplements.items() if v.package == 'gcc' and v.name == 'gmp')
+    varied['sources']['gcc-fixture'] = dict(package='gcc', version='99.1', checksum='a'*64)
+    varied['supplements']['gcc-gmp-fixture'] = dict(package='gcc', name='gmp', version='99.2', checksum='b'*64)
+    write(sources, varied)
+    alternate = load_source_catalog(sources, manifests)
+    changed = deepcopy(original)
+    for op in changed['operations']:
+        if op['source'] == gcc_ref:
+            op['source'] = 'gcc-fixture'
+            op['id'] += '-fixture'
+            op['supplements'] = ['gcc-gmp-fixture' if s == gmp_ref else s for s in op['supplements']]
+    write(operations, changed)
+    selected = load_operations(operations, alternate, root, publishable=False)
+    varied_gcc = [o for o in selected if o.source.package == 'gcc']
+    assert len(varied_gcc) == 2 and all(o.source.version == '99.1' for o in varied_gcc)
+    assert varied_gcc[0].source is varied_gcc[1].source
+    assert any(s.name == 'gmp' and s.version == '99.2' for s in varied_gcc[0].supplements)
+    assert [o.id for o in varied_gcc] == [o.id + '-fixture' for o in gcc]
+    assert [o.recipe for o in selected] == [o.recipe for o in cross_ops]
+    for checksum in (gcc[0].source.checksum, 'f'*64):
+        invalid = deepcopy(source_data)
+        invalid['sources']['duplicate-gcc'] = dict(package='gcc', version=gcc[0].source.version, checksum=checksum)
+        write(sources, invalid)
+        rejects(lambda: load_source_catalog(sources, manifests))
+    for field, value in [('source', 'missing'), ('recipe', '../outside.sh'), ('supplements', ['missing']), ('verify', False)]:
+        invalid = deepcopy(original)
+        invalid['operations'][0][field] = value
+        write(operations, invalid)
+        rejects(lambda: load_operations(operations, catalog, root, publishable=False))
+    invalid = deepcopy(original)
+    invalid['operations'][1]['id'] = invalid['operations'][0]['id']
+    write(operations, invalid)
+    rejects(lambda: load_operations(operations, catalog, root, publishable=False))
+    sources.write_text('schema_version: 1\nschema_version: 1\nsources: {}\nsupplements: {}\n')
+    rejects(lambda: load_source_catalog(sources, manifests))
+''')
+
+
 def selection_contract() -> bool:
-    return _check('''
+    return common_source_configuration_contract() and _check('''
 from dataclasses import replace
 VERSIONS = {
     'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
