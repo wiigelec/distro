@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 def selection_contract() -> bool:
     return _check('''
 from dataclasses import replace
-from build.native_catalog import load_native_catalog
 VERSIONS = {
     'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
     'grep': '3.12', 'gawk': '5.4.0', 'make': '4.4.1',
@@ -31,70 +30,61 @@ VERSIONS = {
     'python': '3.13.11',
 
 }
-from build.native_manifest import CATALOG, load_native_manifests, plan_selected_native_dependencies
-from build.native_recipe_bindings import inspect_native_recipe_bindings
-from build.native_selection import resolve_native_dependencies
-from build.selection import SelectionError
-catalog=load_native_catalog(CATALOG)
-assert len(catalog)==19 and {p.name:p.version for p in catalog}==VERSIONS
-assert {p.name for p in catalog if p.kind=='local'}=={'filesystem'}
-assert all(p.checksum and len(p.checksum)==64 for p in catalog if p.kind=='upstream')
-bindings=inspect_native_recipe_bindings()
-assert {(b.name,b.version,b.checksum) for b in bindings}=={(p.name,p.version,p.checksum) for p in catalog}
 from pathlib import Path
-assert all(b.recipe.name==b.name+'.sh' for b in bindings)
-assert all(b.recipe.parent==Path('product/src/build/recipes').resolve() for b in bindings)
-manifest=load_native_manifests()
-imported={n:VERSIONS[n] for n in ('gcc','make','bash','binutils')}
-plan=plan_selected_native_dependencies(imported=imported)
-assert plan==plan_selected_native_dependencies(imported=imported)
-assert set(plan.installed_order)==set(VERSIONS)==set(plan.construction_order)
-assert plan.installed_order[0]=='filesystem'
-for name,m in manifest.items():
-    assert not m.dependencies
-    expected=tuple((n,VERSIONS[n]) for n in sorted(set(m.runtime_dependencies)|set(m.build_link_dependencies)))
-    assert plan.installed_relationships[name]==expected
-    for dep,_ in expected:assert plan.installed_order.index(dep)<plan.installed_order.index(name)
-    for dep in set(m.build_tools)|set(m.build_link_dependencies):
-        if dep not in imported:assert plan.construction_order.index(dep)<plan.construction_order.index(name)
+from types import SimpleNamespace
+from build.configuration import load_source_catalog, load_operations
+from build.selection import load_manifests, SelectionError
+from build.native_request import NativeRequest, repository_selections, resolve_native_request, resolve_installed_request
+from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection
+build=Path('product/src/build').resolve()
+all_manifests=load_manifests(build/'packages')
+ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
+assert len(ops)==20 and all(o.recipe.parent==build/'recipes' and o.recipe.name==o.id+'.sh' for o in ops)
+assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
+assert {o.source.package:o.source.version for o in ops}=={**VERSIONS,'distro-buildroot':'1'}
+assert {o.id for o in ops if all_manifests[o.id].source.kind=='local'}=={'filesystem','distro-buildroot'}
+assert all(o.source.checksum and len(o.source.checksum)==64 for o in ops if all_manifests[o.id].source.kind=='upstream')
+ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
+request=NativeRequest(ops,all_manifests,ids,'0'*40)
+providers=tuple(PrerequisiteProvider(n,VERSIONS[n],'imported','a'*64) for n in ('gcc','make','bash','binutils'))
+plan=resolve_native_request(request,providers=providers)
+assert plan==resolve_native_request(request,providers=providers)
+order=[o.selection.id for o in plan.operations];installed_order=[i.name for i in plan.installed_order]
+assert set(order)==set(installed_order)==set(VERSIONS)|{'distro-buildroot'}
+assert installed_order[0]=='filesystem' and order[-1]=='distro-buildroot'
+records=repository_selections(request)
+for o in plan.operations:
+    name=o.selection.id;m=all_manifests[name];categories=m.native or m
+    expected=sorted(set(categories.runtime_dependencies)|set(categories.build_link_dependencies))
+    assert [i.name for i in o.installed_relationships]==expected
+    ident,relations,policy=records[name]
+    assert ident==dict(name=name,version=o.selection.source.version,architecture='x86_64',revision=1)
+    assert relations==[dict(name=i.name,version=i.version) for i in o.installed_relationships]
+    assert policy==('empty' if name=='distro-buildroot' else 'required')
+    for dep in expected:assert installed_order.index(dep)<installed_order.index(name)
+    assert {p.name for p in o.prerequisites}==set(categories.build_tools)|set(categories.build_link_dependencies)
+    for p in o.prerequisites:
+        if p.origin=='operation':assert order.index(p.reference)<order.index(name)
+        else:assert p.origin=='imported' and p.name in {q.name for q in providers}
 def rejects(fn):
     try:fn()
     except SelectionError:pass
     else:raise AssertionError('invalid native dependency selection accepted')
-rejects(lambda:resolve_native_dependencies(VERSIONS,manifest,imported={**imported,'gcc':'0'}))
-rejects(lambda:resolve_native_dependencies({n:v for n,v in VERSIONS.items() if n!='filesystem'},manifest,imported={**imported,'filesystem':'1'}))
+rejects(lambda:resolve_native_request(request,providers=tuple(replace(p,version='0') if p.name=='gcc' else p for p in providers)))
+rejects(lambda:repository_selections(replace(request,identities=tuple(i for i in ids if i.name!='filesystem'))))
 for field in ('runtime_dependencies','build_tools'):
-    changed=dict(manifest)
-    changed['filesystem']=replace(manifest['filesystem'],**{field:('sed',)})
-    # Sed needs filesystem at runtime; for construction explicitly add the reverse edge.
-    if field=='build_tools':changed['sed']=replace(manifest['sed'],build_tools=('filesystem',))
-    rejects(lambda:resolve_native_dependencies(VERSIONS,changed,imported=imported))
-from pathlib import Path
-from types import SimpleNamespace
-from build.configuration import load_source_catalog, load_operations
-from build.selection import load_manifests
-from build.native_request import NativeRequest, repository_selections, resolve_installed_request
-from build.resolution import PackageIdentity
-build=Path('product/src/build').resolve()
-all_manifests=load_manifests(build/'packages')
-ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
-assert len(ops)==20 and all(o.recipe.parent==build/'recipes' for o in ops)
-assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
-ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
-request=NativeRequest(ops,all_manifests,ids,'0'*40)
-records=repository_selections(request)
-assert set(records)==set(VERSIONS)|{'distro-buildroot'}
-for name in VERSIONS:
-    ident,relations,policy=records[name]
-    assert ident==dict(name=name,version=VERSIONS[name],architecture='x86_64',revision=1)
-    assert relations==[dict(name=n,version=v) for n,v in plan.installed_relationships[name]]
-    assert policy=='required'
+    changed=dict(all_manifests)
+    changed['filesystem']=replace(changed['filesystem'],**{field:('sed',)})
+    if field=='build_tools':
+        sed=changed['sed']
+        changed['sed']=replace(sed,native=replace(sed.native,build_tools=('filesystem',))) if sed.native else replace(sed,build_tools=('filesystem',))
+    rejects(lambda:resolve_native_request(replace(request,manifests=changed),providers=providers))
 installed=tuple((i.name,i.version,i.architecture,i.revision) for i in ids)
 resolved=resolve_installed_request(request,SimpleNamespace(identities=installed),evidence='a'*64,package='sed')
 operation,=resolved.operations
 assert operation.selection.id=='sed'
 assert all(p.origin=='installed' and p.reference=='a'*64 for p in operation.prerequisites)
-assert [(i.name,i.version) for i in operation.installed_relationships]==list(plan.installed_relationships['sed'])
+assert records['sed'][1]==[dict(name=i.name,version=i.version) for i in operation.installed_relationships]
 rejects(lambda:resolve_installed_request(request,SimpleNamespace(identities=installed[:-1]),evidence='a'*64,package='sed'))
 rejects(lambda:resolve_installed_request(request,SimpleNamespace(identities=installed+(installed[0],)),evidence='a'*64,package='sed'))
 ''')
@@ -132,16 +122,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from build.native_sandbox import native_recipe_command, SandboxError
-from build.native_recipe_bindings import STAGE
-from build.native_collection_controller import produce_one_native_package
-from build.native_package_execution import NativePackageStep
+STAGE=Path('product/src/build').resolve()
 from build.selection import SelectionError
 from build import native_production, native_closure
 from build.construction import construct
 from build.native_output import execute_staged
-from build import native_output, native_package_execution
+from build import native_output, native_sandbox
 assert native_production.construct is construct
-assert native_output.run_native_recipe is native_package_execution.run_native_recipe
+assert native_output.run_native_recipe is native_sandbox.run_native_recipe
 assert native_closure.construct is construct
 with TemporaryDirectory(prefix='fs004-sandbox-') as d:
     base=Path(d).resolve(); work=base/'work'; stage=base/'stage'
@@ -312,7 +300,6 @@ sys.meta_path.remove(blocker)
 from pathlib import Path
 from unittest.mock import patch
 from build.cli import main
-from build.native_collection_controller import produce_one_native_package
 from build import native_production, native_closure
 from build.construction import construct
 assert native_production.construct is construct
@@ -343,56 +330,48 @@ def payload_policy_contract() -> bool:
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from build.native_collection_controller import produce_one_native_package
-from build.native_package_execution import NativePackageStep
-from build.selection import SelectionError
+from build.configuration import OperationSelection, SourcePin, PackageOutput
+from build.selection import SelectionError, Manifest, Source
+from build.resolution import PackageIdentity, ResolvedOperation, ResolvedSelection
+from build.construction import construct, ConstructionRequest
+from build.native_output import NativeOutput
+from build.target import TARGET
 import json
 with TemporaryDirectory(prefix='fs004-payload-') as d:
-    base=Path(d).resolve(); provider=base/'provider';provider.mkdir()
-    manage=base/'manage';manage.touch(); repo=base/'repo';repo.mkdir()
+    base=Path(d).resolve();provider=base/'provider';provider.mkdir();source=base/'source';source.mkdir()
+    for mount in ('dev','proc','tmp','run','work','install','recipe'):(provider/mount).mkdir()
+    recipe_path=source/'sample.sh';recipe_path.touch()
     (provider/'sentinel').write_text('unchanged')
+    ident=PackageIdentity('sample','1','x86_64',1);dep=PackageIdentity('dependency','1','x86_64',1)
     for i,(policy,emit,mutate,success) in enumerate([
             ('empty',False,False,True),('required',True,False,True),
             ('empty',True,False,False),('required',False,False,False),
             ('required',True,True,False)]):
-        work=base/str(i);work.mkdir()
-        step=NativePackageStep(None,'sample','1',base/'recipe',(), 'local',policy)
-        def prepare(step,build,cache,repository):
-            source=build/'source'; construction=build/'construction'
-            source.mkdir();construction.mkdir();return source,construction
+        work=base/str(i);work.mkdir();build=work/'build';cache=build/'sources';cache.mkdir(parents=True)
+        exchange=work/'exchange';exchange.mkdir()
+        choice=OperationSelection('sample',SourcePin('sample','1',None),recipe_path,(),PackageOutput('x86_64',1,policy))
+        manifest=Manifest('sample',Source('','git-tree','local',('sample.sh',)),(),(),{},runtime_dependencies=('dependency',),categorized=True)
+        op=ResolvedOperation(choice,manifest,(),(dep,));selection=ResolvedSelection((op,),(dep,ident))
+        context=NativeOutput(source,'0'*40,exchange,lambda:None)
         def recipe(build,root,stage,selected,**kwargs):
             if emit:(stage/'output').write_text('payload')
             if mutate:(root/'sentinel').write_text('modified')
-        with patch('build.native_collection_controller.prepare_native_package',side_effect=prepare), patch('build.native_package_execution.run_native_recipe',side_effect=recipe) as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
+        # Exercise the actual shared lifecycle, including real Manage creation
+        # and verification. Only provenance and external recipe execution are simulated.
+        with patch('build.construction.verify_recipe'), patch('build.native_output.run_native_recipe',side_effect=recipe) as execute:
             try:
-                exchange=produce_one_native_package(step,workspace=work,repository_root=repo,selected_provider=provider,source_repository=base,manage=manage,jobs=1)
+                result,=construct(ConstructionRequest(selection,build,provider,cache,TARGET,1,'native','installed','staged','package',context))
             except (SelectionError,RuntimeError,ValueError):
                 assert not success
-                publish.assert_not_called()
+                assert not (exchange/'sample/selection.json').exists()
             else:
                 assert success
-                publish.assert_called_once()
-                assert bool(list((exchange/'payload').iterdir()))==emit
-                selection=json.loads((exchange/'selection.json').read_text())
-                assert selection['identity']['name']=='sample'
-                assert selection.get('payload_policy','required')==policy
-            execute.assert_called_once()
-        (provider/'sentinel').write_text('unchanged')
-        # Exercise the migrated native boundary as well as the transitional ordinary path.
-        from types import SimpleNamespace
-        from build.native_output import execute_staged
-        stage=work/'new-stage';stage.mkdir()
-        op=SimpleNamespace(selection=SimpleNamespace(
-            recipe=base/'recipe',source=SimpleNamespace(package='sample',version='1'),
-            id='sample',output=SimpleNamespace(payload_policy=policy)))
-        with patch('build.native_output.run_native_recipe',side_effect=recipe) as execute:
-            try:
-                execute_staged(op,work,provider,stage,work/'source',work/'construction',
-                               target='x86_64-distro-linux-gnu',jobs=1)
-            except SelectionError:
-                assert not success
-            else:
-                assert success
+                from manage.package import verify
+                metadata=verify(result.artifact)
+                assert metadata['identity']['name']=='sample'
+                assert metadata.get('payload_policy','required')==policy
+                assert bool(list((exchange/'sample/payload').iterdir()))==emit
+                assert metadata['relationships']==[dict(name='dependency',version='1')]
             execute.assert_called_once()
         (provider/'sentinel').write_text('unchanged')
 ''')
