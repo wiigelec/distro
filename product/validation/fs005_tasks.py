@@ -302,16 +302,74 @@ def qualified_host_evidence_contract() -> bool:
         data = json.loads(raw)
         if not _evidence_contract(data):
             return False
-        # Evidence-only and traceability changes may follow the tested commit.
-        # Any tracked construction/Manage execution change invalidates this binding.
-        result = subprocess.run(['git', '-C', str(ROOT), 'diff', '--quiet', data['source_revision'], '--',
-                                 'product/src', 'product/scripts/build', 'product/scripts/manage'],
-                                capture_output=True, timeout=30)
-        if result.returncode != 0:
-            return False
-        observed = data['original_result']['configuration_sha256']
-        paths = {p.relative_to(ROOT).as_posix(): p for p in (ROOT / 'product/src/build').rglob('*.yaml')}
-        return set(paths) == set(observed) and all(hashlib.sha256(p.read_bytes()).hexdigest() == observed[name]
-                                                 for name,p in paths.items())
+        return _tested_source_correspondence(data['source_revision'],
+                                             data['original_result']['configuration_sha256'])
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         return False
+
+
+# SR-001: The tested revision still included two superseded, unconsumed
+# selection lists. Permit only their removal and one catalog comment change.
+# All authoritative selections and execution code must remain byte-identical.
+# Historical evidence and its tested revision are not rewritten.
+_LEGACY_LISTS = (
+    'product/src/build/bootstrap/cross-toolchain/lists/cross-toolchain.yaml',
+    'product/src/build/bootstrap/cross-chroot/lists/cross-chroot.yaml',
+)
+_CATALOG = 'product/src/build/lists/sources.yaml'
+_OLD_HEADER = b'# Shared exact source pins; legacy consumers remain until migration.\n'
+_NEW_HEADER = b'# Shared exact source pins referenced by maintained construction lists.\n'
+
+
+def _tested_source_correspondence(revision, observed) -> bool:
+    """Prove the bounded SR-001 cleanup preserves tested execution inputs."""
+    def git(*args):
+        return subprocess.run(['git', '-C', str(ROOT), *args],
+                              capture_output=True, timeout=30)
+
+    def digest(content):
+        return hashlib.sha256(content).hexdigest()
+
+    # Refuse every tracked execution change except the three exact cleanup paths.
+    scopes = ('product/src', 'product/scripts/build', 'product/scripts/manage')
+    exclusions = tuple(':(exclude,literal)' + p for p in (*_LEGACY_LISTS, _CATALOG))
+    if git('diff', '--quiet', revision, '--', *scopes, *exclusions).returncode != 0:
+        return False
+
+    # Both legacy files must actually be absent, and must be the historical
+    # files recorded by the host run, not different untested inputs.
+    for name in _LEGACY_LISTS:
+        path = ROOT / name
+        if path.exists() or path.is_symlink():
+            return False
+        old = git('show', revision + ':' + name)
+        if old.returncode != 0 or digest(old.stdout) != observed[name]:
+            return False
+
+    # Scan maintained executable/configuration sources, not historical evidence
+    # or this guard's own literal declarations. A reference or scan error fails.
+    scan = git('grep', '-n', '-F', '-e', 'cross-toolchain.yaml', '-e', 'cross-chroot.yaml',
+               '--', 'product/src', 'product/scripts', 'scripts', 'repo/scripts',
+               ':(glob)product/validation/**/*.py', ':(glob)repo/validation/**/*.py',
+               ':(exclude,literal)product/validation/fs005_tasks.py')
+    if scan.returncode != 1 or scan.stdout or scan.stderr:
+        return False
+
+    # Every remaining YAML path must match the tested inventory, modulo the
+    # two deleted files. Reverse exactly the single comment edit for comparison.
+    paths = {p.relative_to(ROOT).as_posix(): p for p in (ROOT / 'product/src/build').rglob('*.yaml')}
+    if set(paths) != set(observed) - set(_LEGACY_LISTS) or _CATALOG not in paths:
+        return False
+    for name, path in paths.items():
+        if not path.is_file() or path.is_symlink():
+            return False
+        content = path.read_bytes()
+        if name == _CATALOG:
+            if not content.startswith(_NEW_HEADER):
+                return False
+            content = _OLD_HEADER + content[len(_NEW_HEADER):]
+        if digest(content) != observed[name]:
+            return False
+    # Ensure the excluded catalog did not also change Git's file mode.
+    mode = git('diff', '--summary', revision, '--', _CATALOG)
+    return mode.returncode == 0 and not mode.stdout and not mode.stderr

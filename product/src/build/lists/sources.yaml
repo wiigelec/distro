@@ -1,4 +1,4 @@
-# Shared exact source pins; legacy consumers remain until migration.
+# Shared exact source pins referenced by maintained construction lists.
 schema_version: 1
 sources:
   bash-5.3:
