@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from build.target import TARGET
 from build.host_resources import host_jobs as _host_jobs
 from build.native_managed_provider import authenticate_installed_buildroot
 from build.native_sandbox import _mountpoint
@@ -111,7 +112,7 @@ def build_package(package: str, workspace: Path, repository: Path,
 
     context = NativeOutput(source, revision, exchange, before_publication, publication)
     construct(ConstructionRequest(resolved, build, installed, cache,
-                                  'x86_64-distro-linux-gnu', _host_jobs(),
+                                  TARGET, _host_jobs(),
                                   'native', 'installed', 'staged', 'package', context))
     before_publication()
     match_selected_records(verify_repository(publication)['packages'], wanted,

@@ -4,7 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
-from build.bootstrap.cross_toolchain import PACKAGES, TARGET
+from build.bootstrap.cross_toolchain import PACKAGES
+from build.target import TARGET
 from build.bootstrap.cross_chroot_import import restore_cross_toolchain
 from build.bootstrap.cross_chroot_prerequisites import imported_prerequisites
 from build.bootstrap.cross_chroot_construction import run_selected_recipes

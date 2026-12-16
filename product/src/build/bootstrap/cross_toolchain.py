@@ -25,7 +25,7 @@ from build.resolution import resolve_selection
 from build.construction import ConstructionRequest, construct, upstream_step
 from build.host_resources import host_jobs as _host_jobs
 
-TARGET = "x86_64-distro-linux-gnu"
+from build.target import TARGET
 STAGE = Path(__file__).resolve().parent / "cross-toolchain"
 PACKAGES = Path(__file__).resolve().parents[1] / "packages"
 

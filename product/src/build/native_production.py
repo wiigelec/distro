@@ -18,7 +18,7 @@ from build.host_requirements import qualify_host
 from build.native_collection_controller import prepare_collection
 from build.construction import ConstructionRequest, construct
 from build.native_output import NativeOutput, selection_record
-from build.bootstrap.cross_toolchain import TARGET
+from build.target import TARGET
 from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import _mountpoint
 from build.selection import SelectionError

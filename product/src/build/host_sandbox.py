@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from build.target import TARGET
 from build.host_resources import HOST_TOOL_PATH
 
 
@@ -69,7 +70,7 @@ def _base_command() -> list[str]:
 
 def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
                    source_dir: str, build_dir: str, package: str, version: str,
-                   step_id: str, target: str = "x86_64-distro-linux-gnu", jobs: int = 1) -> list[str]:
+                   step_id: str, target: str = TARGET, jobs: int = 1) -> list[str]:
     cmd = _base_command()
     cmd += _workspace_mounts(host_build, host_root)
     try:

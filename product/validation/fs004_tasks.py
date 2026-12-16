@@ -291,6 +291,24 @@ with TemporaryDirectory(prefix='fs004-manage-') as d:
 
 def production_dispatch_contract() -> bool:
     return _check('''
+import sys
+from importlib.abc import MetaPathFinder
+class DenyBootstrap(MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'build.bootstrap' or fullname.startswith('build.bootstrap.') or fullname in ('build.native_production', 'build.native_collection_controller', 'build.native_imported_capabilities'):
+            raise AssertionError('ordinary Build loaded Bootstrap: ' + fullname)
+blocker = DenyBootstrap()
+sys.meta_path.insert(0, blocker)
+from build.cli import main
+from build import native_closure
+from build.target import TARGET
+from unittest.mock import patch
+with patch('build.cli.build_package') as produce:
+    assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output'])==0
+    produce.assert_called_once()
+assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
+assert native_closure.TARGET == TARGET
+sys.meta_path.remove(blocker)
 from pathlib import Path
 from unittest.mock import patch
 from build.cli import main

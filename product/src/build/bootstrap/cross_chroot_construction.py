@@ -8,7 +8,7 @@ import shutil
 import stat
 import re
 
-from build.bootstrap.cross_toolchain import TARGET
+from build.target import TARGET
 from build.host_resources import host_jobs as _host_jobs
 from build.construction import ConstructionRequest, construct, upstream_step
 from build.resolution import ResolvedSelection

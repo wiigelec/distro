@@ -15,7 +15,7 @@ from build.selection import Step, SelectionError, load_manifests
 from build.native_catalog import load_native_catalog
 from build.native_manifest import load_native_manifests, plan_selected_native_dependencies
 from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
-from build.bootstrap.cross_toolchain import TARGET
+from build.target import TARGET
 from build.source_preparation import prepare_step
 from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import run_native_recipe
