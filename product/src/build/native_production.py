@@ -15,7 +15,10 @@ from contextlib import contextmanager
 
 from build.host_resources import host_jobs as _host_jobs
 from build.host_requirements import qualify_host
-from build.native_collection_controller import prepare_collection, produce_one_native_package
+from build.native_collection_controller import prepare_collection
+from build.construction import ConstructionRequest, construct
+from build.native_output import NativeOutput, selection_record
+from build.bootstrap.cross_toolchain import TARGET
 from build.filesystem_inventory import snapshot_imported_root, require_preserved_imports
 from build.native_sandbox import _mountpoint
 from build.selection import SelectionError
@@ -71,89 +74,33 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         text=True, timeout=30).strip()
     with _phase('cross-chroot verify and restore / native selection'):
         plan = prepare_collection(workspace, archive, source, revision)
-    steps = {step.name: step for step in plan.steps}
-    if len(steps) != len(plan.steps):
-        raise SelectionError('duplicate native package selection')
-    # Authenticate the separately selected payload-free recipe and relationships.
-    from build.native_closure import _validated_selection, _payload_selections
-    selected, expected_relationships, metapackage = _validated_selection(source, revision)
-    if set(selected) != set(steps) or any(steps[n].version != v for n, v in selected.items()):
-        raise SelectionError('bootstrap steps differ from reviewed package selection')
-    jobs = _host_jobs()
-    payloads = _payload_selections(selected, expected_relationships)
-    meta_name = metapackage['identity']['name']
-    all_selections = {**payloads, meta_name: (metapackage['identity'],
-                                              metapackage['relationships'], 'empty')}
-    matched = match_selected_records(records, all_selections)
+    all_selections = {}
+    for operation in plan.selection.operations:
+        record = selection_record(operation)
+        all_selections[operation.selection.id] = (
+            record['identity'], record['relationships'], record.get('payload_policy', 'required'))
+    match_selected_records(records, all_selections)
     if not publication.exists():
         publication.mkdir()
-    metapackage_present = meta_name in matched
-    published = {name: record for name, record in matched.items() if name in steps}
-    print(f'[distro-buildroot] Reusing {len(published)} verified published package(s)',
-          flush=True)
-
-    def skip(name: str) -> bool:
-        if name not in published:
-            return False
-        # These exact records were fully verified above. Every subsequent
-        # Manage install and publisher independently re-verifies repository
-        # artifacts; rechecking ALL packages per skip just duplicates that I/O.
-        # An indexed package is never trusted solely by its filename.
-        print(f'[distro-buildroot] Skipping {name} {steps[name].version} '
-              '(already Manage-verified in --publish)', flush=True)
-        return True
-
-    def build(step) -> None:
-        location = workspace / 'packages' / step.name
-        location.mkdir(parents=True)
-        print(f'[distro-buildroot] Producing {step.name} {step.version}', flush=True)
-        with _phase(f'produce {step.name} {step.version}'):
-            produce_one_native_package(
-                step, workspace=location, repository_root=publication,
-                selected_provider=plan.bootstrap_root,
-                source_repository=source, manage=manage, jobs=jobs,
-                before_publish=guard_bootstrap)
-
-    # One provider, one constructor, one iteration over the selected schedule.
-    # The cross-chroot is the full construction environment for the bootstrap collection,
-    # never an input copied into any package's separately staged payload.
-    # Bubblewrap's private bind destinations are created before taking the
-    # preservation snapshot; subsequent recipes must not modify this root.
     for mount in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(plan.bootstrap_root, mount)
     with _phase('snapshot verified cross-chroot construction root'):
         bootstrap_baseline = snapshot_imported_root(plan.bootstrap_root)
 
     def guard_bootstrap() -> None:
-        # The shared executor already checks root preservation after every
-        # recipe. Re-check at the publication boundary to guard the handoff.
-        with _phase('verify cross-chroot provider before publication'):
-            require_preserved_imports(plan.bootstrap_root, bootstrap_baseline)
+        require_preserved_imports(plan.bootstrap_root, bootstrap_baseline)
 
-    for step in plan.steps:
-        if skip(step.name):
-            continue
-        build(step)
-        print(f'[distro-buildroot] Published verified native {step.name} '
-              f'{step.version}', flush=True)
-
-    # Construct the payload-free selection through the same native recipe path
-    # after all payload identities have verified.
-    from build.native_closure import META_SELECTION
-    from build.native_catalog import load_native_catalog
-    from build.native_package_execution import NativePackageStep
-    if not metapackage_present:
-        with _phase('publish ordinary distro-buildroot metapackage'):
-            match_selected_records(verify_repository(publication)['packages'],
-                                   payloads, require_all=True)
-            choice, = load_native_catalog(source / META_SELECTION)
-            meta_step = NativePackageStep(
-                None, choice.name, choice.version,
-                source / META_SELECTION.parent.parent / choice.recipe,
-                tuple((r["name"], r["version"]) for r in metapackage["relationships"]),
-                choice.kind, choice.payload_policy)
-            build(meta_step)
-
+    build = workspace / 'build'
+    cache = build / 'sources'
+    exchange = workspace / 'exchange'
+    cache.mkdir(parents=True)
+    exchange.mkdir()
+    context = NativeOutput(source, revision, exchange, guard_bootstrap, publication,
+                           reuse_publication=True)
+    with _phase('common native construction'):
+        construct(ConstructionRequest(plan.selection, build, plan.bootstrap_root, cache,
+                                      TARGET, _host_jobs(), 'native', 'imported',
+                                      'staged', 'package', context))
     with _phase('Manage repository final full verification'):
         final_records = match_selected_records(verify_repository(publication)['packages'],
                                                all_selections, require_all=True)
@@ -169,9 +116,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         baseline_index = repository_index_digest(publication)
         build_package('sed', proof_work, publication, proof_repo)
         proof_records = verify_repository(proof_repo)['packages']
-        if (len(proof_records) != 1 or proof_records[0]['identity'] != {
-                'name': 'sed', 'version': '4.10', 'architecture': 'x86_64', 'revision': 1}):
-            raise SelectionError('independent proof repository must contain only Sed 4.10 r1')
+        if (len(proof_records) != 1 or proof_records[0]['identity'] != all_selections['sed'][0]):
+            raise SelectionError('independent proof repository must contain only selected Sed')
         bootstrap_sed = final_records['sed']
         if proof_records[0]['relationships'] != bootstrap_sed['relationships']:
             raise SelectionError('independent Sed installed relationships mismatch')

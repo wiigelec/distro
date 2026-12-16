@@ -127,29 +127,4 @@ def plan_native_packages_from_handoff(repository: Path, revision: str, *,
                       for n, v in evidence.capabilities)
     request = load_native_request(repository, revision)
     resolved = resolve_native_request(request, providers=providers)
-    # Temporary adapter to the existing collection executor. The metapackage
-    # remains coordinated by native_production until its migration.
-    from build.native_package_execution import NativePackageStep
-    from build.native_recipe_bindings import verify_native_recipe_revision, CATALOG
-    from build.native_catalog import load_native_catalog
-    bindings = {b.name: b for b in verify_native_recipe_revision(repository, revision)}
-    legacy = {o.name: o for o in load_native_catalog(CATALOG)}
-    payloads = tuple(o for o in resolved.operations if o.selection.source.package != 'distro-buildroot')
-    if set(bindings) != set(legacy) or set(legacy) != {o.selection.source.package for o in payloads}:
-        raise SelectionError('legacy native executor selection disagreement')
-    for o in payloads:
-        op = o.selection
-        old, binding = legacy[op.source.package], bindings[op.source.package]
-        if ((op.source.version, op.source.checksum, op.recipe) !=
-                (binding.version, binding.checksum, binding.recipe) or
-                {s.name: (s.version, s.checksum) for s in op.supplements} != old.supplements or
-                op.output.payload_policy != old.payload_policy or
-                (op.output.architecture, op.output.revision) != ('x86_64', 1)):
-            raise SelectionError('legacy native executor cannot represent resolved selection')
-    steps = tuple(NativePackageStep(
-        upstream_step(o.selection) if o.manifest.source.kind == 'upstream' else None,
-        o.selection.source.package, o.selection.source.version, o.selection.recipe,
-        tuple((i.name, i.version) for i in o.installed_relationships),
-        o.manifest.source.kind, o.selection.output.payload_policy)
-        for o in payloads)
-    return evidence, steps
+    return evidence, resolved

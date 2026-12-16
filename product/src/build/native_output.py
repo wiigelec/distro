@@ -23,6 +23,7 @@ class NativeOutput:
     exchange_root: Path
     verify_provider: Callable[[], None]
     publication: Path | None = None  # None retains a verified unpublished package
+    reuse_publication: bool = False
 
 
 def verify_recipe(op: ResolvedOperation, context: NativeOutput) -> None:

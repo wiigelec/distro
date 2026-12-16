@@ -107,7 +107,11 @@ from build.native_collection_controller import produce_one_native_package
 from build.native_package_execution import NativePackageStep
 from build.selection import SelectionError
 from build import native_production, native_closure
-assert native_production.produce_one_native_package is produce_one_native_package
+from build.construction import construct
+from build.native_output import execute_staged
+from build import native_output, native_package_execution
+assert native_production.construct is construct
+assert native_output.run_native_recipe is native_package_execution.run_native_recipe
 assert native_closure.produce_one_native_package is produce_one_native_package
 with TemporaryDirectory(prefix='fs004-sandbox-') as d:
     base=Path(d).resolve(); work=base/'work'; stage=base/'stage'
@@ -262,7 +266,9 @@ from unittest.mock import patch
 from build.cli import main
 from build.native_collection_controller import produce_one_native_package
 from build import native_production, native_closure
-assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
+from build.construction import construct
+assert native_production.construct is construct
+assert native_closure.produce_one_native_package is produce_one_native_package
 args=['--package','sed','--root','/work','--repo','/input','--publish','/output']
 with patch('build.cli.build_package') as produce:
     assert main(args)==0
@@ -322,6 +328,23 @@ with TemporaryDirectory(prefix='fs004-payload-') as d:
                 selection=json.loads((exchange/'selection.json').read_text())
                 assert selection['identity']['name']=='sample'
                 assert selection.get('payload_policy','required')==policy
+            execute.assert_called_once()
+        (provider/'sentinel').write_text('unchanged')
+        # Exercise the migrated native boundary as well as the transitional ordinary path.
+        from types import SimpleNamespace
+        from build.native_output import execute_staged
+        stage=work/'new-stage';stage.mkdir()
+        op=SimpleNamespace(selection=SimpleNamespace(
+            recipe=base/'recipe',source=SimpleNamespace(package='sample',version='1'),
+            id='sample',output=SimpleNamespace(payload_policy=policy)))
+        with patch('build.native_output.run_native_recipe',side_effect=recipe) as execute:
+            try:
+                execute_staged(op,work,provider,stage,work/'source',work/'construction',
+                               target='x86_64-distro-linux-gnu',jobs=1)
+            except SelectionError:
+                assert not success
+            else:
+                assert success
             execute.assert_called_once()
         (provider/'sentinel').write_text('unchanged')
 ''')

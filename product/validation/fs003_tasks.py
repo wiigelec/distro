@@ -66,7 +66,9 @@ from unittest.mock import patch
 from build.native_collection_controller import prepare_collection, produce_one_native_package
 from build.native_package_execution import NativePackageStep
 from build.native_production import _separate
-from build.selection import SelectionError
+from build.selection import SelectionError, load_manifests
+from build.configuration import load_source_catalog, load_operations
+from build.resolution import PackageIdentity, resolve_selection
 from types import SimpleNamespace
 with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     base=Path(d).resolve(); archive=base/'archive'; work=base/'workspace';work.mkdir()
@@ -74,15 +76,24 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     source=base/'source';source.mkdir()
     manage=source/'manage';manage.touch()
     step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
+    build_root=Path('product/src/build').resolve()
+    manifests=load_manifests(build_root/'packages')
+    catalog=load_source_catalog(build_root/'lists/sources.yaml',manifests)
+    operations=load_operations(build_root/'lists/native-production.yaml',catalog,build_root,publishable=True)
+    operation,=(o for o in operations if o.id=='filesystem')
+    identity=PackageIdentity(operation.source.package,operation.source.version,
+                             operation.output.architecture,operation.output.revision)
+    selection=resolve_selection((operation,),manifests,ordering='dependency',identities=(identity,))
     _separate(work,source,repository,archive)
     try:_separate(work,source,work/'repository',archive)
     except SelectionError:pass
     else:raise AssertionError('overlapping publication accepted')
-    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),(step,))) as plan:
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),selection)) as plan:
         result=prepare_collection(work,archive,source,'0'*40)
         restore.assert_called_once_with(archive,work/'bootstrap-root')
         plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')
-        assert result.bootstrap_root==work/'bootstrap-root' and result.steps==(step,)
+        assert result.bootstrap_root==work/'bootstrap-root' and result.selection is selection
+        assert result.archive_sha256=='a'*64
     package_work=work/'packages/sed';package_work.mkdir(parents=True)
     with patch('build.native_collection_controller.prepare_native_package',return_value=(Path('/source'),Path('/build'))), patch('build.native_collection_controller.execute_native_package') as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
         exchange=produce_one_native_package(step,workspace=package_work,repository_root=repository,selected_provider=result.bootstrap_root,source_repository=source,manage=manage,jobs=1)
@@ -116,8 +127,14 @@ with TemporaryDirectory(prefix='fs003-native-') as d:
     assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
 from build.native_collection_controller import produce_one_native_package
 from build.native_package_execution import execute_native_package
-from build import native_production, native_closure
-assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
+from build import native_production, native_closure, native_output, native_package_execution
+from build.construction import construct
+assert native_production.construct is construct
+assert native_closure.produce_one_native_package is produce_one_native_package
+assert native_output.run_native_recipe is native_package_execution.run_native_recipe
+migrated=inspect.getsource(native_output.execute_staged)
+assert 'run_native_recipe(' in migrated and 'snapshot_imported_root(stage)' in migrated
+assert 'snapshot_imported_root(root) != baseline' in migrated
 source=inspect.getsource(execute_native_package)
 assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
 assert 'require_preserved_imports(verified_root, baseline)' in source

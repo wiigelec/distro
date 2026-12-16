@@ -17,12 +17,13 @@ from build.bootstrap.distro_buildroot_import import restore_cross_chroot
 from build.native_imported_capabilities import plan_native_packages_from_handoff
 from build.native_package_execution import NativePackageStep, prepare_native_package, execute_native_package
 from build.selection import SelectionError
+from build.resolution import ResolvedSelection
 
 
 @dataclass(frozen=True)
 class CollectionPlan:
     archive_sha256: str
-    steps: tuple[NativePackageStep, ...]
+    selection: ResolvedSelection
     bootstrap_root: Path
 
 
@@ -43,11 +44,11 @@ def prepare_collection(workspace: Path, archive: Path, repository: Path, revisio
     provider = workspace / 'bootstrap-root'
     provider.mkdir()
     restore_cross_chroot(archive, provider)
-    evidence, steps = plan_native_packages_from_handoff(repository, revision,
+    evidence, selection = plan_native_packages_from_handoff(repository, revision,
                                                         archive=archive, restored_root=provider)
-    if not steps or len({s.name for s in steps}) != len(steps):
+    if not selection.operations or len({o.selection.id for o in selection.operations}) != len(selection.operations):
         raise SelectionError('empty or duplicate native payload selection')
-    return CollectionPlan(evidence.archive_sha256, steps, provider)
+    return CollectionPlan(evidence.archive_sha256, selection, provider)
 
 
 def _selection(step: NativePackageStep, *, revision: int = 1) -> dict:

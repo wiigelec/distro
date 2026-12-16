@@ -14,7 +14,7 @@ import time
 from build.resolution import ResolvedSelection, PackageIdentity
 from build.configuration import OperationSelection
 from build.selection import SelectionError, Step, _name, _version, _DIGEST
-from build.native_output import NativeOutput, verify_recipe, prepare_local, execute_staged, manage_output
+from build.native_output import NativeOutput, verify_recipe, prepare_local, execute_staged, manage_output, selection_record
 from build.source_preparation import prepare_step
 from build.host_sandbox import run_recipe
 
@@ -39,9 +39,10 @@ class CompletedOperation:
     id: str
     package: str
     version: str
-    source_dir: Path
-    build_dir: Path
+    source_dir: Path | None
+    build_dir: Path | None
     artifact: Path | None = None
+    reused: bool = False
 
 
 def _real_directory(path: Path) -> Path:
@@ -71,7 +72,9 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         if ((request.destination, request.output) != ('staged', 'package') or
                 request.provider not in ('imported', 'installed') or
                 not isinstance(request.native, NativeOutput) or
-                not callable(request.native.verify_provider)):
+                not callable(request.native.verify_provider) or
+                type(request.native.reuse_publication) is not bool or
+                (request.native.reuse_publication and request.native.publication is None)):
             raise SelectionError('unsupported native construction parameter combination')
     elif ((request.execution, request.destination, request.output) !=
             ('host', 'shared-root', 'archive') or request.provider not in ('fresh', 'imported')
@@ -153,6 +156,16 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
     if steps_root.is_symlink() or (steps_root.exists() and
             (not steps_root.is_dir() or any(steps_root.iterdir()))):
         raise SelectionError('construction requires fresh operation workspaces')
+    matched = {}
+    wanted = {}
+    if native and context.publication is not None:
+        from manage.repository import verified_publication_records, match_selected_records
+        for resolved in request.selection.operations:
+            record = selection_record(resolved)
+            wanted[resolved.selection.id] = (record['identity'], record['relationships'],
+                                             record.get('payload_policy', 'required'))
+        if context.reuse_publication:
+            matched = match_selected_records(verified_publication_records(context.publication), wanted)
     completed = []
     for index, resolved in enumerate(request.selection.operations, 1):
         op = resolved.selection
@@ -164,6 +177,22 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             if native:
                 context.verify_provider()
                 verify_recipe(resolved, context)
+                if op.id in matched:
+                    from manage.repository import match_selected_records, verified_publication_records
+                    current = match_selected_records(
+                        verified_publication_records(context.publication),
+                        {op.id: wanted[op.id]}, require_all=True)
+                    artifact = context.publication / 'artifacts' / current[op.id]['artifact']['filename']
+                    print(f'{prefix}: Reusing Manage-verified publication', flush=True)
+                    completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
+                                                        None, None, artifact, True))
+                    continue
+                if op.output.payload_policy == 'empty' and context.publication is not None:
+                    from manage.repository import match_selected_records, verified_publication_records
+                    required = {i.name: wanted[i.name] for i in resolved.installed_relationships
+                                if i.name in wanted}
+                    match_selected_records(verified_publication_records(context.publication),
+                                           required, require_all=True)
             if resolved.manifest.source.kind == 'local':
                 source, work = prepare_local(resolved, build)
             else:
