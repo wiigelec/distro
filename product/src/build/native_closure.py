@@ -11,13 +11,12 @@ import subprocess
 import sys
 
 from build.host_resources import host_jobs as _host_jobs
-from build.native_collection_controller import produce_one_native_package
 from build.native_managed_provider import authenticate_installed_buildroot
-from build.native_package_execution import NativePackageStep
 from build.native_sandbox import _mountpoint
 from build.selection import SelectionError
 from build.native_request import load_native_request, repository_selections, resolve_installed_request
-from build.construction import upstream_step
+from build.construction import ConstructionRequest, construct
+from build.native_output import NativeOutput
 from manage.repository import verify_repository, verified_publication_records, match_selected_records, repository_index_digest
 
 META_NAME = 'distro-buildroot'
@@ -99,25 +98,22 @@ def build_package(package: str, workspace: Path, repository: Path,
     resolved = resolve_installed_request(request, initial, evidence=input_digest, package=package)
     operation, = resolved.operations
     choice = operation.selection
-    # Transitional adapter: Batch 3B replaces the remaining legacy executor.
-    kind = operation.manifest.source.kind
-    source_step = upstream_step(choice) if kind == 'upstream' else None
-    step = NativePackageStep(source_step, package, choice.source.version, choice.recipe,
-                             tuple((i.name, i.version) for i in operation.installed_relationships),
-                             kind, choice.output.payload_policy)
-    package_workspace = workspace / 'packages' / package
-    package_workspace.mkdir(parents=True)
+    build = workspace / 'build'
+    cache = build / 'sources'
+    exchange = workspace / 'exchange'
+    cache.mkdir(parents=True)
+    exchange.mkdir()
 
     def before_publication() -> None:
         after = authenticate_installed_buildroot(installed, repository)
         if (after != initial or repository_index_digest(repository) != input_digest):
             raise SelectionError('Manage-installed provider changed during production')
 
-    produce_one_native_package(
-        step, workspace=package_workspace, repository_root=publication,
-        selected_provider=installed, source_repository=source,
-        manage=manage, jobs=_host_jobs(), revision=choice.output.revision,
-        before_publish=before_publication)
+    context = NativeOutput(source, revision, exchange, before_publication, publication)
+    construct(ConstructionRequest(resolved, build, installed, cache,
+                                  'x86_64-distro-linux-gnu', _host_jobs(),
+                                  'native', 'installed', 'staged', 'package', context))
+    before_publication()
     match_selected_records(verify_repository(publication)['packages'], wanted,
                            require_all=True)
     print(f'[build] Published independently produced {package} {choice.source.version} r{choice.output.revision}',

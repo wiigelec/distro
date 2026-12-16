@@ -138,7 +138,7 @@ from build.native_output import execute_staged
 from build import native_output, native_package_execution
 assert native_production.construct is construct
 assert native_output.run_native_recipe is native_package_execution.run_native_recipe
-assert native_closure.produce_one_native_package is produce_one_native_package
+assert native_closure.construct is construct
 with TemporaryDirectory(prefix='fs004-sandbox-') as d:
     base=Path(d).resolve(); work=base/'work'; stage=base/'stage'
     work.mkdir();stage.mkdir();(work/'source').mkdir();(work/'build').mkdir()
@@ -294,7 +294,7 @@ from build.native_collection_controller import produce_one_native_package
 from build import native_production, native_closure
 from build.construction import construct
 assert native_production.construct is construct
-assert native_closure.produce_one_native_package is produce_one_native_package
+assert native_closure.construct is construct
 args=['--package','sed','--root','/work','--repo','/input','--publish','/output']
 with patch('build.cli.build_package') as produce:
     assert main(args)==0

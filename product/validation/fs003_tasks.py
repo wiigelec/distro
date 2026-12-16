@@ -130,7 +130,7 @@ from build.native_package_execution import execute_native_package
 from build import native_production, native_closure, native_output, native_package_execution
 from build.construction import construct
 assert native_production.construct is construct
-assert native_closure.produce_one_native_package is produce_one_native_package
+assert native_closure.construct is construct
 assert native_output.run_native_recipe is native_package_execution.run_native_recipe
 migrated=inspect.getsource(native_output.execute_staged)
 assert 'run_native_recipe(' in migrated and 'snapshot_imported_root(stage)' in migrated
