@@ -302,9 +302,6 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
 
 
 def selection_contract() -> bool:
-    if not (common_source_configuration_contract() and common_resolution_contract()
-            and execution_derived_provider_contract()):
-        return False
     return _check('''
 from dataclasses import replace
 VERSIONS = {

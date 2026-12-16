@@ -369,6 +369,112 @@
         "fs004-publication-integrity",
         "fs004-qualified-host-evidence"
       ]
+    },
+    {
+      "requirement": "FS-005-NR-001",
+      "tasks": [
+        "fs005-source-configuration",
+        "fs005-host-qualification",
+        "fs005-resolution",
+        "fs005-execution-derived",
+        "fs001-selection-contract",
+        "fs002-invocation-selection",
+        "fs004-selection"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-002",
+      "tasks": [
+        "fs005-source-configuration",
+        "fs001-verified-source",
+        "fs004-selection",
+        "fs003-package-creation"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-003",
+      "tasks": [
+        "fs005-resolution",
+        "fs005-construction-verification",
+        "fs002-sandbox-install",
+        "fs004-selection",
+        "fs004-shared-execution",
+        "fs004-payload-policy",
+        "fs004-production-dispatch"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-004",
+      "tasks": [
+        "fs005-resolution",
+        "fs002-invocation-selection",
+        "fs004-selection",
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-005",
+      "tasks": [
+        "fs005-resolution",
+        "fs005-construction-verification",
+        "fs001-workspace-recipe-sandbox",
+        "fs002-sandbox-install"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-006",
+      "tasks": [
+        "fs005-construction-verification",
+        "fs001-review-fix-contract",
+        "fs002-sandbox-install",
+        "fs004-shared-execution",
+        "fs004-payload-policy",
+        "fs004-production-dispatch"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-007",
+      "tasks": [
+        "fs005-host-qualification",
+        "fs005-construction-verification",
+        "fs001-workspace-recipe-sandbox",
+        "fs002-sandbox-install",
+        "fs004-shared-execution"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-008",
+      "tasks": [
+        "fs005-execution-derived",
+        "fs005-resolution",
+        "fs002-input-import",
+        "fs002-publication-failure",
+        "fs002-sandbox-install",
+        "fs004-bootstrap-input",
+        "fs004-manage-install"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-009",
+      "tasks": [
+        "fs005-source-configuration",
+        "fs005-host-qualification",
+        "fs005-construction-verification",
+        "fs005-execution-derived",
+        "fs001-verified-source",
+        "fs001-review-fix-contract",
+        "fs001-failure-integrity",
+        "fs002-publication-failure",
+        "fs004-payload-policy",
+        "fs004-manage-install",
+        "fs004-publication-integrity"
+      ]
+    },
+    {
+      "requirement": "FS-005-NR-014",
+      "tasks": [
+        "fs005-traceability"
+      ]
     }
   ]
 }

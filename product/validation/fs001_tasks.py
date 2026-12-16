@@ -675,8 +675,6 @@ with TemporaryDirectory(prefix='fs005-common-gate-') as tmp:
 
 def fs001_review_fix_contract() -> bool:
     """Validate negative cases for metadata schema and failure boundaries."""
-    if not host_qualification_configuration_contract() or not common_construction_verification_contract():
-        return False
     code = r'''import copy, io, tarfile, subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
