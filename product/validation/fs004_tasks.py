@@ -93,8 +93,219 @@ with TemporaryDirectory(prefix='fs005-selection-') as d:
 ''')
 
 
+def common_resolution_contract() -> bool:
+    """Exercise provider authority, ordering and independent installed relationships."""
+    return _check(r'''
+from dataclasses import replace
+from pathlib import Path
+from build.configuration import OperationSelection, SourcePin, PackageOutput
+from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection
+from build.selection import Manifest, Source, SelectionError
+from build.native_request import NativeRequest, resolve_native_request, resolve_installed_request
+from types import SimpleNamespace
+
+
+def rejects(fn):
+    try:
+        fn()
+    except SelectionError:
+        return
+    raise AssertionError('invalid resolution accepted')
+
+source = Source('https://example.invalid/{version}.tar.xz','sha256')
+recipe = Path('fixture.sh')  # Resolution does not execute or authenticate recipes.
+def op(name, operation, output=None, version='1'):
+    return OperationSelection(operation,SourcePin(name,version,'a'*64),recipe,(),output)
+
+manifests = {
+    'tool': Manifest('tool',source,(),('bash',),{}),
+    'sample': Manifest('sample',source,('tool',),(),{}),
+}
+first, second, consumer = op('tool','first-pass'), op('tool','second-pass'), op('sample','consumer')
+capabilities = frozenset({'bash'})
+def prescribed(operations, providers=(), after=None, tools=capabilities):
+    return resolve_selection(operations,manifests,ordering='prescribed',providers=providers,
+                             host_tools=tools,after=after)
+plan = prescribed((first,second,consumer))
+assert [o.selection.id for o in plan.operations] == ['first-pass','second-pass','consumer']
+assert plan.operations[-1].prerequisites[0].reference == 'second-pass'
+assert not plan.installed_order and not any(o.installed_relationships for o in plan.operations)
+renamed = replace(second,id='alternate-pass')
+assert prescribed((first,renamed,consumer)).operations[-1].prerequisites[0].reference == 'alternate-pass'
+provider = PrerequisiteProvider('tool','1','imported','b'*64)
+for evidence in ('b'*64,'c'*64):
+    resolved = prescribed((consumer,),(replace(provider,evidence=evidence),))
+    only, = resolved.operations
+    assert only.selection == consumer
+    binding, = only.prerequisites
+    assert (binding.name,binding.origin,binding.reference,binding.version) == ('tool','imported',evidence,'1')
+    assert not only.installed_relationships
+rejects(lambda: prescribed((consumer,)))
+rejects(lambda: prescribed((first,),tools=frozenset()))
+rejects(lambda: prescribed((consumer,first)))
+rejects(lambda: prescribed((first,second),after={'first-pass':('second-pass',)}))
+rejects(lambda: prescribed((first,second),after={'first-pass':('unknown',)}))
+rejects(lambda: prescribed((first,replace(second,source=replace(second.source,version='2')))))
+rejects(lambda: prescribed((consumer,),(provider,provider)))
+rejects(lambda: prescribed((first,consumer),(replace(provider,version='2'),)))
+rejects(lambda: prescribed((consumer,),(replace(provider,evidence=''),)))
+rejects(lambda: prescribed((consumer,),(replace(provider,identity=PackageIdentity('tool','1','x86_64',1)),)))
+
+# Build-tool requirements are separate from installed link/runtime relationships.
+output = PackageOutput('x86_64',1,'required')
+native = {
+    'tool': Manifest('tool',source,(),(),{},categorized=True),
+    'library': Manifest('library',source,(),(),{},categorized=True),
+    'sample': Manifest('sample',source,(),(),{},build_tools=('tool',),
+                       build_link_dependencies=('library',),categorized=True),
+}
+operations = (op('sample','build-sample',output),op('tool','build-tool',output),op('library','build-library',output))
+identities = tuple(PackageIdentity(o.source.package,o.source.version,'x86_64',1) for o in operations)
+def dependency(ops=operations, providers=(), ids=identities, definitions=native, after=None):
+    return resolve_selection(ops,definitions,ordering='dependency',providers=providers,identities=ids,after=after)
+normal = dependency()
+assert normal == dependency(tuple(reversed(operations)))
+assert [o.selection.id for o in normal.operations] == ['build-library','build-tool','build-sample']
+sample = normal.operations[-1]
+assert [i.name for i in sample.installed_relationships] == ['library']
+assert {p.name for p in sample.prerequisites} == {'tool','library'}
+assert all(p.origin=='operation' for p in sample.prerequisites)
+rejects(lambda: dependency((operations[0],)))
+rejects(lambda: dependency(after={'build-tool':('build-sample',)}))
+rejects(lambda: dependency(definitions={**native,'library':replace(native['library'],runtime_dependencies=('sample',))}))
+rejects(lambda: dependency(ids=identities[:-1]))
+rejects(lambda: dependency(ops=operations+(replace(operations[0],id='other-sample'),)))
+request = NativeRequest(operations,native,identities,'0'*40)
+installation = SimpleNamespace(identities=tuple((i.name,i.version,i.architecture,i.revision) for i in identities))
+ordinary = resolve_installed_request(request,installation,evidence='d'*64,package='sample')
+only, = ordinary.operations
+assert only.selection.id == 'build-sample'
+assert only.installed_relationships == sample.installed_relationships
+assert {p.name for p in only.prerequisites} == {'tool','library'}
+assert all(p.origin=='installed' and p.reference=='d'*64 for p in only.prerequisites)
+assert ordinary.installed_order == normal.installed_order
+rejects(lambda: resolve_native_request(request,providers=(provider,),package='sample'))
+rejects(lambda: resolve_installed_request(request,installation,evidence='d'*64,package='unknown'))
+rejects(lambda: resolve_installed_request(request,SimpleNamespace(identities=installation.identities[:-1]),evidence='d'*64,package='sample'))
+''')
+
+
+def execution_derived_provider_contract() -> bool:
+    """Exercise selected pins and observed handoff capabilities without real compilation."""
+    return _check(r'''
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import hashlib
+import json
+import tarfile
+from build.bootstrap.cross_chroot import authenticated_providers
+from build.bootstrap.cross_chroot_prerequisites import ImportedPrerequisiteError
+from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME, METADATA_NAME
+from build.configuration import load_source_catalog
+from build.selection import load_manifests, SelectionError
+from build.native_imported_capabilities import (authenticate_cross_chroot_provider,
+    _selected_sources, CROSS_CHROOT_SELECTION, _REQUIRED_TOOLS, _ADDITIONAL_TOOLS)
+from build.target import TARGET
+
+
+def rejects(fn, error=SelectionError):
+    try:
+        fn()
+    except error:
+        return
+    raise AssertionError('invalid handoff capability accepted')
+
+build = Path('product/src/build').resolve()
+catalog = load_source_catalog(build/'lists/sources.yaml',load_manifests(build/'packages'))
+pin, = [p for p in catalog.sources.values() if p.package == 'binutils']
+with TemporaryDirectory(prefix='fs005-provider-') as tmp:
+    base = Path(tmp).resolve()
+    cross = base/'cross'
+    tools = cross/'tools/bin'
+    tools.mkdir(parents=True)
+    metadata = {'toolchain':{'target':TARGET,'sysroot':'/toolchain','tools_prefix':'/toolchain/tools'},
+                'artifact':{'sha256':'b'*64},
+                'sources':[{'package':pin.package,'version':pin.version,'sha256':pin.checksum}]}
+    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+    for suffix in ('as','ld'):
+        (tools/(TARGET+'-'+suffix)).write_bytes(b'fixture')
+    for digest in ('b'*64,'c'*64):
+        metadata['artifact']['sha256'] = digest
+        provider, = authenticated_providers(metadata,cross)
+        assert (provider.name,provider.version,provider.origin,provider.evidence,provider.identity) == ('binutils',pin.version,'imported',digest,None)
+    bad = deepcopy(metadata)
+    bad['sources'][0]['sha256'] = '0'*64
+    rejects(lambda: authenticated_providers(bad,cross))
+    bad = deepcopy(metadata)
+    bad['sources'][0]['version'] = '0'
+    rejects(lambda: authenticated_providers(bad,cross))
+    (tools/(TARGET+'-ld')).unlink()
+    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+
+    # Construct a bounded archive fixture and matching restored tree. The recorded
+    # smoke markers are synthetic; this tests provenance/capability gates only.
+    root = base/'restored'
+    binaries = root/'usr/bin'
+    binaries.mkdir(parents=True)
+    sources = _selected_sources(CROSS_CHROOT_SELECTION)
+    versions = {s['package']:s['version'] for s in sources}
+    python_name = 'python'+'.'.join(versions['python'].split('.')[:2])
+    programs = {p for group in {**_REQUIRED_TOOLS,**_ADDITIONAL_TOOLS}.values() for p in group}|{python_name}
+    for name in programs:
+        path = binaries/name
+        path.write_bytes(b'fixture executable')
+        path.chmod(0o755)
+    archive = base/ARCHIVE_NAME
+    marker = base/METADATA_NAME
+    def write_archive():
+        with tarfile.open(archive,'w:xz',format=tarfile.PAX_FORMAT) as stream:
+            for path in sorted(binaries.iterdir()):
+                stream.add(path,arcname='./usr/bin/'+path.name,recursive=False)
+        return hashlib.sha256(archive.read_bytes()).hexdigest()
+    digest = write_archive()
+    handoff = {'schema_version':1,
+        'artifact':{'type':'cross-chroot','stage':'1B','filename':ARCHIVE_NAME,'format':'tar.xz',
+                    'sha256':digest,'size_bytes':archive.stat().st_size},
+        'parent_stage_1a':{'filename':'cross-toolchain.tar.xz','sha256':'e'*64},
+        'toolchain':{'target':TARGET,'runtime_root':'/'},'sources':sources,
+        'verification':{'functional':'passed','relocation':'passed','elf_dependencies':'passed',
+                        'dependency_graph_sha256':'f'*64}}
+    def record(value):
+        marker.write_text(json.dumps(value),encoding='utf-8')
+    record(handoff)
+    proof = authenticate_cross_chroot_provider(archive,root)
+    assert proof.archive_sha256 == digest and proof.root == root
+    assert proof.capabilities == tuple(sorted((n,versions[n]) for n in _REQUIRED_TOOLS))
+    for change in ('source','order','digest','verification'):
+        bad = deepcopy(handoff)
+        if change=='source': bad['sources'][0]['sha256']='0'*64
+        if change=='order': bad['sources'][0],bad['sources'][1]=bad['sources'][1],bad['sources'][0]
+        if change=='digest': bad['artifact']['sha256']='0'*64
+        if change=='verification': bad['verification']['functional']='failed'
+        record(bad)
+        rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+    record(handoff)
+    (binaries/python_name).unlink()
+    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+    (binaries/python_name).write_bytes(b'changed fixture executable')
+    (binaries/python_name).chmod(0o755)
+    alternate = write_archive()
+    assert alternate != digest
+    handoff['artifact'].update(sha256=alternate,size_bytes=archive.stat().st_size)
+    record(handoff)
+    new = authenticate_cross_chroot_provider(archive,root)
+    assert new.archive_sha256 == alternate and new.capabilities == proof.capabilities
+    marker.unlink()
+    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+''')
+
+
 def selection_contract() -> bool:
-    return common_source_configuration_contract() and _check('''
+    if not (common_source_configuration_contract() and common_resolution_contract()
+            and execution_derived_provider_contract()):
+        return False
+    return _check('''
 from dataclasses import replace
 VERSIONS = {
     'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
