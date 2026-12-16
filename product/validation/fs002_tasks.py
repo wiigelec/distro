@@ -32,7 +32,7 @@ import subprocess,sys
 from build.bootstrap.cross_toolchain import PACKAGES
 from build.bootstrap.cross_chroot import STAGE,stage_selection
 from build.selection import load_manifests,SelectionError
-from build.host_requirements import load_host_policy
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
 from build.construction import upstream_step
 m=load_manifests(PACKAGES)
@@ -109,7 +109,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.host_sandbox import recipe_command,run_recipe,SandboxError
 from build.bootstrap.cross_chroot import STAGE,stage_selection
-from build.host_requirements import load_host_policy
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
 from build.bootstrap import cross_chroot_construction as c
 from build.bootstrap import cross_chroot_handoff as h
@@ -135,8 +135,11 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     work.mkdir(); root.mkdir(); (root/'existing').write_text('original')
     archive=parent/'cross-toolchain.tar.xz'; archive.write_bytes(b'input')
     marker=parent/'cross-toolchain.json'; marker.write_bytes(b'metadata')
-    tools=frozenset(t.name for t in load_host_policy().tools)
-    selection=stage_selection(tools,(PrerequisiteProvider('binutils','2.47','imported','fixture'),))
+    policy=load_host_policy()
+    qualified=HostQualification('Linux','x86_64','fixture','x86_64-fixture-linux',
+        tuple(ToolObservation(t.name,Path('/usr/bin')/t.command,'fixture',t.minimum) for t in policy.tools),
+        tuple((c,Path('/usr/bin')/c) for c in policy.required_commands))
+    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),))
     expected=[o.selection.id for o in selection.operations]
     observed=[]
     def prepare(step,manifest,build,cache):
@@ -148,7 +151,7 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
         assert python_version=='3.13.11'
         assert (installed/'existing').read_text()==expected[-1]; assert observed==expected
     with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
-        c.run_selected_recipes(base,selection,parent_metadata={})
+        c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
         assert smoke.call_count==reloc.call_count==publish.call_count==1
     assert archive.read_bytes()==b'input' and marker.read_bytes()==b'metadata'
     assert not (base/'staging').exists()
@@ -156,7 +159,7 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     import shutil
     shutil.rmtree(work/'sources'); shutil.rmtree(work/'steps')
     with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=SandboxError('failed')) as execute,patch.object(c,'verify_native_root') as smoke,patch.object(h,'publish_cross_chroot') as publish:
-        try:c.run_selected_recipes(base,selection,parent_metadata={})
+        try:c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
         except RuntimeError:pass
         else:raise AssertionError('failed recipe accepted')
         execute.assert_called_once()

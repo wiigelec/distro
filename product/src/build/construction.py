@@ -17,6 +17,7 @@ from build.selection import SelectionError, Step, _name, _version, _DIGEST
 from build.native_output import NativeOutput, verify_recipe, prepare_local, execute_staged, manage_output, selection_record
 from build.source_preparation import prepare_step
 from build.host_sandbox import run_recipe
+from build.host_requirements import HostQualification
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class ConstructionRequest:
     destination: str
     output: str
     native: NativeOutput | None = None
+    qualified_host: HostQualification | None = None
 
 
 @dataclass(frozen=True)
@@ -78,7 +80,8 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             raise SelectionError('unsupported native construction parameter combination')
     elif ((request.execution, request.destination, request.output) !=
             ('host', 'shared-root', 'archive') or request.provider not in ('fresh', 'imported')
-            or request.native is not None):
+            or request.native is not None
+            or not isinstance(request.qualified_host, HostQualification)):
         raise SelectionError('unsupported construction parameter combination')
     if (type(request.jobs) is not int or request.jobs < 1 or
             not isinstance(request.target, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', request.target)):
@@ -140,6 +143,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                 raise SelectionError('temporary operation cannot have installed relationships')
             origins = ('host', 'operation', 'imported') if request.provider == 'imported' else ('host', 'operation')
         if any(p.origin not in origins or (p.origin == 'operation' and p.reference not in seen)
+               or (p.origin == 'host' and p.reference not in request.qualified_host.capabilities)
                for p in resolved.prerequisites):
             raise SelectionError('incompatible or unsatisfied resolved prerequisite')
         if (not op.recipe.is_file() or op.recipe.resolve() != op.recipe.absolute()
@@ -211,7 +215,8 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                            source_dir='/work/' + source.relative_to(build).as_posix(),
                            build_dir='/work/' + work.relative_to(build).as_posix(),
                            package=op.source.package, version=op.source.version, step_id=op.id,
-                           target=request.target, jobs=request.jobs)
+                           target=request.target, jobs=request.jobs,
+                           qualified=request.qualified_host)
         except Exception as exc:
             print(f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}", flush=True)
             raise RuntimeError(f'{op.id} failed: {exc}') from exc

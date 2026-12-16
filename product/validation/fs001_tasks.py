@@ -315,7 +315,7 @@ from types import SimpleNamespace
 import io,tarfile,subprocess
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
-from build.host_requirements import load_host_policy
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.selection import SelectionError
 
 def rejected(fn, exception):
@@ -348,7 +348,7 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
             raise AssertionError("non-Linux construction accepted")
         qualify.assert_not_called()
         assert not any(construction.iterdir())
-    with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=SimpleNamespace(capabilities=frozenset(t.name for t in load_host_policy().tools),host_triplet="x86_64-fixture")), \
+    with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=HostQualification("Linux","x86_64","fixture","x86_64-fixture",tuple(ToolObservation(t.name,Path("/usr/bin")/t.command,"fixture",t.minimum) for t in load_host_policy().tools),tuple((c,Path("/usr/bin")/c) for c in load_host_policy().required_commands))), \
          patch.object(ct,"probe_bubblewrap"), patch.object(ct,"_host_jobs",return_value=1), \
          patch("build.construction.prepare_step",side_effect=SelectionError("source rejected")) as prepare:
         rejected(lambda: ct.run_stage(construction), RuntimeError)
@@ -430,7 +430,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
-from build.host_requirements import load_host_policy
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 
 def rejected(fn, exc=Exception):
     try: fn()
@@ -471,7 +471,7 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
     # The initial functional check must stop publication even when compilation is mocked.
     workspace = root / "build-workspace"
     workspace.mkdir()
-    qualified=SimpleNamespace(capabilities=frozenset(t.name for t in load_host_policy().tools),host_triplet="x86_64-fixture")
+    qualified=HostQualification("Linux","x86_64","fixture","x86_64-fixture",tuple(ToolObservation(t.name,Path("/usr/bin")/t.command,"fixture",t.minimum) for t in load_host_policy().tools),tuple((c,Path("/usr/bin")/c) for c in load_host_policy().required_commands))
     with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=qualified),patch.object(ct,"probe_bubblewrap"), \
          patch.object(ct,"_host_jobs",return_value=1), \
          patch("build.construction.prepare_step",return_value=(workspace/"build"/"source",workspace/"build"/"work")), \

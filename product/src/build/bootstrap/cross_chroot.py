@@ -69,7 +69,7 @@ def prepare_stage(root: Path, archive: Path) -> Path:
     print("[cross-chroot] Qualifying host tools", flush=True)
     qualified = qualify_host()
     print("[cross-chroot] Checking Bubblewrap isolation", flush=True)
-    probe_bubblewrap()
+    probe_bubblewrap(qualified)
     installed = root / "root"
     build = root / "build"
     installed.mkdir()
@@ -83,4 +83,4 @@ def prepare_stage(root: Path, archive: Path) -> Path:
     if metadata["toolchain"]["target"] != TARGET:
         raise SelectionError("invalid cross-chroot target")
     print(f"[cross-chroot] Selected {len(selection.operations)} steps", flush=True)
-    return run_selected_recipes(root, selection, parent_metadata=metadata)
+    return run_selected_recipes(root, selection, parent_metadata=metadata, qualified=qualified)

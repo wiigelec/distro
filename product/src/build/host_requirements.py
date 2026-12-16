@@ -62,6 +62,17 @@ class HostQualification:
     tools: tuple[ToolObservation, ...]
     commands: tuple[tuple[str, Path], ...]
 
+    search_path: str = HOST_TOOL_PATH
+
+    def executable(self, command: str) -> Path:
+        """Return an explicitly qualified command; never discover a substitute."""
+        paths = {p for name, p in self.commands if name == command}
+        if command == 'bash':
+            paths.update(t.executable for t in self.tools if t.capability == 'bash')
+        if len(paths) != 1:
+            raise HostRequirementsError('missing or ambiguous qualified command: ' + command)
+        return paths.pop()
+
     @property
     def capabilities(self) -> frozenset[str]:
         return frozenset(t.capability for t in self.tools)

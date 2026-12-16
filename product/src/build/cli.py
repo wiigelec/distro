@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise RuntimeError("Cross-toolchain construction requires a Linux host")
             qualified = qualify_host()
             stage_selection(qualified.capabilities)
-            probe_bubblewrap()
+            probe_bubblewrap(qualified)
             print("Cross-toolchain host preflight: PASS")
             return 0
         run_stage(args.root)

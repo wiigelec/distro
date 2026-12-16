@@ -189,7 +189,7 @@ def run_stage(root: Path):
     _, selection = stage_selection(qualified.capabilities)
     steps = tuple(upstream_step(op.selection) for op in selection.operations)
     print("[cross-toolchain] Sandbox preflight", flush=True)
-    probe_bubblewrap()
+    probe_bubblewrap(qualified)
     print("[cross-toolchain] Preflight complete", flush=True)
     jobs = _host_jobs()
     print(f"[cross-toolchain] Parallel compilation: nproc={jobs} (make -j{jobs})", flush=True)
@@ -206,7 +206,8 @@ def run_stage(root: Path):
     cache = build / "sources"
     cache.mkdir()
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
-                                  'host', 'fresh', 'shared-root', 'archive'))
+                                  'host', 'fresh', 'shared-root', 'archive',
+                                  qualified_host=qualified))
     print("[cross-toolchain] Functional verification", flush=True)
     verify_cross_toolchain(build, installed, target=TARGET)
     print(f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)", flush=True)

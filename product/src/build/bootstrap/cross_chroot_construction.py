@@ -10,6 +10,7 @@ import re
 
 from build.target import TARGET
 from build.host_resources import host_jobs as _host_jobs
+from build.host_requirements import HostQualification
 from build.construction import ConstructionRequest, construct, upstream_step
 from build.resolution import ResolvedSelection
 from build.filesystem_inventory import snapshot_imported_root
@@ -297,7 +298,7 @@ def verify_native_binutils_structure(root: Path) -> None:
 
 
 def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
-                         *, parent_metadata: dict) -> Path:
+                         *, parent_metadata: dict, qualified: HostQualification) -> Path:
     """Construct the temporary filesystem directly, then verify and publish it."""
     workspace = Path(workspace).absolute()
     if workspace.is_symlink() or not workspace.is_dir() or workspace.resolve() != workspace:
@@ -317,7 +318,8 @@ def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
     jobs = _host_jobs()
     print(f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}", flush=True)
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
-                                  'host', 'imported', 'shared-root', 'archive'))
+                                  'host', 'imported', 'shared-root', 'archive',
+                                  qualified_host=qualified))
     verification = workspace / "verification"
     verification.mkdir()
     print("[cross-chroot] Verifying completed native tools", flush=True)
