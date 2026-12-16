@@ -6,6 +6,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from build.target import TARGET
+from build.host_resources import HOST_TOOL_PATH
+from build.host_requirements import HostQualification
+
 
 class SandboxError(RuntimeError):
     """Host isolation cannot be established or sandboxed recipe failed."""
@@ -17,7 +21,7 @@ TARGET_ROOT = Path("/toolchain")
 
 
 def _bwrap() -> str:
-    exe = shutil.which("bwrap")
+    exe = shutil.which("bwrap", path=HOST_TOOL_PATH)
     if not exe:
         raise SandboxError("bubblewrap (bwrap) is required; no unrestricted fallback")
     return exe
@@ -52,10 +56,10 @@ def _host_mounts() -> list[str]:
     return mounts
 
 
-def _base_command() -> list[str]:
+def _base_command(qualified: HostQualification | None = None) -> list[str]:
     # bwrap starts with an empty root. The destination directories must exist
     # before any bind, proc, or tmpfs mount is attempted.
-    cmd = [_bwrap(), "--die-with-parent", "--unshare-user", "--unshare-pid",
+    cmd = [str(qualified.executable("bwrap")) if qualified is not None else _bwrap(), "--die-with-parent", "--unshare-user", "--unshare-pid",
            "--unshare-net", "--new-session", "--clearenv", "--dir", "/tmp",
            "--dir", "/run", "--dir", "/proc", "--dev", "/dev", "--dir", "/work",
            "--dir", "/toolchain", "--tmpfs", "/tmp", "--tmpfs", "/run",
@@ -67,8 +71,11 @@ def _base_command() -> list[str]:
 
 def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
                    source_dir: str, build_dir: str, package: str, version: str,
-                   step_id: str, target: str = "x86_64-distro-linux-gnu", jobs: int = 1) -> list[str]:
-    cmd = _base_command()
+                   step_id: str, target: str = TARGET, jobs: int = 1,
+                   qualified: HostQualification | None = None) -> list[str]:
+    cmd = _base_command(qualified) if qualified is not None else _base_command()
+    search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
+    shell = str(qualified.executable("bash")) if qualified is not None else "/bin/bash"
     cmd += _workspace_mounts(host_build, host_root)
     try:
         recipe_path = Path(recipe).resolve(strict=True)
@@ -92,7 +99,7 @@ def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
     # --ro-bind can create the file mount target within that directory.
     cmd += ["--dir", "/recipe", "--ro-bind", str(recipe_path), "/recipe/selected.sh"]
     env = {
-        "PATH": "/toolchain/tools/bin:/usr/bin:/bin", "HOME": "/work",
+        "PATH": "/toolchain/tools/bin:" + search_path, "HOME": "/work",
         "TMPDIR": "/tmp", "LC_ALL": "C", "DISTRO_SOURCE_DIR": source_dir,
         "DISTRO_BUILD_DIR": build_dir, "DISTRO_ROOT_DIR": str(TARGET_ROOT),
         "DISTRO_TOOLS_DIR": "/toolchain/tools", "DISTRO_PACKAGE_NAME": package,
@@ -101,25 +108,28 @@ def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
     }
     for key, value in env.items():
         cmd += ["--setenv", key, value]
-    cmd += ["--chdir", build_dir, "--", "/bin/bash", "/recipe/selected.sh"]
+    cmd += ["--chdir", build_dir, "--", shell, "/recipe/selected.sh"]
     return cmd
 
 
 def run_recipe(*args, **kwargs) -> None:
     cmd = recipe_command(*args, **kwargs)
+    qualified = kwargs.get("qualified")
+    search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
     try:
-        subprocess.run(cmd, check=True, env={"PATH": os.defpath})
+        subprocess.run(cmd, check=True, env={"PATH": search_path})
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"sandboxed recipe did not complete: {exc}") from exc
 
 
-def probe_bubblewrap() -> None:
+def probe_bubblewrap(qualified: HostQualification | None = None) -> None:
     """Exercise namespaces, mount behavior and read-only host access."""
-    exe = shutil.which("bash")
+    search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
+    exe = str(qualified.executable("bash")) if qualified is not None else shutil.which("bash", path=search_path)
     if not exe or not Path(exe).is_file():
         raise SandboxError("host bash is required")
-    cmd = _base_command()
-    cmd += ["--setenv", "PATH", "/usr/bin:/bin", "--", exe, "-c",
+    cmd = _base_command(qualified) if qualified is not None else _base_command()
+    cmd += ["--setenv", "PATH", search_path, "--", exe, "-c",
             "test -d /tmp && test -d /proc && test ! -w /usr && "
             "test ! -e /home && test ! -e /work/unexpected && "
             "test -z \"${DISTRO_PREFLIGHT_SECRET+x}\" && "
@@ -128,7 +138,7 @@ def probe_bubblewrap() -> None:
             "! (echo forbidden > /etc/distro-preflight-write-test) 2>/dev/null"]
     try:
         subprocess.run(cmd, check=True,
-                       env={"PATH": os.defpath, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
+                       env={"PATH": search_path, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"Bubblewrap namespace/mount preflight failed: {exc}") from exc

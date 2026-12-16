@@ -9,7 +9,7 @@ from pathlib import Path
 from build.selection import SelectionError, Manifest, load_manifests
 from build.local_provenance import verify_local_source
 
-_STAGE = Path(__file__).resolve().parent / 'bootstrap/distro-buildroot'
+_STAGE = Path(__file__).resolve().parent
 _MANIFESTS = Path(__file__).resolve().parent / 'packages'
 _RECIPE = _STAGE / 'recipes/filesystem.sh'
 
@@ -31,7 +31,7 @@ def select_filesystem(root: Path, revision: str) -> FilesystemSelection:
     if manifest.dependencies or manifest.build_tools or manifest.build_link_dependencies or manifest.runtime_dependencies:
         raise SelectionError('filesystem must have no package dependencies')
     selected = manifest.source.paths
-    expected = ('product/src/build/packages/filesystem.yaml', 'product/src/build/bootstrap/distro-buildroot/recipes/filesystem.sh')
+    expected = ('product/src/build/packages/filesystem.yaml', 'product/src/build/recipes/filesystem.sh')
     if selected != expected:
         raise SelectionError('filesystem source paths differ from reviewed definition')
     if not _RECIPE.is_file() or _RECIPE.is_symlink():

@@ -4,15 +4,54 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
-from build.bootstrap.cross_toolchain import PACKAGES, TARGET
+from build.bootstrap.cross_toolchain import PACKAGES
+from build.target import TARGET
 from build.bootstrap.cross_chroot_import import restore_cross_toolchain
 from build.bootstrap.cross_chroot_prerequisites import imported_prerequisites
 from build.bootstrap.cross_chroot_construction import run_selected_recipes
 from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
-from build.selection import load_manifests, select_steps, SelectionError
+from build.selection import load_manifests, SelectionError
+from build.configuration import load_source_catalog, load_operations
+from build.resolution import resolve_selection, PrerequisiteProvider
 
 STAGE = Path(__file__).resolve().parent / "cross-chroot"
+
+
+def stage_selection(host_tools: frozenset[str], providers=()):
+    """Resolve explicit Stage 1B operations against authenticated capabilities."""
+    manifests = load_manifests(PACKAGES)
+    build_root = PACKAGES.parent
+    catalog = load_source_catalog(build_root / 'lists/sources.yaml', manifests)
+    operations = load_operations(STAGE / 'lists/construction.yaml', catalog, build_root,
+                                 publishable=False)
+    for op in operations:
+        if not op.recipe.is_relative_to(STAGE / 'recipes'):
+            raise SelectionError('cross-chroot recipe must be in its selected context')
+        if op.id == 'native-gcc' or op.recipe.name == 'native-gcc.sh':
+            if op.source.package != 'gcc' or {s.name for s in op.supplements} != {'gmp','mpfr','mpc'}:
+                raise SelectionError('Native GCC requires pinned GMP/MPFR/MPC')
+    return resolve_selection(operations, manifests, ordering='prescribed',
+                             providers=providers, host_tools=host_tools)
+
+
+def authenticated_providers(metadata: dict, installed: Path):
+    """Bind only the checked imported capabilities to the validated handoff.
+
+    Caller must first authenticate and restore the archive; this is not an
+    alternative archive authentication path.
+    """
+    imported = imported_prerequisites(metadata, installed)
+    manifests = load_manifests(PACKAGES)
+    catalog = load_source_catalog(PACKAGES.parent / 'lists/sources.yaml', manifests)
+    providers = []
+    for name, version in sorted(imported.items()):
+        pins = [p for p in catalog.sources.values() if (p.package, p.version) == (name, version)]
+        digests = {s['sha256'] for s in metadata['sources'] if s['package'] == name}
+        if len(pins) != 1 or digests != {pins[0].checksum}:
+            raise SelectionError('imported capability differs from exact source selection: ' + name)
+        providers.append(PrerequisiteProvider(name, version, 'imported', metadata['artifact']['sha256']))
+    return tuple(providers)
 
 
 def prepare_stage(root: Path, archive: Path) -> Path:
@@ -28,9 +67,9 @@ def prepare_stage(root: Path, archive: Path) -> Path:
     if any(root.iterdir()):
         raise SelectionError("cross-chroot workspace must be empty")
     print("[cross-chroot] Qualifying host tools", flush=True)
-    qualify_host()
+    qualified = qualify_host()
     print("[cross-chroot] Checking Bubblewrap isolation", flush=True)
-    probe_bubblewrap()
+    probe_bubblewrap(qualified)
     installed = root / "root"
     build = root / "build"
     installed.mkdir()
@@ -38,14 +77,10 @@ def prepare_stage(root: Path, archive: Path) -> Path:
     print("[cross-chroot] Verifying and restoring cross-toolchain handoff", flush=True)
     metadata = restore_cross_toolchain(archive, installed)
     print("[cross-chroot] Verifying imported prerequisites", flush=True)
-    imported = imported_prerequisites(metadata, installed)
+    providers = authenticated_providers(metadata, installed)
     print("[cross-chroot] Resolving cross-chroot package selection", flush=True)
-    manifests = load_manifests(PACKAGES)
-    steps = select_steps(
-        STAGE / "lists" / "cross-chroot.yaml", manifests, STAGE,
-        imported=imported,
-    )
-    if not steps or metadata["toolchain"]["target"] != TARGET:
-        raise SelectionError("invalid cross-chroot selection or target")
-    print(f"[cross-chroot] Selected {len(steps)} steps", flush=True)
-    return run_selected_recipes(root, manifests, steps, parent_metadata=metadata)
+    selection = stage_selection(qualified.capabilities, providers)
+    if metadata["toolchain"]["target"] != TARGET:
+        raise SelectionError("invalid cross-chroot target")
+    print(f"[cross-chroot] Selected {len(selection.operations)} steps", flush=True)
+    return run_selected_recipes(root, selection, parent_metadata=metadata, qualified=qualified)

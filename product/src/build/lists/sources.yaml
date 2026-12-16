@@ -1,0 +1,97 @@
+# Shared exact source pins referenced by maintained construction lists.
+schema_version: 1
+sources:
+  bash-5.3:
+    package: bash
+    version: '5.3'
+    checksum: 0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba
+  binutils-2.47:
+    package: binutils
+    version: '2.47'
+    checksum: 154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff
+  bison-3.8.2:
+    package: bison
+    version: 3.8.2
+    checksum: 9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2
+  coreutils-9.10:
+    package: coreutils
+    version: '9.10'
+    checksum: 16535a9adf0b10037364e2d612aad3d9f4eca3a344949ced74d12faf4bd51d25
+  diffutils-3.12:
+    package: diffutils
+    version: '3.12'
+    checksum: 7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd
+  distro-buildroot-1:
+    package: distro-buildroot
+    version: '1'
+  filesystem-1:
+    package: filesystem
+    version: '1'
+  findutils-4.10.0:
+    package: findutils
+    version: 4.10.0
+    checksum: 1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5
+  gawk-5.4.0:
+    package: gawk
+    version: 5.4.0
+    checksum: 3dd430f0cd3b4428c6c3f6afc021b9cd3c1f8c93f7a688dc268ca428a90b4ac1
+  gcc-16.2.0:
+    package: gcc
+    version: 16.2.0
+    checksum: e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e
+  glibc-2.44:
+    package: glibc
+    version: '2.44'
+    checksum: 37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667
+  grep-3.12:
+    package: grep
+    version: '3.12'
+    checksum: 2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9
+  gzip-1.15:
+    package: gzip
+    version: '1.15'
+    checksum: 9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48
+  linux-headers-7.1.8:
+    package: linux-headers
+    version: 7.1.8
+    checksum: ff01dcb449279d5b4cfccdb01fee639cf5ff1803f1749a77844dd33915422c49
+  m4-1.4.21:
+    package: m4
+    version: 1.4.21
+    checksum: f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66
+  make-4.4.1:
+    package: make
+    version: 4.4.1
+    checksum: dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
+  python-3.13.11:
+    package: python
+    version: 3.13.11
+    checksum: 16ede7bb7cdbfa895d11b0642fa0e523f291e6487194d53cf6d3b338c3a17ea2
+  rsync-3.5.2:
+    package: rsync
+    version: 3.5.2
+    checksum: a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8
+  sed-4.10:
+    package: sed
+    version: '4.10'
+    checksum: b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7
+  tar-1.35:
+    package: tar
+    version: '1.35'
+    checksum: 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16
+supplements:
+  gcc-gmp-6.3.0:
+    package: gcc
+    name: gmp
+    version: 6.3.0
+    checksum: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+  gcc-mpc-1.4.1:
+    package: gcc
+    name: mpc
+    version: 1.4.1
+    checksum: 91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931
+  gcc-mpfr-4.2.2:
+    package: gcc
+    name: mpfr
+    version: 4.2.2
+    checksum: b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01

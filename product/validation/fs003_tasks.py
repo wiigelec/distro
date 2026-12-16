@@ -63,34 +63,53 @@ with TemporaryDirectory(prefix='fs003-import-') as d:
         else:raise AssertionError('unverified Stage 1B input accepted')
         assert not list(dest.iterdir())
 from unittest.mock import patch
-from build.native_collection_controller import prepare_collection, produce_one_native_package
-from build.native_package_execution import NativePackageStep
+from build.native_collection_controller import prepare_collection
 from build.native_production import _separate
-from build.selection import SelectionError
+from build.selection import SelectionError, load_manifests
+from build.configuration import load_source_catalog, load_operations
+from build.resolution import PackageIdentity, resolve_selection
 from types import SimpleNamespace
 with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     base=Path(d).resolve(); archive=base/'archive'; work=base/'workspace';work.mkdir()
     repository=base/'repository';repository.mkdir()
     source=base/'source';source.mkdir()
     manage=source/'manage';manage.touch()
-    step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
+    build_root=Path('product/src/build').resolve()
+    manifests=load_manifests(build_root/'packages')
+    catalog=load_source_catalog(build_root/'lists/sources.yaml',manifests)
+    operations=load_operations(build_root/'lists/native-production.yaml',catalog,build_root,publishable=True)
+    operation,=(o for o in operations if o.id=='filesystem')
+    identity=PackageIdentity(operation.source.package,operation.source.version,
+                             operation.output.architecture,operation.output.revision)
+    selection=resolve_selection((operation,),manifests,ordering='dependency',identities=(identity,))
     _separate(work,source,repository,archive)
     try:_separate(work,source,work/'repository',archive)
     except SelectionError:pass
     else:raise AssertionError('overlapping publication accepted')
-    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),(step,))) as plan:
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),selection)) as plan:
         result=prepare_collection(work,archive,source,'0'*40)
         restore.assert_called_once_with(archive,work/'bootstrap-root')
         plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')
-        assert result.bootstrap_root==work/'bootstrap-root' and result.steps==(step,)
-    package_work=work/'packages/sed';package_work.mkdir(parents=True)
-    with patch('build.native_collection_controller.prepare_native_package',return_value=(Path('/source'),Path('/build'))), patch('build.native_collection_controller.execute_native_package') as execute, patch('build.native_collection_controller._manage_create_publish') as publish:
-        exchange=produce_one_native_package(step,workspace=package_work,repository_root=repository,selected_provider=result.bootstrap_root,source_repository=source,manage=manage,jobs=1)
-        assert exchange==package_work/'exchange/sed'
-        assert (exchange/'payload').is_dir()
-        assert execute.call_args.args==(step,package_work/'build',result.bootstrap_root,exchange/'payload')
-        publish.assert_called_once_with(step,exchange,repository,manage)
-        assert not list(result.bootstrap_root.iterdir()) and not list(repository.iterdir())
+        assert result.bootstrap_root==work/'bootstrap-root' and result.selection is selection
+        assert result.archive_sha256=='a'*64
+    from build.construction import construct, ConstructionRequest
+    from build.native_output import NativeOutput
+    from build.target import TARGET
+    for mount in ('dev','proc','tmp','run','work','install','recipe'):
+        (result.bootstrap_root/mount).mkdir()
+    build=work/'build';cache=build/'sources';cache.mkdir(parents=True)
+    exchange=work/'exchange';exchange.mkdir()
+    context=NativeOutput(source,'0'*40,exchange,lambda:None,repository)
+    with patch('build.construction.verify_recipe'), patch('build.construction.execute_staged') as execute, patch('build.construction.manage_output',return_value=repository/'artifact') as publish:
+        # The temporary fixture uses the committed recipe path from the real
+        # configuration; the provenance gate is mocked, not the lifecycle.
+        completed,=construct(ConstructionRequest(selection,build,result.bootstrap_root,cache,TARGET,1,'native','imported','staged','package',context))
+        stage=exchange/'filesystem/payload'
+        assert stage.is_dir() and completed.artifact==repository/'artifact'
+        assert execute.call_args.args[:4]==(selection.operations[0],build,result.bootstrap_root,stage)
+        publish.assert_called_once_with(selection.operations[0],stage.parent,context)
+        assert set(p.name for p in result.bootstrap_root.iterdir())=={'dev','proc','tmp','run','work','install','recipe'}
+        assert not list(repository.iterdir())
 ''')
 
 
@@ -102,7 +121,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import inspect
 from build.native_sandbox import native_recipe_command
-from build.native_recipe_bindings import STAGE
+STAGE=Path('product/src/build').resolve()
 with TemporaryDirectory(prefix='fs003-native-') as d:
     base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
     for path in (work,root,stage):path.mkdir()
@@ -114,13 +133,14 @@ with TemporaryDirectory(prefix='fs003-native-') as d:
     assert ['--tmpfs','/recipe'] == cmd[cmd.index('/recipe')-1:cmd.index('/recipe')+1]
     assert '--unshare-net' in cmd and '--clearenv' in cmd
     assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
-from build.native_collection_controller import produce_one_native_package
-from build.native_package_execution import execute_native_package
-from build import native_production, native_closure
-assert native_production.produce_one_native_package is native_closure.produce_one_native_package is produce_one_native_package
-source=inspect.getsource(execute_native_package)
-assert 'run_native_recipe(' in source and 'snapshot_imported_root(staging)' in source
-assert 'require_preserved_imports(verified_root, baseline)' in source
+from build import native_production, native_closure, native_output, native_sandbox
+from build.construction import construct
+assert native_production.construct is construct
+assert native_closure.construct is construct
+assert native_output.run_native_recipe is native_sandbox.run_native_recipe
+migrated=inspect.getsource(native_output.execute_staged)
+assert 'run_native_recipe(' in migrated and 'snapshot_imported_root(stage)' in migrated
+assert 'snapshot_imported_root(root) != baseline' in migrated
 recipe=(STAGE/'recipes/sed.sh').read_text()
 assert 'set -euo pipefail' in recipe
 assert recipe.index('make DESTDIR=') < recipe.index('timeout 60 "$program"')
@@ -135,14 +155,28 @@ def package_creation_contract() -> bool:
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from manage.package import create,verify,restore,PackageError,_json_bytes
-from build.native_collection_controller import _selection, _manage_create_publish
-from build.native_package_execution import NativePackageStep
-from unittest.mock import patch
-step=NativePackageStep(None,'sed','4.10',Path('/recipe'),(),'local')
-assert _selection(step)==dict(schema_version=1,identity=dict(name='sed',version='4.10',architecture='x86_64',revision=1),relationships=[])
-with patch('build.native_collection_controller.subprocess.run') as run:
-    _manage_create_publish(step,Path('/exchange'),Path('/repository'),Path('/manage'))
-    assert [c.args[0][2] for c in run.call_args_list]==['create','publish','verify-repo']
+from build.native_output import NativeOutput, selection_record, manage_output
+from build.configuration import OperationSelection, SourcePin, PackageOutput
+from build.resolution import ResolvedOperation
+from types import SimpleNamespace
+from unittest.mock import patch, Mock
+op=ResolvedOperation(OperationSelection('sed',SourcePin('sed','4.10',None),Path('/recipe'),(),PackageOutput('x86_64',1,'required')),None,(),())
+expected=dict(schema_version=1,identity=dict(name='sed',version='4.10',architecture='x86_64',revision=1),relationships=[])
+assert selection_record(op)==expected
+with TemporaryDirectory(prefix='fs003-output-') as d:
+    base=Path(d); exchange=base/'exchange';exchange.mkdir();repo=base/'repo';repo.mkdir()
+    guard=Mock();context=NativeOutput(base,'0'*40,base,guard,repo)
+    artifact=exchange/'artifact';published=repo/'artifact'
+    record={'identity':expected['identity'],'relationships':[],'payload_policy':'required'}
+    with patch('manage.package.create',return_value=artifact) as create_call, patch('manage.package.verify',return_value=record) as verify_call, patch('manage.repository.publish',return_value=published) as publish_call, patch('manage.repository.verify_repository',return_value={'packages':[]}) as verify_repo, patch('manage.repository.match_selected_records') as match:
+        assert manage_output(op,exchange,context)==published
+        assert __import__('json').loads((exchange/'selection.json').read_text())==expected
+        create_call.assert_called_once_with('sed',exchange)
+        verify_call.assert_called_once_with(artifact)
+        publish_call.assert_called_once_with('sed',repo,exchange)
+        verify_repo.assert_called_once_with(repo)
+        match.assert_called_once_with([],{'sed':(expected['identity'],[],'required')},require_all=True)
+        assert guard.call_count==2
 with TemporaryDirectory(prefix='fs003-package-') as d:
     base=Path(d);exchange=base/'exchange';payload=exchange/'payload';payload.mkdir(parents=True)
     target=payload/'usr/bin/sed';target.parent.mkdir(parents=True);target.write_bytes(b'example package data')

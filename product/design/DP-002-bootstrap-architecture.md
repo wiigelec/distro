@@ -23,9 +23,31 @@ Bootstrap implementation source resides under `product/src/build/bootstrap/`. Bo
 
 The Stage 1 command forms are specified below. Other Build CLI parameters and internal command syntax remain open. Locating Bootstrap within Build does not make it a fourth ongoing primary component.
 
+## Configuration and Coordination
+
+Bootstrap configures and coordinates Build to establish Distro's initial native construction capability. Bootstrap owns the selection and coordination of its construction stages and their required artifact handoffs. It does not implement independent package selection, source acquisition, source verification, recipe execution, or package-construction mechanisms.
+
+Each Bootstrap stage establishes an explicit construction request using the common configuration and execution contracts defined by DP-003. The request identifies the applicable package selections, execution environment, environment inputs, construction destination, output disposition, and verification requirements.
+
+Bootstrap consumes the verified outputs of preceding operations through established interfaces rather than relying on their private workspaces or incidental implementation state.
+
+Bootstrap should remain viable following extended periods of inactivity and compatible evolution of its supported foreign Linux host. Information discovered from that host shall be supplied through dynamic configuration rather than embedded in implementation source or fixed package recipes.
+
+Compatible changes to host package versions, available tool locations, selected upstream releases, and execution-derived filesystem contents should be accommodated through configuration. Changes to actual upstream construction behavior, package requirements, or construction mechanisms may require corresponding modifications to recipes, manifests, or implementation.
+
+This objective does not establish compatibility with arbitrary future foreign-host or upstream changes. Required compatibility, source verification, execution isolation, artifact integrity, and functional verification remain applicable.
+
 ## Shared Package Definitions and Selections
 
-Bootstrap uses Build's user-maintained package manifests, context-specific package lists, and Bash recipes, as established by DP-003. Manifests define package identity, source information, verification, and dependencies; lists select explicit versions (including dependency versions) and stage-appropriate recipes; recipes provide package-specific construction commands. Bootstrap is a special configuration of the same host-agnostic Build engine, not a separate package-building engine. Build invocation parameters select host execution for Stages 1A and 1B, or construction inside `distro-buildroot` for Stage 1C and normal publishable builds. Stage 1C selects a local Bootstrap artifact instead of the package server as the source for establishing `distro-buildroot`. The host may be a foreign Linux distribution or Distro itself. Bootstrap does not maintain separate package definitions or hardcode package-specific construction behavior in Build's application code.
+Bootstrap uses Build's authoritative package manifests, context-specific package selections, and Bash recipes, as established by DP-003.
+
+Manifests define package identity, source information, verification requirements, and dependencies. Package selection configuration establishes the requested packages, resolved versions, applicable source verification values, and stage-appropriate recipes. Recipes provide package-specific construction commands.
+
+Bootstrap may obtain resolved selections from explicit user-maintained configuration or from dynamic configuration resolution. Both forms supply the same construction contract. Bootstrap does not maintain a separate package-definition model or independently resolve package dependencies through stage-specific construction mechanisms.
+
+Bootstrap Stages 1A and 1B use controlled host execution. Stage 1C and normal publishable package construction use the common buildroot execution mode. Stage 1C selects a verified local Bootstrap artifact instead of repository packages as the source for establishing its initial buildroot environment. The host may be a foreign Linux distribution or Distro itself.
+
+The execution environment, its source, construction destination, and output disposition are established through explicit configuration. Bootstrap stage identity does not select an independent implementation of package construction.
 
 ## Stage 1 — `distro-chroot`
 
@@ -45,7 +67,7 @@ This boundary does not change the independent package staging, isolated producti
 ./product/scripts/build cross-toolchain --root /path/to/rootdir
 ```
 
-The `cross-toolchain` command selects host execution and the `cross-toolchain` package list. Build uses the shared manifests and selected list to identify package versions, acquire sources, and execute the selected Bash recipes. `--root` designates the Bootstrap workspace directory. The workspace contains `build/` for source extraction and compilation, `root/` for the installed `/` filesystem hierarchy, and `artifacts/` for archives of the installed filesystem. Build installs the cross-toolchain files into `root/` and archives the contents of `root/` into `artifacts/`. The archive, not the temporary build workspace, is the Stage 1A output consumed by Stage 1B. The archive format, filename, and detailed filesystem contents remain for subsequent Planning.
+The `cross-toolchain` command selects host execution and the `cross-toolchain` package list. Build resolves the selected list against the shared manifests and passes the resulting construction request to the common engine for source acquisition, verification, and execution of the selected Bash recipes. `--root` designates the Bootstrap workspace directory. The workspace contains `build/` for source extraction and compilation, `root/` for the installed `/` filesystem hierarchy, and `artifacts/` for archives of the installed filesystem. Build installs the cross-toolchain files into `root/` and archives the contents of `root/` into `artifacts/`. The archive, not the temporary build workspace, is the Stage 1A output consumed by Stage 1B. The archive format, filename, and detailed filesystem contents remain for subsequent Planning.
 
 Linux From Scratch (LFS) Chapter 5, *Compiling a Cross-Toolchain*, is the principal technical reference. The prototype is reference material, not package or implementation authority.
 

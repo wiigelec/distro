@@ -5,8 +5,8 @@ source:
   kind: local
   paths:
     - product/src/build/packages/distro-buildroot.yaml
-    - product/src/build/bootstrap/distro-buildroot/lists/distro-buildroot-metapackage.yaml
-    - product/src/build/bootstrap/distro-buildroot/recipes/distro-buildroot.sh
+    - product/src/build/lists/native-production.yaml
+    - product/src/build/recipes/distro-buildroot.sh
 build_tools: []
 build_link_dependencies: []
 runtime_dependencies:

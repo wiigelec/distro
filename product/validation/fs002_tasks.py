@@ -30,10 +30,16 @@ def invocation_selection_contract() -> bool:
     return _check('''
 import subprocess,sys
 from build.bootstrap.cross_toolchain import PACKAGES
-from build.bootstrap.cross_chroot import STAGE
-from build.selection import load_manifests,select_steps,SelectionError
+from build.bootstrap.cross_chroot import STAGE,stage_selection
+from build.selection import load_manifests,SelectionError
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
+from build.resolution import PrerequisiteProvider
+from build.construction import upstream_step
 m=load_manifests(PACKAGES)
-steps=select_steps(STAGE/'lists/cross-chroot.yaml',m,STAGE,imported={'binutils':'2.47'})
+tools=frozenset(t.name for t in load_host_policy().tools)
+provider=PrerequisiteProvider('binutils','2.47','imported','fixture')
+resolved=stage_selection(tools,(provider,))
+steps=tuple(upstream_step(o.selection) for o in resolved.operations)
 expected=[('bash','bash','5.3'),('coreutils','coreutils','9.10'),
  ('findutils','findutils','4.10.0'),('rsync','rsync','3.5.2'),('gzip','gzip','1.15'),
  ('m4','m4','1.4.21'),('bison','bison','3.8.2'),('python','python','3.13.11'),('sed','sed','4.10'),('grep','grep','3.12'),('gawk','gawk','5.4.0'),
@@ -47,19 +53,14 @@ assert all(not hasattr(v,'version') and not hasattr(v,'recipe') for v in m.value
 # The full list builds native Binutils before native GCC, so an empty imported
 # prerequisite map is valid for that list. Test actual missing dependency by
 # selecting GCC alone, with no earlier Binutils step and no imported capability.
-from tempfile import TemporaryDirectory
-from pathlib import Path
-import yaml
-with TemporaryDirectory(prefix='fs002-missing-dep-') as temp:
-    isolated_list=Path(temp)/'gcc-only.yaml'
-    original=yaml.safe_load((STAGE/'lists/cross-chroot.yaml').read_text())
-    isolated_list.write_text(yaml.safe_dump({'steps':[original['steps'][-1]]}))
-    try: select_steps(isolated_list,m,STAGE,imported={})
+from unittest.mock import patch
+from dataclasses import replace
+ops=tuple(o.selection for o in resolved.operations)
+with patch('build.bootstrap.cross_chroot.load_operations',return_value=(ops[-1],)):
+    try: stage_selection(tools)
     except SelectionError: pass
     else: raise AssertionError('GCC without Binutils prerequisite accepted')
-# A conflicting imported version must also fail, even when the selected list
-# contains a later native Binutils construction step.
-try: select_steps(STAGE/'lists/cross-chroot.yaml',m,STAGE,imported={'binutils':'2.46'})
+try: stage_selection(tools,(replace(provider,version='2.46'),))
 except SelectionError: pass
 else: raise AssertionError('mismatched imported Binutils version accepted')
 p=subprocess.run([sys.executable,'-B','-m','build.cli','cross-chroot','--help'],capture_output=True,text=True)
@@ -107,7 +108,9 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from types import SimpleNamespace
 from build.host_sandbox import recipe_command,run_recipe,SandboxError
-from build.bootstrap.cross_chroot import STAGE
+from build.bootstrap.cross_chroot import STAGE,stage_selection
+from build.host_requirements import load_host_policy, HostQualification, ToolObservation
+from build.resolution import PrerequisiteProvider
 from build.bootstrap import cross_chroot_construction as c
 from build.bootstrap import cross_chroot_handoff as h
 import subprocess
@@ -132,27 +135,34 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     work.mkdir(); root.mkdir(); (root/'existing').write_text('original')
     archive=parent/'cross-toolchain.tar.xz'; archive.write_bytes(b'input')
     marker=parent/'cross-toolchain.json'; marker.write_bytes(b'metadata')
-    steps=tuple(SimpleNamespace(id=n,name=n,version='1',recipe=STAGE/'recipes/bash.sh') for n in ('first','second'))
+    policy=load_host_policy()
+    qualified=HostQualification('Linux','x86_64','fixture','x86_64-fixture-linux',
+        tuple(ToolObservation(t.name,Path('/usr/bin')/t.command,'fixture',t.minimum) for t in policy.tools),
+        tuple((c,Path('/usr/bin')/c) for c in policy.required_commands))
+    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),))
+    expected=[o.selection.id for o in selection.operations]
     observed=[]
     def prepare(step,manifest,build,cache):
         source=build/'steps'/step.id/'source'; source.mkdir(parents=True); construction=source.parent/'build'; construction.mkdir(); return source,construction
     def recipe(build,installed,script,**kw):
         assert installed==root and build==work
         observed.append(kw['step_id']); (installed/'existing').write_text(kw['step_id'])
-    def verify(installed,verification):
-        assert (installed/'existing').read_text()=='second'; assert observed==['first','second']
-    with patch.object(c,'prepare_step',side_effect=prepare),patch.object(c,'run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
-        c.run_selected_recipes(base,dict.fromkeys(('first','second')),steps,parent_metadata={})
+    def verify(installed,verification,*,python_version):
+        assert python_version=='3.13.11'
+        assert (installed/'existing').read_text()==expected[-1]; assert observed==expected
+    with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
+        c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
         assert smoke.call_count==reloc.call_count==publish.call_count==1
     assert archive.read_bytes()==b'input' and marker.read_bytes()==b'metadata'
     assert not (base/'staging').exists()
     # A failed recipe must not reach verification or publication.
     import shutil
     shutil.rmtree(work/'sources'); shutil.rmtree(work/'steps')
-    with patch.object(c,'prepare_step',side_effect=prepare),patch.object(c,'run_recipe',side_effect=SandboxError('failed')),patch.object(c,'verify_native_root') as smoke,patch.object(h,'publish_cross_chroot') as publish:
-        try:c.run_selected_recipes(base,dict.fromkeys(('first','second')),steps,parent_metadata={})
+    with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=SandboxError('failed')) as execute,patch.object(c,'verify_native_root') as smoke,patch.object(h,'publish_cross_chroot') as publish:
+        try:c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
         except RuntimeError:pass
         else:raise AssertionError('failed recipe accepted')
+        execute.assert_called_once()
         assert not smoke.called and not publish.called
 ''')
 
@@ -172,6 +182,7 @@ for fragment in ('--unshare-net','--ro-bind','/bin/bash','smoke.c','smoke.cpp',
 assert '/usr/bin/rsync -a /verify/a.txt /verify/rsync-dest/' in smoke
 assert '/usr/bin/bison -o /verify/parser.c /verify/parser.y' in smoke
 assert '/usr/bin/python3 -I -c' in smoke
+assert 'sys.argv[1]' in smoke and 'python_version' in smoke and '(3,13,11)' not in smoke
 assert '/usr/bin/gzip -9n /verify/gzip-roundtrip.txt' in smoke
 assert '/usr/bin/gzip -dc /verify/gzip-roundtrip.txt.gz' in smoke
 assert {'/usr/bin/bash','/usr/bin/gcc','/usr/bin/g++','/verify/smoke-c','/verify/smoke-cpp'} <= set(elf.BINARIES)

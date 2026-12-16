@@ -12,6 +12,18 @@ Distro is a source-built Linux distribution. It provides the capabilities to pro
 
 This document establishes the initial product-level architecture. It intentionally leaves component internals, detailed interfaces, data formats, implementation choices, and development sequencing open for subsequent Design decomposition.
 
+## Configuration-Driven Implementation
+
+Product implementation modules define behavior and operate on explicit inputs. Each implementation module is conceptually a parameterized function with an established input and output contract.
+
+Static configuration establishes requirements, selections, and operational policy. Dynamic configuration supplies discovered, resolved, and execution-derived information. Implementation source shall not embed foreign-host-derived or execution-derived information that belongs in configuration.
+
+Configuration consumers shall not depend on undeclared configuration state or hidden dependencies on other implementation modules. Information produced by one operation and required by another shall be communicated through an explicit interface.
+
+Configuration does not replace implementation behavior. Configuration identifies the requirements, selections, parameters, and conditions under which established behavior is executed. Changes to those parameters should not require changes to the implementation that consumes them.
+
+This architectural principle does not require every internal function to read configuration files directly. Implementation modules may consume parameters derived from configuration through ordinary programming interfaces. Exact configuration representations and implementation interfaces remain for bounded Planning.
+
 ## Primary Components
 
 Distro has three primary components: **Build**, **Manage**, and **Install**.

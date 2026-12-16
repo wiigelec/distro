@@ -6,12 +6,29 @@ import argparse
 from pathlib import Path
 import sys
 
-from build.bootstrap.cross_toolchain import run_stage, selected_steps
-from build.bootstrap.cross_chroot import prepare_stage
-from build.native_production import run_package_production
 from build.native_closure import build_package
 from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
+
+
+def run_stage(root: Path):
+    from build.bootstrap.cross_toolchain import run_stage as execute
+    return execute(root)
+
+
+def stage_selection(capabilities):
+    from build.bootstrap.cross_toolchain import stage_selection as select
+    return select(capabilities)
+
+
+def prepare_stage(root: Path, archive: Path):
+    from build.bootstrap.cross_chroot import prepare_stage as execute
+    return execute(root, archive)
+
+
+def run_package_production(root: Path, archive: Path, publication: Path):
+    from build.native_production import run_package_production as execute
+    return execute(root, archive, publication)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,9 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_host:
             if sys.platform != "linux":
                 raise RuntimeError("Cross-toolchain construction requires a Linux host")
-            selected_steps()
-            qualify_host()
-            probe_bubblewrap()
+            qualified = qualify_host()
+            stage_selection(qualified.capabilities)
+            probe_bubblewrap(qualified)
             print("Cross-toolchain host preflight: PASS")
             return 0
         run_stage(args.root)
