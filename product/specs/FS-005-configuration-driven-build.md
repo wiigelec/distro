@@ -54,7 +54,6 @@ FS-005 shall realize Bootstrap as configuration and coordination of common Build
 
 ### FS-005-NR-011 — Independent Ordinary Production Configuration
 **Classification: B**
-**State: Inactive**
 
 Ordinary production shall resolve its package, source, recipe and environment selections without Bootstrap-specific lists, recipes, modules, temporary filesystem artifacts or construction records. It shall use the same common construction engine and verified Manage-installed provider, preserving FS-004-NR-012/018 and existing publication and reuse obligations. Demonstrate production with Bootstrap-specific inputs unavailable.
 
@@ -65,7 +64,6 @@ FS-005 shall preserve all applicable active FS-001 through FS-004 obligations, i
 
 ### FS-005-NR-013 — Regression and Configuration Variation Evidence
 **Classification: B**
-**State: Inactive**
 
 At the FS-005 candidate revision, produce new complete clean qualified-host Stage 1 regression evidence without publication reuse and independent ordinary production evidence satisfying the controlling FS-001/002 handoff and FS-004-NR-013/018/019 completion obligations. Record resolved selections, qualified host observations, input/output identities and verification results. Demonstrate configuration variation without modifying generic implementation using valid controlled selections and applicable negative cases; distinguish fixture evidence from full qualified-host functional evidence and preserve historical records.
 
