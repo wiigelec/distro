@@ -205,11 +205,14 @@ def run_stage(root: Path):
     installed.mkdir()
     cache = build / "sources"
     cache.mkdir()
+    def verify_completed() -> None:
+        print("[cross-toolchain] Functional verification", flush=True)
+        verify_cross_toolchain(build, installed, target=TARGET)
+
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'fresh', 'shared-root', 'archive',
-                                  qualified_host=qualified))
-    print("[cross-toolchain] Functional verification", flush=True)
-    verify_cross_toolchain(build, installed, target=TARGET)
+                                  qualified_host=qualified,
+                                  verify_host_output=verify_completed))
     print(f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)", flush=True)
     print("[cross-toolchain] Archiving and relocation verification", flush=True)
     published = publish_archive(root, installed, target=TARGET, steps=steps,

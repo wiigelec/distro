@@ -317,14 +317,18 @@ def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
     cache.mkdir(exist_ok=False)
     jobs = _host_jobs()
     print(f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}", flush=True)
+    verification = workspace / "verification"
+
+    def verify_completed() -> None:
+        verification.mkdir()
+        print("[cross-chroot] Verifying completed native tools", flush=True)
+        verify_native_binutils_structure(installed)
+        verify_native_root(installed, verification, python_version=python_version)
+
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'imported', 'shared-root', 'archive',
-                                  qualified_host=qualified))
-    verification = workspace / "verification"
-    verification.mkdir()
-    print("[cross-chroot] Verifying completed native tools", flush=True)
-    verify_native_binutils_structure(installed)
-    verify_native_root(installed, verification, python_version=python_version)
+                                  qualified_host=qualified,
+                                  verify_host_output=verify_completed))
     print("[cross-chroot] Verifying independent archive restoration", flush=True)
     verify_native_relocation(installed, verification, python_version=python_version)
     from build.bootstrap.cross_chroot_handoff import publish_cross_chroot

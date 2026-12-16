@@ -1,13 +1,15 @@
 """Common construction lifecycle foundation for resolved Build requests.
 
-Host and native operations share one resolved lifecycle. Host stage handoff
-verification remains mandatory in its coordinator. Native outputs use Manage
-and independently verify the provider and staged payload.
+Host and native operations share one resolved lifecycle. Host construction
+requires a maintained completion check before returning to its coordinator.
+Archive handoff verification and publication remain in the coordinator.
+Native outputs use Manage and independently verify the provider and staged payload.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 import re
 import time
 
@@ -34,6 +36,9 @@ class ConstructionRequest:
     output: str
     native: NativeOutput | None = None
     qualified_host: HostQualification | None = None
+    # Maintained coordinator capability, bound to the selected verification inputs.
+    # Never supplied by user configuration or interpreted as a verification result.
+    verify_host_output: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -67,13 +72,16 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
 
     Coordinators authenticate the root and selected source authority before entry.
     Native mode requires a maintained provider re-verification capability; a label
-    alone is not evidence. Host mode cannot publish a stage artifact.
+    alone is not evidence. Host mode must complete its functional verification
+    before returning; it cannot publish a stage artifact.
     """
     native = request.execution == 'native'
     if native:
         if ((request.destination, request.output) != ('staged', 'package') or
                 request.provider not in ('imported', 'installed') or
                 not isinstance(request.native, NativeOutput) or
+                request.qualified_host is not None or
+                request.verify_host_output is not None or
                 not callable(request.native.verify_provider) or
                 type(request.native.reuse_publication) is not bool or
                 (request.native.reuse_publication and request.native.publication is None)):
@@ -81,7 +89,8 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
     elif ((request.execution, request.destination, request.output) !=
             ('host', 'shared-root', 'archive') or request.provider not in ('fresh', 'imported')
             or request.native is not None
-            or not isinstance(request.qualified_host, HostQualification)):
+            or not isinstance(request.qualified_host, HostQualification)
+            or not callable(request.verify_host_output)):
         raise SelectionError('unsupported construction parameter combination')
     if (type(request.jobs) is not int or request.jobs < 1 or
             not isinstance(request.target, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', request.target)):
@@ -222,4 +231,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             raise RuntimeError(f'{op.id} failed: {exc}') from exc
         print(f"{prefix}: Operation complete ({time.monotonic()-started:.1f}s)", flush=True)
         completed.append(CompletedOperation(op.id, op.source.package, op.source.version, source, work, artifact))
+    if not native:
+        # A failed required functional check propagates before handoff publication.
+        request.verify_host_output()
     return tuple(completed)
