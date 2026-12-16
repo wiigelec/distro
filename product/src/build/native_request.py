@@ -37,7 +37,7 @@ def load_native_request(repository: Path, revision: str) -> NativeRequest:
     for op in operations:
         name = op.source.package
         manifest = manifests[name]
-        if name in names or op.id != name:
+        if name in names:
             raise SelectionError('ambiguous native package operation identity')
         names.add(name)
         if set(s.name for s in op.supplements) != set(manifest.supplements):
@@ -69,7 +69,11 @@ def resolve_native_request(request: NativeRequest, *, providers: tuple[Prerequis
     """Resolve the explicit collection, or exactly one ordinary package."""
     if package is None:
         operations = request.operations
-        after = {'distro-buildroot': tuple(o.id for o in operations if o.id != 'distro-buildroot')}
+        meta_ids = tuple(o.id for o in operations if o.source.package == 'distro-buildroot')
+        if len(meta_ids) != 1:
+            raise SelectionError('missing or ambiguous metapackage operation')
+        meta_id, = meta_ids
+        after = {meta_id: tuple(o.id for o in operations if o.id != meta_id)}
     else:
         operations = tuple(o for o in request.operations if o.source.package == package)
         after = None

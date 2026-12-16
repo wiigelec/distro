@@ -123,6 +123,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             raise SelectionError('ambiguous selected package identity')
     # Validate the entire operation sequence before recipe execution.
     seen = set()
+    published_names = set()
     for resolved in request.selection.operations:
         op, manifest = resolved.selection, resolved.manifest
         if (not _name(op.id) or not _name(op.source.package) or not _version(op.source.version)
@@ -135,12 +136,13 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         elif not native or manifest.source.kind != 'local' or op.source.checksum is not None or op.supplements:
             raise SelectionError('invalid local construction source')
         if native:
-            if (op.id != op.source.package or op.output.architecture != 'x86_64' or
+            if (op.source.package in published_names or op.output.architecture != 'x86_64' or
                     type(op.output.revision) is not int or op.output.revision < 1 or
                     op.output.payload_policy not in ('required', 'empty') or
                     identities.get(op.source.package) != PackageIdentity(op.source.package, op.source.version,
                                                                          op.output.architecture, op.output.revision)):
                 raise SelectionError('invalid native output identity or policy')
+            published_names.add(op.source.package)
             names = [i.name for i in resolved.installed_relationships]
             if (names != sorted(set(names)) or op.source.package in names or
                     any(identities.get(i.name) != i for i in resolved.installed_relationships) or
@@ -175,7 +177,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         from manage.repository import verified_publication_records, match_selected_records
         for resolved in request.selection.operations:
             record = selection_record(resolved)
-            wanted[resolved.selection.id] = (record['identity'], record['relationships'],
+            wanted[resolved.selection.source.package] = (record['identity'], record['relationships'],
                                              record.get('payload_policy', 'required'))
         if context.reuse_publication:
             matched = match_selected_records(verified_publication_records(context.publication), wanted)
@@ -190,12 +192,12 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             if native:
                 context.verify_provider()
                 verify_recipe(resolved, context)
-                if op.id in matched:
+                if op.source.package in matched:
                     from manage.repository import match_selected_records, verified_publication_records
                     current = match_selected_records(
                         verified_publication_records(context.publication),
-                        {op.id: wanted[op.id]}, require_all=True)
-                    artifact = context.publication / 'artifacts' / current[op.id]['artifact']['filename']
+                        {op.source.package: wanted[op.source.package]}, require_all=True)
+                    artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
                     print(f'{prefix}: Reusing Manage-verified publication', flush=True)
                     completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
                                                         None, None, artifact, True))

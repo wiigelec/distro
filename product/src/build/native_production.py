@@ -77,7 +77,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     all_selections = {}
     for operation in plan.selection.operations:
         record = selection_record(operation)
-        all_selections[operation.selection.id] = (
+        all_selections[operation.selection.source.package] = (
             record['identity'], record['relationships'], record.get('payload_policy', 'required'))
     match_selected_records(records, all_selections)
     if not publication.exists():
