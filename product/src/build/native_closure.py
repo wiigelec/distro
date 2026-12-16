@@ -11,84 +11,21 @@ import subprocess
 import sys
 
 from build.host_resources import host_jobs as _host_jobs
-from build.local_provenance import verify_local_source
-from build.native_catalog import load_native_catalog
 from build.native_collection_controller import produce_one_native_package
 from build.native_managed_provider import authenticate_installed_buildroot
-from build.native_manifest import load_native_manifests
 from build.native_package_execution import NativePackageStep
-from build.native_recipe_bindings import CATALOG, verify_native_recipe_revision
 from build.native_sandbox import _mountpoint
-from build.selection import Source, Step, SelectionError, load_manifests
-from manage.repository import verify_repository, verified_publication_records, match_selected_records
+from build.selection import SelectionError
+from build.native_request import load_native_request, repository_selections, resolve_installed_request
+from build.construction import upstream_step
+from manage.repository import verify_repository, verified_publication_records, match_selected_records, repository_index_digest
 
 META_NAME = 'distro-buildroot'
-META_VERSION = '1'
-META_SELECTION = Path('product/src/build/bootstrap/distro-buildroot/lists/distro-buildroot-metapackage.yaml')
-META_MANIFEST = Path('product/src/build/packages/distro-buildroot.yaml')
-META_RECIPE = Path('product/src/build/bootstrap/distro-buildroot/recipes/distro-buildroot.sh')
 
 
 def _run_manage(manage: Path, *args: str) -> None:
     subprocess.run([sys.executable, str(manage), *args], check=True,
                    env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
-
-
-def _validated_selection(source: Path, revision: str) -> tuple[dict, dict, dict]:
-    """Bind metapackage source and exact package versions to selected Git."""
-    manifests = load_manifests(source / 'product/src/build/packages')
-    meta = manifests.get(META_NAME)
-    if meta is None or meta.source.kind != 'local':
-        raise SelectionError('missing local-source buildroot metapackage manifest')
-    if meta.build_tools or meta.build_link_dependencies or meta.dependencies:
-        raise SelectionError('metapackage cannot require construction tools or legacy dependencies')
-    items = load_native_catalog(source / META_SELECTION)
-    if (len(items) != 1 or items[0].name != META_NAME or items[0].version != META_VERSION
-            or items[0].kind != 'local' or items[0].payload_policy != 'empty'
-            or source / META_SELECTION.parent.parent / items[0].recipe != source / META_RECIPE):
-        raise SelectionError('invalid explicit metapackage version/kind selection')
-    expected_paths = {META_MANIFEST.as_posix(), META_RECIPE.as_posix(), META_SELECTION.as_posix()}
-    if set(meta.source.paths) != expected_paths:
-        raise SelectionError('metapackage source provenance must cover manifest, list and recipe')
-    verify_local_source(Source('', 'git-tree', 'local', tuple(sorted(expected_paths))),
-                        source, revision)
-    selected = {item.name: item.version for item in load_native_catalog(CATALOG)}
-    required = tuple(meta.runtime_dependencies)
-    if len(required) != len(set(required)) or set(required) != set(selected):
-        raise SelectionError('metapackage manifest must explicitly select every native payload')
-    native_manifests = load_native_manifests()
-    expected = {}
-    for name in selected:
-        item = native_manifests[name]
-        if item.dependencies:
-            raise SelectionError(f'{name}: legacy dependencies not classified')
-        needs = set(item.build_link_dependencies) | set(item.runtime_dependencies)
-        if name in needs or not needs.issubset(selected):
-            raise SelectionError(f'{name}: invalid installed requirements')
-        expected[name] = [{'name': dep, 'version': selected[dep]} for dep in sorted(needs)]
-    relationships = [{'name': name, 'version': selected[name]} for name in sorted(required)]
-    return selected, expected, {'schema_version': 1,
-        'identity': {'name': META_NAME, 'version': META_VERSION,
-                     'architecture': 'x86_64', 'revision': 1},
-        'relationships': relationships}
-
-
-def _payload_selections(selected: dict, expected: dict) -> dict:
-    policies = {item.name: item.payload_policy for item in load_native_catalog(CATALOG)}
-    return {name: ({'name': name, 'version': version, 'architecture': 'x86_64',
-                    'revision': 1}, expected[name], policies[name])
-            for name, version in selected.items()}
-
-
-def _verify_repository_selection(repository: Path, selected: dict,
-                                 expected: dict, metapackage: dict) -> bool:
-    selections = _payload_selections(selected, expected)
-    meta_name = metapackage['identity']['name']
-    selections[meta_name] = (metapackage['identity'], metapackage['relationships'], 'empty')
-    matched = match_selected_records(verify_repository(repository)['packages'], selections)
-    if not set(selected).issubset(matched):
-        raise SelectionError('missing selected native payload artifact')
-    return meta_name in matched
 
 
 def _real_directory(path: Path, *, empty: bool = False) -> Path:
@@ -128,28 +65,17 @@ def build_package(package: str, workspace: Path, repository: Path,
     revision = subprocess.check_output(
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
-    selected, expected, meta = _validated_selection(source, revision)
-    if package not in selected:
+    request = load_native_request(source, revision)
+    selections = repository_selections(request)
+    if package not in selections or package == META_NAME:
         raise SelectionError(f'unselected native package: {package}')
-    if not _verify_repository_selection(repository, selected, expected, meta):
-        raise SelectionError('input repository is missing published distro-buildroot metapackage')
-    expected_identity = {'name': package, 'version': selected[package],
-                         'architecture': 'x86_64', 'revision': 1}
-    expected_relationships = expected[package]
-    # Authenticate selected configuration and recipes even on verified reuse.
-    bindings = [b for b in verify_native_recipe_revision(source, revision)
-                if b.name == package and b.version == selected[package]]
-    if len(bindings) != 1:
-        raise SelectionError('missing or ambiguous selected native recipe')
-    binding = bindings[0]
-    catalog = {s.name: s for s in load_native_catalog(CATALOG)}
-    choice = catalog[package]
-    if binding.checksum != choice.checksum:
-        raise SelectionError('production recipe binding checksum mismatch')
-    wanted = {package: (expected_identity, expected_relationships, choice.payload_policy)}
+    match_selected_records(verify_repository(repository)['packages'], selections, require_all=True)
+    input_digest = repository_index_digest(repository)
+    wanted = {package: selections[package]}
+    expected_identity = selections[package][0]
     if match_selected_records(published, wanted):
-        print(f'[build] Skipping verified {package} {selected[package]} r1 in --publish',
-              flush=True)
+        print(f'[build] Skipping verified {package} {expected_identity["version"]} '
+              f'r{expected_identity["revision"]} in --publish', flush=True)
         return
 
     # No workspace mutation is permitted for an existing verified output.
@@ -168,38 +94,33 @@ def build_package(package: str, workspace: Path, repository: Path,
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
     initial = authenticate_installed_buildroot(installed, repository)
-    expected_ids = {(n, v, 'x86_64', 1) for n, v in selected.items()}
-    ident = meta['identity']
-    expected_ids.add((ident['name'], ident['version'], ident['architecture'], ident['revision']))
-    if set(initial.identities) != expected_ids:
-        raise SelectionError('installed managed closure does not match source selection')
-    relationships = tuple((item['name'], item['version']) for item in expected_relationships)
-    if choice.kind == 'local':
-        source_step = None
-    elif choice.kind == 'upstream':
-        source_step = Step(package, package, selected[package], binding.recipe,
-                           binding.checksum,
-                           choice.supplements)
-    else:
-        raise SelectionError('unsupported selected source kind')
-    step = NativePackageStep(source_step, package, selected[package], binding.recipe,
-                             relationships, choice.kind, choice.payload_policy)
+    if repository_index_digest(repository) != input_digest:
+        raise SelectionError('input repository changed during provider installation')
+    resolved = resolve_installed_request(request, initial, evidence=input_digest, package=package)
+    operation, = resolved.operations
+    choice = operation.selection
+    # Transitional adapter: Batch 3B replaces the remaining legacy executor.
+    kind = operation.manifest.source.kind
+    source_step = upstream_step(choice) if kind == 'upstream' else None
+    step = NativePackageStep(source_step, package, choice.source.version, choice.recipe,
+                             tuple((i.name, i.version) for i in operation.installed_relationships),
+                             kind, choice.output.payload_policy)
     package_workspace = workspace / 'packages' / package
     package_workspace.mkdir(parents=True)
 
     def before_publication() -> None:
         after = authenticate_installed_buildroot(installed, repository)
-        if after.identities != initial.identities or after.root != initial.root:
+        if (after != initial or repository_index_digest(repository) != input_digest):
             raise SelectionError('Manage-installed provider changed during production')
 
     produce_one_native_package(
         step, workspace=package_workspace, repository_root=publication,
         selected_provider=installed, source_repository=source,
-        manage=manage, jobs=_host_jobs(), revision=1,
+        manage=manage, jobs=_host_jobs(), revision=choice.output.revision,
         before_publish=before_publication)
     match_selected_records(verify_repository(publication)['packages'], wanted,
                            require_all=True)
-    print(f'[build] Published independently produced {package} {selected[package]} r1',
+    print(f'[build] Published independently produced {package} {choice.source.version} r{choice.output.revision}',
           flush=True)
     print('[build] Native package publication verified; repository Acceptance remains separate',
           flush=True)

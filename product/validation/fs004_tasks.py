@@ -67,6 +67,32 @@ for field in ('runtime_dependencies','build_tools'):
     # Sed needs filesystem at runtime; for construction explicitly add the reverse edge.
     if field=='build_tools':changed['sed']=replace(manifest['sed'],build_tools=('filesystem',))
     rejects(lambda:resolve_native_dependencies(VERSIONS,changed,imported=imported))
+from pathlib import Path
+from types import SimpleNamespace
+from build.configuration import load_source_catalog, load_operations
+from build.selection import load_manifests
+from build.native_request import NativeRequest, repository_selections, resolve_installed_request
+from build.resolution import PackageIdentity
+build=Path('product/src/build').resolve()
+all_manifests=load_manifests(build/'packages')
+ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
+ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
+request=NativeRequest(ops,all_manifests,ids,'0'*40)
+records=repository_selections(request)
+assert set(records)==set(VERSIONS)|{'distro-buildroot'}
+for name in VERSIONS:
+    ident,relations,policy=records[name]
+    assert ident==dict(name=name,version=VERSIONS[name],architecture='x86_64',revision=1)
+    assert relations==[dict(name=n,version=v) for n,v in plan.installed_relationships[name]]
+    assert policy=='required'
+installed=tuple((i.name,i.version,i.architecture,i.revision) for i in ids)
+resolved=resolve_installed_request(request,SimpleNamespace(identities=installed),evidence='a'*64,package='sed')
+operation,=resolved.operations
+assert operation.selection.id=='sed'
+assert all(p.origin=='installed' and p.reference=='a'*64 for p in operation.prerequisites)
+assert [(i.name,i.version) for i in operation.installed_relationships]==list(plan.installed_relationships['sed'])
+rejects(lambda:resolve_installed_request(request,SimpleNamespace(identities=installed[:-1]),evidence='a'*64,package='sed'))
+rejects(lambda:resolve_installed_request(request,SimpleNamespace(identities=installed+(installed[0],)),evidence='a'*64,package='sed'))
 ''')
 
 

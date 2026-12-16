@@ -7,7 +7,7 @@ from types import MappingProxyType
 from build.configuration import OperationSelection, load_operations, load_source_catalog
 from build.selection import Manifest, Source, SelectionError, load_manifests
 from build.local_provenance import verify_local_source
-from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection
+from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection, resolve_installed_graph
 
 
 @dataclass(frozen=True)
@@ -77,3 +77,24 @@ def resolve_native_request(request: NativeRequest, *, providers: tuple[Prerequis
             raise SelectionError('ordinary construction requires a selected package and installed providers')
     return resolve_selection(operations, request.manifests, ordering='dependency',
                              identities=request.identities, providers=providers, after=after)
+
+
+def repository_selections(request: NativeRequest) -> dict:
+    """Expected Manage records, not evidence of an installed provider."""
+    _, relationships = resolve_installed_graph(request.identities, request.manifests)
+    return {op.source.package: (
+        {'name': op.source.package, 'version': op.source.version,
+         'architecture': op.output.architecture, 'revision': op.output.revision},
+        [{'name': i.name, 'version': i.version} for i in relationships[op.source.package]],
+        op.output.payload_policy) for op in request.operations}
+
+
+def resolve_installed_request(request: NativeRequest, installation, *,
+                              evidence: str, package: str):
+    """Consume identities returned by the authenticated Manage installation gate."""
+    identities = tuple(PackageIdentity(*i) for i in installation.identities)
+    if len(identities) != len(request.identities) or set(identities) != set(request.identities):
+        raise SelectionError('installed managed closure does not match source selection')
+    providers = tuple(PrerequisiteProvider(i.name, i.version, 'installed', evidence, i)
+                      for i in identities)
+    return resolve_native_request(request, providers=providers, package=package)

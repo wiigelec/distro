@@ -82,6 +82,26 @@ def _identity_valid(identity, manifests):
             and identity.revision > 0)
 
 
+def resolve_installed_graph(identities: tuple[PackageIdentity, ...], manifests: Mapping[str, Manifest]):
+    """Resolve exact installed identities and relationships without provider claims."""
+    exact = {}
+    for identity in identities:
+        if not _identity_valid(identity, manifests) or identity.name in exact:
+            raise SelectionError('invalid or ambiguous installed identity')
+        exact[identity.name] = identity
+    graph = {}
+    for name in exact:
+        _, link, runtime = _categories(manifests[name])
+        needs = set(link) | set(runtime)
+        if name in needs or not needs.issubset(exact):
+            raise SelectionError('missing or self-referential installed prerequisite: ' + name)
+        graph[name] = needs
+    order = tuple(exact[n] for n in _order(graph))
+    relationships = {name: tuple(exact[n] for n in sorted(needs))
+                     for name, needs in graph.items()}
+    return order, relationships
+
+
 def resolve_selection(operations: tuple[OperationSelection, ...],
                       manifests: Mapping[str, Manifest], *, ordering: str,
                       providers: tuple[PrerequisiteProvider, ...] = (),
@@ -116,11 +136,8 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
         by_name.setdefault(name, []).append(op.id)
     if native and any(len(ids) != 1 for ids in by_name.values()):
         raise SelectionError('ambiguous publishable construction provider')
-    exact = {}
-    for identity in identities:
-        if not _identity_valid(identity, manifests) or identity.name in exact:
-            raise SelectionError('invalid or ambiguous installed identity')
-        exact[identity.name] = identity
+    installed_order, installed_relationships = resolve_installed_graph(identities, manifests)
+    exact = {identity.name: identity for identity in installed_order}
     if native:
         for op in operations:
             name = op.source.package
@@ -149,14 +166,6 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
             if sid not in graph or any(dep not in graph or dep == sid for dep in deps):
                 raise SelectionError('invalid explicit operation ordering constraint')
             graph[sid].update(deps)
-    install_graph = {name: set() for name in exact}
-    if native:
-        for name in exact:
-            _, link, runtime = _categories(manifests[name])
-            needs = set(link) | set(runtime)
-            if name in needs or not needs.issubset(exact):
-                raise SelectionError('missing or self-referential installed prerequisite: ' + name)
-            install_graph[name].update(needs)
     resolved = {}
     prior = {}
     for op in operations:
@@ -187,7 +196,7 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
             else:
                 raise SelectionError('missing or ambiguous construction prerequisite: ' + dep)
         prior[name] = op.id
-        relationships = tuple(exact[d] for d in sorted(install_graph[name])) if native else ()
+        relationships = installed_relationships[name] if native else ()
         resolved[op.id] = ResolvedOperation(op, m, tuple(bindings), relationships)
     if native:
         sequence = _order(graph)
@@ -199,4 +208,4 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
                 raise SelectionError('prescribed order violates prerequisites')
             seen.add(sid)
     return ResolvedSelection(tuple(resolved[sid] for sid in sequence),
-                             tuple(exact[n] for n in _order(install_graph)))
+                             installed_order)
