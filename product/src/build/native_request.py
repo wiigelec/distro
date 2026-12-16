@@ -42,7 +42,7 @@ def load_native_request(repository: Path, revision: str) -> NativeRequest:
         names.add(name)
         if set(s.name for s in op.supplements) != set(manifest.supplements):
             raise SelectionError('native supplementary source selection mismatch: ' + name)
-        if not op.recipe.is_relative_to(build / 'bootstrap/distro-buildroot/recipes'):
+        if not op.recipe.is_relative_to(build / 'recipes'):
             raise SelectionError('native recipe outside maintained context')
         if not op.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\n') or b'\x00' in op.recipe.read_bytes():
             raise SelectionError('invalid native Bash recipe source')

@@ -12,9 +12,9 @@ from build.selection import Source, SelectionError, load_manifests
 from build.native_catalog import load_native_catalog
 from build.local_provenance import verify_local_source
 
-STAGE = Path(__file__).resolve().parent / 'bootstrap/distro-buildroot'
+STAGE = Path(__file__).resolve().parent
 PACKAGES = Path(__file__).resolve().parent / 'packages'
-CATALOG = STAGE / 'lists/native-sources.yaml'
+CATALOG = STAGE / 'bootstrap/distro-buildroot/lists/native-sources.yaml'
 
 @dataclass(frozen=True)
 class NativeRecipeBinding:
@@ -26,10 +26,11 @@ class NativeRecipeBinding:
 
 
 def inspect_native_recipe_bindings(*, stage: Path = STAGE,
-                                   packages: Path = PACKAGES) -> tuple[NativeRecipeBinding, ...]:
+                                   packages: Path = PACKAGES,
+                                   catalog: Path = CATALOG) -> tuple[NativeRecipeBinding, ...]:
     """Resolve exact static bindings; this cannot launch the Build controller."""
     stage, packages = Path(stage), Path(packages)
-    selected = load_native_catalog(stage / 'lists/native-sources.yaml')
+    selected = load_native_catalog(catalog)
     manifests = load_manifests(packages)
     bindings = []
     for item in selected:

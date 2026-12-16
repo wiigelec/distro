@@ -4,7 +4,7 @@ source:
   kind: local
   paths:
     - product/src/build/packages/filesystem.yaml
-    - product/src/build/bootstrap/distro-buildroot/recipes/filesystem.sh
+    - product/src/build/recipes/filesystem.sh
 build_tools: []
 build_link_dependencies: []
 runtime_dependencies: []

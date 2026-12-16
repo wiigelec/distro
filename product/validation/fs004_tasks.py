@@ -41,7 +41,9 @@ assert {p.name for p in catalog if p.kind=='local'}=={'filesystem'}
 assert all(p.checksum and len(p.checksum)==64 for p in catalog if p.kind=='upstream')
 bindings=inspect_native_recipe_bindings()
 assert {(b.name,b.version,b.checksum) for b in bindings}=={(p.name,p.version,p.checksum) for p in catalog}
+from pathlib import Path
 assert all(b.recipe.name==b.name+'.sh' for b in bindings)
+assert all(b.recipe.parent==Path('product/src/build/recipes').resolve() for b in bindings)
 manifest=load_native_manifests()
 imported={n:VERSIONS[n] for n in ('gcc','make','bash','binutils')}
 plan=plan_selected_native_dependencies(imported=imported)
@@ -76,6 +78,8 @@ from build.resolution import PackageIdentity
 build=Path('product/src/build').resolve()
 all_manifests=load_manifests(build/'packages')
 ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
+assert len(ops)==20 and all(o.recipe.parent==build/'recipes' for o in ops)
+assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
 ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
 request=NativeRequest(ops,all_manifests,ids,'0'*40)
 records=repository_selections(request)
