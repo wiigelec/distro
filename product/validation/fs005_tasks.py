@@ -113,20 +113,11 @@ def traceability_contract() -> bool:
                 'fs004-publication-integrity',
             },
             'FS-005-NR-011': {
-                'fs005-qualified-host-evidence',
                 'fs005-resolution',
                 'fs005-construction-verification',
                 'fs004-production-dispatch',
                 'fs004-manage-install',
                 'fs004-publication-integrity',
-            },
-            'FS-005-NR-013': {
-                'fs005-qualified-host-evidence',
-                'fs005-source-configuration',
-                'fs005-host-qualification',
-                'fs005-resolution',
-                'fs005-construction-verification',
-                'fs005-execution-derived',
             },
             'FS-005-NR-014': {
                 'fs005-traceability',

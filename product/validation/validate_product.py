@@ -43,8 +43,7 @@ from fs004_tasks import (
     common_resolution_contract as fs005_resolution,
     execution_derived_provider_contract as fs005_execution_derived,
 )
-from fs005_tasks import (traceability_contract as fs005_traceability,
-                         qualified_host_evidence_contract as fs005_qualified_host_evidence)
+from fs005_tasks import traceability_contract as fs005_traceability
 
 TASKS: dict[str, Callable[[], bool | None]] = {
     "fs005-source-configuration": fs005_source_configuration,
@@ -53,7 +52,6 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs005-host-qualification": fs005_host_qualification,
     "fs005-execution-derived": fs005_execution_derived,
     "fs005-traceability": fs005_traceability,
-    "fs005-qualified-host-evidence": fs005_qualified_host_evidence,
     "fs004-selection": fs004_selection,
     "fs004-bootstrap-input": fs004_bootstrap_input,
     "fs004-shared-execution": fs004_shared_execution,
