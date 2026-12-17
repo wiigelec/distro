@@ -3,6 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from build.discovery import DiscoveryPolicy
 import re
 
 class SelectionError(ValueError):
@@ -19,8 +23,21 @@ def _yaml(path: Path):
     except ImportError as e:
         raise SelectionError("PyYAML is required for YAML manifests/lists") from e
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as e:
+        class UniqueLoader(yaml.SafeLoader):
+            pass
+
+        def unique_mapping(loader, node):
+            result = {}
+            for key_node, value_node in node.value:
+                key = loader.construct_object(key_node, deep=True)
+                if not isinstance(key, str) or key in result:
+                    raise SelectionError("non-string or duplicate YAML key")
+                result[key] = loader.construct_object(value_node, deep=True)
+            return result
+
+        UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueLoader)
+    except (OSError, UnicodeError, yaml.YAMLError) as e:
         raise SelectionError(f"invalid YAML {path}: {e}") from e
     if not isinstance(data, dict):
         raise SelectionError(f"expected mapping in {path}")
@@ -48,6 +65,7 @@ class Source:
     # no fabricated upstream URL and require separate immutable Git validation.
     kind: str = "upstream"
     paths: tuple[str, ...] = ()
+    discovery: DiscoveryPolicy | None = None
 
 
 @dataclass(frozen=True)
@@ -95,12 +113,14 @@ def _source(d):
         ) or len(set(paths)) != len(paths):
             raise SelectionError("invalid repository-local source paths")
         return Source("", "git-tree", "local", tuple(paths))
-    _keys(d, {"url", "verification"})
+    _keys(d, {"url", "verification"}, {"discovery"})
     if not isinstance(d["url"], str) or not d["url"].startswith("https://") or "{" in d["url"].replace("{version}", "") or "}" in d["url"].replace("{version}", ""):
         raise SelectionError("source URL must be a single HTTPS template with optional {version}")
     if d["verification"] != "sha256":
         raise SelectionError("unsupported source verification scheme")
-    return Source(d["url"], d["verification"])
+    from build.discovery import load_discovery_policy
+    discovery = load_discovery_policy(d["discovery"]) if "discovery" in d else None
+    return Source(d["url"], d["verification"], discovery=discovery)
 
 
 def load_manifests(directory: Path) -> dict[str, Manifest]:
