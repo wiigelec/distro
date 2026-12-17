@@ -2,39 +2,41 @@
 
 ## Objective and baseline
 
-Realize issue #27 using reviewed Design `c9837357ea042360e7f874b136ec5e1e48de6a7a` and FS-005's accepted common engine. Preserve the twenty native identities, ordered cross-toolchain/cross-chroot operations, native dependency closure, recipes, output architecture/revisions and payload policy. Use actual configuration inventory rather than prototype inventories. The prototype at `bf613c13a95b1d7c832367441998c71a529ee9d4` is a technical reference only: adapt installed inventory, version parsing, upstream verification and frozen selection concepts, not its parallel manifest, dependency resolver or source-lock subsystem.
+Realize issue #27 using reviewed Design `c5eb249b3a38a4ec6b2ab34fa244575f29f05e53` and FS-005's accepted common engine. Preserve the twenty native identities, ordered cross-toolchain/cross-chroot operations, native dependency closure, recipes, output architecture/revisions and payload policy. Use actual configuration inventory rather than prototype inventories. The prototype at `bf613c13a95b1d7c832367441998c71a529ee9d4` is a technical reference only: adapt installed inventory, version parsing, upstream verification and frozen selection concepts, not its parallel manifest, dependency resolver or source-lock subsystem.
 
 ## Source inventory and discovery qualification
 
-Before implementing package discovery configuration, inventory every selected manifest and supplement, the actual installed Arch observations on the qualified host, exact upstream archive names and authoritative verification endpoints. Establish and review a concrete source-by-source matrix with observed version, normalization, selected archive, verification method, trust material and verification evidence. The following is the initial mapping inventory, not evidence that the host or endpoints currently satisfy it.
+The installed inventory and exploratory probes establish the following observed correspondence and implementation targets. These observations are qualification evidence, not maintained release pins. All 21 external archives were acquired and repeated digests matched; probe results are not final trust approval or clean construction evidence.
 
-| Distro source | Candidate installed counterpart | Initial normalization consideration |
-| --- | --- | --- |
-| bash | bash | base release versus patchlevel |
-| binutils | binutils | exact or configured release correspondence |
-| bison | bison | exact |
-| coreutils | coreutils | exact |
-| diffutils | diffutils | exact |
-| findutils | findutils | exact |
-| gawk | gawk | exact |
-| gcc | gcc | release train versus snapshot |
-| glibc | glibc | release versus snapshot |
-| grep | grep | exact |
-| gzip | gzip | exact |
-| linux-headers | linux-api-headers | upstream kernel release; verify counterpart |
-| m4 | m4 | exact |
-| make | make | exact |
-| python | python | exact |
-| rsync | rsync | exact |
-| sed | sed | exact |
-| tar | tar | exact |
-| gcc/gmp | gmp | exact |
-| gcc/mpfr | mpfr | exact |
-| gcc/mpc | libmpc | exact |
-| filesystem | none | Distro-owned |
-| distro-buildroot | none | Distro-owned |
+| Source | Installed counterpart and observation | Selected release/archive | Planned verification |
+| --- | --- | --- | --- |
+| bash | bash: `5.3.20-1` | `5.3` / `bash-5.3.tar.gz` | OpenPGP; explicit SHA-1 |
+| binutils | binutils: `2.47-4` | `2.47` / `binutils-2.47.tar.xz` | Published SHA-512 list |
+| bison | bison: `3.8.2-8` | `3.8.2` / `bison-3.8.2.tar.xz` | OpenPGP; explicit SHA-1 (announcement candidate not qualified) |
+| coreutils | coreutils: `9.12-3` | `9.12` / `coreutils-9.12.tar.xz` | OpenPGP; strong archive digest |
+| diffutils | diffutils: `3.12-2` | `3.12` / `diffutils-3.12.tar.xz` | OpenPGP; strong archive digest |
+| findutils | findutils: `4.11.0-1` | `4.11.0` / `findutils-4.11.0.tar.xz` | OpenPGP; strong archive digest |
+| gawk | gawk: `5.4.1-1` | `5.4.1` / `gawk-5.4.1.tar.xz` | OpenPGP; strong archive digest |
+| gcc | gcc: `16.2.1+r23+gd564253eb6c8-1` | `16.2.0` / `gcc-16.2.0.tar.xz` | Published SHA-512 list |
+| gcc/gmp | gmp: `6.3.0-3` | `6.3.0` / `gmp-6.3.0.tar.xz` | OpenPGP; strong archive digest |
+| gcc/mpc | libmpc: `1.4.1-1` | `1.4.1` / `mpc-1.4.1.tar.xz` | OpenPGP; strong archive digest |
+| gcc/mpfr | mpfr: `4.2.2-1` | `4.2.2` / `mpfr-4.2.2.tar.xz` | OpenPGP; strong archive digest |
+| glibc | glibc: `2.44+r95+ga19add984c22-1` | `2.44` / `glibc-2.44.tar.xz` | OpenPGP; strong archive digest |
+| grep | grep: `3.12-2` | `3.12` / `grep-3.12.tar.xz` | OpenPGP; strong archive digest |
+| gzip | gzip: `1.15-1` | `1.15` / `gzip-1.15.tar.xz` | OpenPGP; strong archive digest |
+| linux-headers | linux-api-headers: `7.3-1` | `7.3` / `linux-7.3.tar.xz` | OpenPGP over uncompressed tar |
+| m4 | m4: `1.4.21-2` | `1.4.21` / `m4-1.4.21.tar.xz` | OpenPGP; strong archive digest |
+| make | make: `4.4.1-3` | `4.4.1` / `make-4.4.1.tar.gz` | OpenPGP; explicit expired credential policy |
+| python | python: `3.14.10-1` | `3.14.10` / `Python-3.14.10.tar.xz` | Release page SHA-256 |
+| rsync | rsync: `3.5.2-3` | `3.5.2` / `rsync-3.5.2.tar.gz` | OpenPGP; strong archive digest |
+| sed | sed: `4.10-2` | `4.10` / `sed-4.10.tar.xz` | OpenPGP; strong archive digest |
+| tar | tar: `1.35-5` | `1.35` / `tar-1.35.tar.xz` | Release announcement SHA-256, unpadded Base64 |
+| filesystem | none | Distro-owned version | Immutable local Git provenance |
+| distro-buildroot | none | Distro-owned version | Immutable local Git provenance |
 
-The mapping candidates are not final registration values. Verify against actual host and upstream evidence; do not infer verification availability from a filename or from prototype tests. For compatible release correspondence, explicitly configure and document normalization and reject unsupported cases. Do not add a patch ingestion mechanism merely to replicate Arch patches: if base-release correspondence cannot satisfy existing construction behavior, return to Planning, or Design if new semantic policy is needed. Likewise verify the source archive compression and layout against recipe/extraction assumptions. Investigate upstream archive URLs that embed a fixed release major (including kernel headers); make applicable release-derived components configuration, not generic package-name branches. Missing required installed counterparts block discovery; do not install host packages automatically. Required host preparation remains an operator action.
+Normalize Arch epoch and pkgrel separately. For exact release sources accept only manifest-supported numeric release forms; do not silently strip arbitrary suffixes. Bash maps major.minor.patchlevel to major.minor; GCC snapshot `major.minor.patch+rN+gHEX` maps to major.minor.0; Glibc `major.minor+rN+gHEX` maps to major.minor. Ordinary supported release forms retain their exact versions. Use full-match configured patterns with bounded captures and reject unmatched or ambiguous mappings. Kernel major selects the configured `v{major}.x` directory. No Arch patches or Git snapshots are introduced; prove recipe compatibility during Build. Missing installed counterparts fail; host preparation is operator-owned.
+
+GNU archives/signatures use `https://ftpmirror.gnu.org/` with HTTPS-only redirects. GCC uses its release directory at gcc.gnu.org; Binutils uses sourceware.org; Linux uses kernel.org; Python uses python.org; Rsync uses download.samba.org. Preserve the tested compression choices and validate archive layout against recipes. No unconfigured alternate version, location or verification method.
 
 ## Configuration and source resolution contract
 
@@ -46,7 +48,35 @@ Maintain the shared resolved SourceCatalog/SourcePin/SupplementPin and Operation
 
 ## Verification resolution
 
-Resolve expected checksum information only from configured authoritative upstream HTTPS sources. Support exact filename matching and strict digest parsing with no ambiguous entries. Determine required mechanisms from the qualified source matrix: direct SHA-256, SHA-512 followed by verification and SHA-256 derivation, authenticated signed checksum manifests, or detached signature verification followed by SHA-256 derivation. Implement only mechanisms needed for the bounded collection. An applicable signature must be verified with explicit trusted signer identities/key material; parsing armored checksum text is not signature authentication. Record upstream evidence identity, method, expected digest or signer, exact archive identity and resulting SHA-256. Support bounded metadata retrieval, HTTPS transport including redirect policy, explicit timeouts and streaming archive verification. Use existing common source acquisition and safe extraction capabilities, factoring reusable functions as needed; no separate Bootstrap downloader. For signatures over uncompressed tar rather than compressed bytes, establish a verified binding to the exact acquired archive using the documented upstream method; never treat a signature over unrelated bytes as archive authentication. Verify actual source bytes before extraction and recipe execution; derived SHA-256 pins are valid only after successful authoritative verification. No stale, unverified or partial file is treated as a verified input. Do not silently weaken verification on missing metadata, invalid signatures or changed key material.
+Resolve expected verification information only from configured authoritative HTTPS locations, with bounded retrieval, timeouts, HTTPS-only redirects and exact archive identity matching. Support SHA-512 checksum lists (GCC and Binutils), SHA-256 HTML release-table entries (Python), and release-announcement checksum records (Tar) including strictly decoded padded or unpadded Base64. Bind announcement lookup to exact release identity, authoritative publisher/location and unique exact filename; the observed Tar 1.35 announcement is https://lists.gnu.org/archive/html/info-gnu/2023-07/msg00005.html. Python checksum extraction must identify the exact archive row and checksum column. Bison announcement checksum was found via a secondary archive but authoritative automated retrieval was not demonstrated; select its tested upstream detached signature with explicit SHA-1 authorization rather than depend on an unqualified endpoint. No runtime fallback on checksum retrieval or signature failure.
+
+Use generic detached OpenPGP verification for the configured sources, including Linux's signature over the uncompressed tar stream. Stream bounded decompression without extracting files before verification; bind the validated stream to the exact compressed archive and resulting SHA-256. Use the existing common acquisition and extraction capabilities. Require gpg/gpgv as applicable qualified-host tools for dynamic discovery; use isolated temporary keyrings, never personal trust stores. Do not introduce these tools as an ordinary explicit-pin construction dependency.
+
+The candidate identities below are observed verification identities, not independently approved trust. Establish source-specific authorization from upstream project documentation or reviewed maintainer identity/key material before enabling each manifest. Keyservers may refresh only already authorized primary fingerprints, with valid binding of actual signing subkeys; never derive authorization from a signature issuer or keyserver UID. Record trust basis and key material identity. Refresh must not erase known revocation information or expand authorization.
+
+| Source | Candidate primary fingerprint | Qualification note |
+| --- | --- | --- |
+| bash | `7C0135FB088AAF6C66C650B9BB5869F064EA74AB` | SHA-1 exception |
+| bison | `7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E` | SHA-1 exception |
+| coreutils | `6C37DC12121A5006BC1DB804DF6FD971306037D9` | strong signature; confirm source-specific authorization |
+| diffutils | `155D3FC500C834486D1EEA677FD9FCCB000BEEEE` | strong signature; confirm source-specific authorization |
+| findutils | `0CF4E8D871593224842832B888DD9E08C5DDACB9` | SHA-512 archive; normal certificate handling |
+| gawk | `D1967C63788713177D861ED7DF597815937EC0D2` | SHA-512 archive; normal certificate handling |
+| gcc/gmp | `343C2FF0FBEE5EC2EDBEF399F3599FF828C67298` | strong signature; confirm source-specific authorization |
+| gcc/mpc | `AD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3` | strong signature; confirm source-specific authorization |
+| gcc/mpfr | `A534BE3F83E241D918280AEB5831D11A0D4DB02A` | strong signature; confirm source-specific authorization |
+| glibc | `35B17DF5752577CA0C541CEB94BFDF4484AD142F` | refreshed certificate; signature-specific status correction |
+| grep | `155D3FC500C834486D1EEA677FD9FCCB000BEEEE` | strong signature; confirm source-specific authorization |
+| gzip | `155D3FC500C834486D1EEA677FD9FCCB000BEEEE` | strong signature; confirm source-specific authorization |
+| linux-headers | `647F28654894E3BD457199BE38DBBDC86092693E` | developer identity must be independently established |
+| m4 | `71C2CC22B1C4602927D2F3AAA7A16B4A2527436A` | strong signature; confirm source-specific authorization |
+| make | `6D4EEB02AD834703510B117680CB727A20C79BB2` | expiration exception; validity interval must be checked |
+| rsync | `C0E1054505704F757D925AB26A64E8AA2EFBCF5D` | strong signature; confirm source-specific authorization |
+| sed | `155D3FC500C834486D1EEA677FD9FCCB000BEEEE` | strong signature; confirm source-specific authorization |
+
+Use default GnuPG certificate handling and inspect machine-readable status, require a unique valid signature from an authorized primary and bound signing credential, approved archive digest (SHA-256/384/512 by default), and reject invalid, revoked, unauthorized, missing or expired signatures. Check actual primary and signing-subkey validity and binding; unrelated `KEYEXPIRED` records alone are not a rejection. Findutils and Gawk have SHA-512 archive signatures despite rejection by blanket SHA-1 certificate policy. Do not globally enable weak certificate handling.
+
+Under revised DP-003, explicitly configure SHA-1 archive signatures for Bash and Bison, and expired-credential authorization for Make, scoped to the applicable source and authorized signer. For Make require cryptographically valid signature evidence, no revocation or invalid binding, and asserted signature time inside the actual applicable credential validity interval; do not fake the system clock or infer eligibility from `EXPKEYSIG` or exit zero alone. Asserted time is not independently authenticated. If the configured exception cannot be safely enforced, fail and return to Planning. Strong verification remains the default for every other source. No automatic fallback or global relaxation. Record exception policy, reduced assurance, signer/primary identity, actual digest, validity interval and asserted signing time as applicable, alongside verification evidence identity, selected archive identity and derived SHA-256. Verify all exact source bytes before extraction/recipe execution. No partial or unverified input may be treated as verified.
 
 ## Selection persistence and stage integration
 
@@ -54,7 +84,7 @@ Cross-toolchain establishes the complete exact catalog and provenance for all re
 
 ## Ordinary production and completion
 
-General explicit production configuration remains independent of Bootstrap modules, lists, handoffs and host discovery. Keep common native executor, Manage-installed provider and general recipe/configuration paths. Stage 1C completion must still independently rebuild the exact selected Sed r1 identity, including dynamically selected version, from fresh Manage-installed inputs in a separate initially empty verification repository. Reconcile the representative general explicit production selections with the published closure and selected Sed source through the common configuration interface: supply matching exact general source/operation selections, without making ordinary Build read Bootstrap-specific metadata or use Pacman. For the standalone proof, prepare an independent general production configuration containing matching exact selections, remove Bootstrap workspaces and Bootstrap-specific inputs from its view, and execute the ordinary invocation. Preserve existing general explicit configuration support; do not introduce ordinary autonomous upstream discovery or mutate tracked production configuration as a hidden build side effect. Planning review of integration must confirm both automatic Stage 1C completion and independent ordinary invocation use the same production capability and that all required inputs are explicit. If an external configuration option is required, preserve existing invocation compatibility and return to Planning for the exact interface before implementation. Do not weaken the existing Sed identity/closure proof or alter Manage package format to avoid this reconciliation.
+General explicit production configuration remains independent of Bootstrap modules, lists, handoffs and host discovery. Keep common native executor, Manage-installed provider and general recipe/configuration paths. Stage 1C completion must still independently rebuild the exact selected Sed r1 identity, including dynamically selected version, from fresh Manage-installed inputs in a separate initially empty verification repository. Provide optional paired `--source-catalog PATH` and `--operations PATH` on ordinary `build --package NAME` invocation, using existing general explicit selection formats and common closed loaders. Both supplied or neither; defaults preserve current invocation and tracked lists. These inputs select exact pins and operations, not discovery policy, manifests, recipes outside allowed paths, or alternate dependency authority. Stage 1C completion materializes matching general explicit source and operation documents in its designated verification workspace from the frozen catalog and applicable native selection, then invokes the same ordinary production capability with these explicit paths and fresh managed provider. For standalone proof, prepare matching independent general configuration and execute ordinary CLI with original Bootstrap workspaces and Bootstrap-specific inputs unavailable. No implicit lookup of Bootstrap metadata, Pacman, or tracked configuration mutation. Preserve the Sed identity/closure proof and existing Manage format.
 
 ## Historical requirement transition
 
@@ -73,12 +103,12 @@ FS-005-NR-015 is a historical bounded-scope obligation, not a permanent prohibit
 
 ## Implementation increments and evaluation
 
-1. Complete the qualified source matrix and review actual normalization, verification and trust requirements; resolve any compatibility/policy blockers before committing package discovery behavior. Inspect exact handoff, CLI, production and evidence contracts; settle the matching general production configuration interface before migration.
-2. Extend closed configuration and common source resolution; adapt prototype inventory/parser and reusable verification capabilities. Exercise exact match, alternate compatible observations, unsupported format, missing/duplicate inventory, missing/ambiguous checksums, invalid signature, wrong bytes, unsafe URL/redirect, local-source preservation and supplementary source cases using deterministic fixtures.
+1. Complete Planning Review before Build. During Build qualify candidate signer authorization, actual endpoints, compatibility and trust handling against the selected matrix; inspect exact handoff, CLI, production and evidence contracts before migration. Return to Planning for any consequential deviation.
+2. Extend closed configuration and common source resolution; adapt prototype inventory/parser and reusable verification capabilities. Exercise exact match, alternate compatible observations, unsupported format, missing/duplicate inventory, missing/ambiguous checksums, invalid signature, wrong bytes, unsafe URL/redirect, local-source preservation and supplementary source cases using deterministic fixtures. Exercise unpadded Base64, unrelated expired subkeys, actual expired/revoked signers, authorized and unauthorized SHA-1, expired-credential interval boundaries, invalid key binding, and absence of legacy authorization; verify reduced-assurance provenance and no silent fallback.
 3. Configure the complete external collection and supplements; establish resolved catalog/provenance and exercise real upstream verification for each selected source. Record actual host and selected archive identities; fixture success is not live source qualification.
 4. Migrate all Bootstrap paths and handoffs; test repeated source selections, mismatched or missing catalog, altered provenance, changed host observation between stages, cross-workspace restoration and failure before completion publication. Preserve recipe ordering, local provenance and common engine.
 5. Reconcile general production exact selection and representative Sed r1 proof; exercise ordinary production without Bootstrap-specific inputs. Remove redundant static Bootstrap registrations and superseded paths. Preserve ordinary explicit pins and historical evidence. Coordinate requirement activation/replacement and exact mechanical bindings with Build.
 6. Run canonical scripts/validate and focused regression tests. Demonstrate differing compatible host observations with unchanged generic implementation using controlled fixtures and distinguish them from qualified-host functional evidence. On a qualified Arch host run complete clean Stage 1A→1B→1C without publication reuse, independent relocation/functional checks, fresh Manage closure and independent ordinary Sed r1 build and publication from matching exact general configuration with original Bootstrap workspaces and Bootstrap-specific inputs unavailable. Record exact tested revision, config, observations, source verification provenance, commands/results, artifact identities and closure checks in new evidence. Preserve all historical evidence. Reverify affected obligations if implementation/configuration changes after testing.
-7. Complete Planning Review and subsequent cumulative Semantic Review against exact consumed Design, reviewed Plan, active normative requirements and evidence; Acceptance requires intentional integration into main. Mechanical Validation alone is insufficient.
+7. Complete cumulative Semantic Review against exact consumed Design, reviewed Plan, active normative requirements and evidence; Acceptance requires intentional integration into main. Mechanical Validation alone is insufficient.
 
-The source matrix and exact production interface are unresolved technical investigation gates, not authorization for Build to invent consequential policy. Return to Planning to settle them before affected implementation; return to Design if new consequential system meaning is required. Ordinary internal file names, data representation and algorithms remain Build decisions.
+The matrix and ordinary production interface are selected Planning contracts; live endpoint, signer trust and construction compatibility qualification remain mandatory Build/Validation work. No unqualified identity is automatically approved. Return to Planning for deviations, or Design if new consequential system meaning is required. Ordinary internal file names, data representation and algorithms remain Build decisions.

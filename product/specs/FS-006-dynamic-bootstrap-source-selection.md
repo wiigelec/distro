@@ -59,3 +59,9 @@ Every active mechanically classified FS-006 requirement shall have exact binding
 **Classification: S**
 
 FS-006 shall remain within its selected scope, excluding ordinary autonomous discovery, additional foreign hosts, host package installation, HMI redesign, Stage 2 and Distro-host self-replication. Evaluate the complete candidate semantically against its exact reviewed Design, Planning, applicable active requirements and new qualified-host evidence. Mechanical Validation alone shall not constitute Acceptance; intentional integration into main is required.
+
+### FS-006-NR-011 — Scoped Legacy Verification and Provenance
+**Classification: B**
+**State: Inactive**
+
+Where authoritative upstream verification requires a legacy digest or expired signing credential, Build shall enforce explicit source-specific manifest authorization scoped to the authorized signer and applicable exception. An expired-credential exception shall require cryptographically valid signature evidence with asserted signature creation time within the applicable credential validity period; record the reduced assurance of that asserted time. Reject revoked, unauthorized, invalid or improperly bound credentials and signatures, unauthorized weak digests and expiration exceptions, missing verification evidence and mismatched bytes. Unrelated expired historical subkeys shall not alone invalidate an otherwise acceptable signature. Record applicable authorization, verification evidence and reduced-assurance provenance without globally weakening verification or silently falling back.

@@ -1,14 +1,14 @@
 ---
 functional_set: FS-006
 title: Dynamic Bootstrap Source Selection
-design_revision: c9837357ea042360e7f874b136ec5e1e48de6a7a
+design_revision: c5eb249b3a38a4ec6b2ab34fa244575f29f05e53
 ---
 
 # FS-006 — Dynamic Bootstrap Source Selection
 
 ## Selected Design
 
-Consume reviewed candidate Design at `c9837357ea042360e7f874b136ec5e1e48de6a7a` for issue #27, subject to cumulative Acceptance. DP-002 establishes foreign-host selection and consistent handoffs; DP-003 establishes manifest-owned discovery, upstream verification and common resolved construction. DP-001 and DP-004 through DP-006 retain their applicable authority. Historical Design bindings and evidence remain unchanged.
+Consume reviewed candidate Design at `c5eb249b3a38a4ec6b2ab34fa244575f29f05e53` for issue #27, subject to cumulative Acceptance. DP-002 establishes foreign-host selection and consistent handoffs; DP-003 establishes manifest-owned discovery, upstream verification and common resolved construction, including explicitly authorized reduced-assurance legacy verification for required sources. DP-001 and DP-004 through DP-006 retain their applicable authority. Historical Design bindings and evidence remain unchanged.
 
 ## Functional Outcome
 
@@ -17,7 +17,7 @@ On a qualified Arch host, establish exact source selections for the complete exi
 ## Included Scope
 
 - Read-only installed Arch inventory, configured identity correspondence and version normalization for the existing eighteen upstream packages and three GCC supplementary sources; retain the two Distro-owned package identities.
-- Upstream verification resolution, common source acquisition, exact source pins, provenance, closed configuration and consistent handoff consumption.
+- Upstream verification resolution (including source-specific legacy policy and recorded reduced assurance), common source acquisition, exact source pins, provenance, closed configuration and consistent handoff consumption.
 - Migrate all three Bootstrap construction selections, preserve ordinary production and existing construction, qualification, isolation, Manage and publication behavior; remove redundant Bootstrap-specific static source pins and superseded paths.
 - Coordinated historical requirement transition, mechanical coverage, configuration variation and complete clean qualified-host Stage 1 and independent ordinary production evidence.
 
