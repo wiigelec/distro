@@ -1,10 +1,36 @@
 name: bash
 source:
-  url: https://ftp.gnu.org/gnu/bash/bash-{version}.tar.gz
+  url: https://ftpmirror.gnu.org/bash/bash-{version}.tar.gz
   verification: sha256
+  discovery:
+    host_package: bash
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/bash/bash-{version}.tar.gz.sig
+      primary_fingerprint: 7C0135FB088AAF6C66C650B9BB5869F064EA74AB
+      trust_basis: Maintainer Chet Ramey publishes public key at https://tiswww.case.edu/php/chet/gpgkey.asc; verify exact
+        full primary fingerprint.
+      allow_sha1: true
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7C0135FB088AAF6C66C650B9BB5869F064EA74AB
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
+      project_key_url: https://tiswww.case.edu/php/chet/gpgkey.asc
 dependencies: []
-host_tools: [make, bash, tar]
+host_tools:
+- make
+- bash
+- tar
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
+  runtime_dependencies:
+  - filesystem
+  - glibc

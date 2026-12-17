@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 import hashlib
+import io
+from datetime import date
 from html.parser import HTMLParser
 import lzma
 from pathlib import Path
@@ -33,10 +35,13 @@ def checksum_list(text: str, filename: str, algorithm: str) -> str:
 
 
 class _Tables(HTMLParser):
+    """Expand bounded colspan into logical columns; reject rowspans and malformed tables."""
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.tables, self.table, self.row, self.cell = [], None, None, None
+        self.tables = []
+        self.table = self.row = self.cell = None
         self.invalid = False
+        self.span = 1
 
     def handle_starttag(self, tag, attrs):
         if tag == 'table':
@@ -44,11 +49,21 @@ class _Tables(HTMLParser):
                 self.invalid = True
             self.table = []
         elif tag == 'tr' and self.table is not None:
+            if self.row is not None or self.cell is not None:
+                self.invalid = True
             self.row = []
         elif tag in ('td', 'th') and self.row is not None:
-            if any(k in ('colspan', 'rowspan') and v != '1' for k, v in attrs):
+            if self.cell is not None:
                 self.invalid = True
-            self.cell = [tag, '', []]
+            fields = dict(attrs)
+            if any(sum(k == name for k, _ in attrs) > 1 for name in ('colspan', 'rowspan')):
+                self.invalid = True
+            span = fields.get('colspan', '1')
+            if not isinstance(span, str) or not re.fullmatch(r'[1-9][0-9]?', span) or int(span) > 32 or fields.get('rowspan', '1') != '1':
+                self.invalid = True
+                span = '1'
+            self.span = int(span)
+            self.cell = [tag, '', [], self.span]
         elif tag == 'a' and self.cell is not None:
             self.cell[2].append(dict(attrs).get('href', ''))
 
@@ -58,40 +73,136 @@ class _Tables(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag in ('td', 'th') and self.cell is not None:
+            if self.cell[0] != tag:
+                self.invalid = True
             self.row.append(self.cell)
+            self.row.extend([['span', '', [], 0] for _ in range(self.span - 1)])
             self.cell = None
         elif tag == 'tr' and self.row is not None:
+            if self.cell is not None:
+                self.invalid = True
             self.table.append(self.row)
-            self.row = None
+            self.row = self.cell = None
         elif tag == 'table' and self.table is not None:
+            if self.row is not None or self.cell is not None:
+                self.invalid = True
             self.tables.append(self.table)
-            self.table = None
+            self.table = self.row = self.cell = None
 
 
-def html_checksum(text: str, page_url: str, archive_url: str) -> str:
+def html_checksum(text, page_url, archive_url):
     parser = _Tables()
     parser.feed(text)
     parser.close()
     matches = []
     for table in parser.tables:
-        column = None
+        column = width = None
         for row in table:
-            headers = [i for i, cell in enumerate(row) if cell[0] == 'th' and ' '.join(cell[1].split()).lower() == 'sha-256 checksum']
+            headers = [i for i,c in enumerate(row) if c[0] == 'th' and ' '.join(c[1].split()).lower() == 'sha-256 checksum']
             if headers:
-                if len(headers) != 1 or column is not None:
+                if len(headers) != 1 or column is not None or row[headers[0]][3] != 1:
                     raise SelectionError('ambiguous checksum column')
-                column = headers[0]
+                column, width = headers[0], len(row)
                 continue
-            if column is not None and any(urljoin(page_url, link) == archive_url for cell in row for link in cell[2]):
-                if len(row) <= column:
-                    raise SelectionError('missing checksum cell')
+            links = [i for i,c in enumerate(row) for link in c[2] if urljoin(page_url,link) == archive_url]
+            if links and column is not None:
+                if len(links) != 1 or links[0] == column or len(row) != width or row[column][0] != 'td' or row[column][3] != 1:
+                    raise SelectionError('ambiguous archive row or checksum cell')
                 value = re.sub(r'\s+', '', row[column][1])
                 if not re.fullmatch(r'[0-9a-fA-F]{64}', value):
                     raise SelectionError('invalid checksum cell')
                 matches.append(value.lower())
-    if parser.invalid or len(matches) != 1:
+    if parser.invalid or parser.table is not None or len(matches) != 1:
         raise SelectionError('missing or ambiguous release-table checksum')
     return matches[0]
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links, self.href, self.label = [], None, ''
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            self.href = dict(attrs).get('href')
+            self.label = ''
+    def handle_data(self, text):
+        if self.href is not None:
+            self.label += text
+    def handle_endtag(self, tag):
+        if tag == 'a' and self.href is not None:
+            self.links.append((self.href, ' '.join(self.label.split())))
+            self.href = None
+
+
+class _ReleaseRows(HTMLParser):
+    """Collect rows without relying on page-specific presentation classes."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows, self.row, self.cell = [], None, None
+    def handle_starttag(self, tag, attrs):
+        if tag == 'tr':
+            self.row, self.cell = [], None
+        elif tag in ('td', 'th') and self.row is not None:
+            self.cell = ''
+    def handle_data(self, text):
+        if self.cell is not None:
+            self.cell += text
+    def handle_endtag(self, tag):
+        if tag in ('td', 'th') and self.cell is not None and self.row is not None:
+            self.row.append(' '.join(self.cell.split()))
+            self.cell = None
+        elif tag == 'tr' and self.row is not None:
+            self.rows.append(self.row)
+            self.row, self.cell = None, None
+
+
+def release_month(html, version):
+    parser = _ReleaseRows(); parser.feed(html); parser.close()
+    dates = []
+    for row in parser.rows:
+        if version in row:
+            exact = [cell for cell in row if re.fullmatch(r'\d{4}-\d{2}-\d{2}', cell)]
+            if len(exact) != 1:
+                raise SelectionError('ambiguous or missing exact release date')
+            dates.append(date.fromisoformat(exact[0]).strftime('%Y-%m'))
+    if len(dates) != 1:
+        raise SelectionError('missing or ambiguous version in upstream release history')
+    return dates[0]
+
+
+def announcement_link(html, page, title):
+    parser = _Links(); parser.feed(html); parser.close()
+    urls = set()
+    for href, label in parser.links:
+        if label != title:
+            continue
+        target = urljoin(page, href)
+        if (urlsplit(target).scheme != 'https' or urlsplit(target).netloc != urlsplit(page).netloc
+                or not target.startswith(page) or not re.fullmatch(r'msg[0-9]+\.html', target[len(page):])):
+            raise SelectionError('unsafe or unexpected announcement link')
+        urls.add(target)
+    if len(urls) != 1:
+        raise SelectionError('missing or ambiguous exact release announcement')
+    return next(iter(urls))
+
+
+def _metadata(url: str):
+    out = io.BytesIO()
+    final, size, digest, _ = stream_https(url, out, limit=_METADATA_LIMIT, deadline=180)
+    if urlsplit(final).netloc != urlsplit(url).netloc:
+        raise SelectionError('unexpected metadata authority')
+    return out.getvalue(), (url, final, size, digest)
+
+
+def resolve_announcement(policy: VerificationPolicy, version: str):
+    if not policy.release_history_url or not policy.monthly_index_template:
+        raise SelectionError('missing announcement lookup configuration')
+    data, history = _metadata(policy.release_history_url)
+    month = release_month(data.decode('utf-8'), version)
+    page = policy.monthly_index_template.replace('{year_month}', month)
+    data, index = _metadata(page)
+    target = announcement_link(data.decode('utf-8'), page, (policy.release_title or '').replace('{version}', version))
+    return target, (history, index)
 
 
 class _Announcement(HTMLParser):
@@ -249,6 +360,8 @@ def _gpg(program: str, home: Path, *args: str):
 
 
 def verify_openpgp(policy: VerificationPolicy, signature: Path, data: Path, key_material: bytes, root: Path) -> SignatureEvidence:
+    if policy.authorization_pending:
+        raise SelectionError('signer authorization pending review')
     if not key_material or len(key_material) > _METADATA_LIMIT:
         raise SelectionError('missing or oversized reviewed public key material')
     home = root / 'gnupg'
@@ -273,6 +386,69 @@ def verify_openpgp(policy: VerificationPolicy, signature: Path, data: Path, key_
     return evaluate_signature(verified.stdout.decode('utf-8', errors='strict'), verified.returncode, keys, policy, hashlib.sha256(key_material).hexdigest(), now=int(time.time()))
 
 
+def acquire_key_material(policy: VerificationPolicy, root: Path, *, retained: bytes | None = None):
+    """Merge exact authorized primary from configured inputs, never replace retained revocations.
+
+    Caller owns persistent reviewed/previous key material and must retain the merged certificate.
+    Return public certificate and acquisition identities for catalog provenance.
+    """
+    if policy.method != 'openpgp' or policy.authorization_pending or not policy.primary_fingerprint or not policy.refresh_urls:
+        raise SelectionError('missing enabled signer acquisition policy')
+    fp = policy.primary_fingerprint
+    merged = root / 'merged'
+    merged.mkdir(mode=0o700)
+    records = []
+    def import_into(home, material, label):
+        if not material or len(material) > _METADATA_LIMIT:
+            raise SelectionError('missing or oversized key material')
+        path = home / label
+        path.write_bytes(material)
+        if _gpg('gpg', home, '--import', str(path)).returncode:
+            raise SelectionError('key material import failed')
+    def export(home):
+        listing = _gpg('gpg', home, '--with-colons', '--with-fingerprint', '--with-subkey-fingerprint', '--list-keys', fp)
+        if listing.returncode:
+            raise SelectionError('authorized primary absent from key material')
+        keys = credentials(listing.stdout.decode('utf-8'))
+        if fp not in keys or any(key.primary != fp for key in keys.values()):
+            raise SelectionError('unexpected key material identity')
+        result = _gpg('gpg', home, '--export', fp)
+        if result.returncode or not result.stdout:
+            raise SelectionError('authorized primary export failed')
+        return result.stdout
+    if retained is not None:
+        import_into(merged, retained, 'retained')
+        export(merged)
+    urls = tuple(u for u in (policy.baseline_url, policy.project_key_url) if u) + policy.refresh_urls
+    for i, url in enumerate(urls):
+        # Keyring mirror redirects are allowed only for the configured baseline;
+        # full primary identity is checked after isolated import, not inferred from URL.
+        out = io.BytesIO()
+        final, size, digest, _ = stream_https(url, out, limit=_METADATA_LIMIT, deadline=180)
+        if url != policy.baseline_url and urlsplit(final).netloc != urlsplit(url).netloc:
+            raise SelectionError('unexpected key metadata authority')
+        material = out.getvalue()
+        home = root / f'key-input-{i}'
+        home.mkdir(mode=0o700)
+        # Import into merged keyring after exact-primary inspection. Some refresh
+        # services omit UIDs; inspect rather than requiring a standalone import.
+        if i and url in policy.refresh_urls:
+            path = home / 'inspect'
+            path.write_bytes(material)
+            inspected = _gpg('gpg', merged, '--with-colons', '--with-fingerprint', '--with-subkey-fingerprint', '--import-options', 'show-only', '--dry-run', '--import', str(path))
+            if inspected.returncode:
+                raise SelectionError('unable to inspect refreshed key material')
+            keys = credentials(inspected.stdout.decode('utf-8'))
+            if fp not in keys or any(k.primary != fp for k in keys.values()):
+                raise SelectionError('refresh primary fingerprint mismatch')
+            import_into(merged, material, f'refresh-{i}')
+        else:
+            import_into(home, material, 'source')
+            import_into(merged, export(home), f'input-{i}')
+        records.append((url, final, size, digest))
+    return export(merged), tuple(records)
+
+
 @dataclass(frozen=True)
 class VerifiedSource:
     version: str
@@ -286,13 +462,22 @@ class VerifiedSource:
     method: str
     expected_digest: str | None
     signature: SignatureEvidence | None
+    lookup_evidence: tuple = ()
 
 
 def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, destination: Path, *, key_material: bytes | None = None) -> VerifiedSource:
     """Acquire once in private staging; publish only after configured evidence succeeds."""
     https_url(archive_url)
     filename = urlsplit(archive_url).path.rsplit('/', 1)[-1]
-    evidence_url = render_url(policy.evidence_url, version, filename)
+    if policy.authorization_pending:
+        raise SelectionError('signer authorization pending review')
+    lookup = ()
+    if policy.release_history_url:
+        evidence_url, lookup = resolve_announcement(policy, version)
+    else:
+        if not policy.evidence_url:
+            raise SelectionError('missing upstream evidence URL')
+        evidence_url = render_url(policy.evidence_url, version, filename)
     destination = destination.absolute()
     if destination.is_symlink():
         raise SelectionError('unsafe source publication destination')
@@ -302,6 +487,8 @@ def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, 
         archive, evidence = root / 'archive', root / 'evidence'
         with evidence.open('wb') as out:
             evidence_final, _, evidence_digest, _ = stream_https(evidence_url, out, limit=_METADATA_LIMIT, deadline=180)
+        if lookup and urlsplit(evidence_final).netloc != urlsplit(evidence_url).netloc:
+            raise SelectionError('unexpected announcement authority')
         expected = None
         if policy.method != 'openpgp':
             text = evidence.read_text(encoding='utf-8')
@@ -345,6 +532,6 @@ def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, 
             signature = verify_openpgp(policy, evidence, signed, key_material or b'', root)
         elif expected != (sha512 if policy.method == 'sha512-list' else sha256):
             raise SelectionError('upstream checksum mismatch')
-        result = VerifiedSource(version, archive_url, archive_final, size, sha256, evidence_url, evidence_final, evidence_digest, policy.method, expected, signature)
+        result = VerifiedSource(version, archive_url, archive_final, size, sha256, evidence_url, evidence_final, evidence_digest, policy.method, expected, signature, lookup)
         archive.replace(destination)
         return result

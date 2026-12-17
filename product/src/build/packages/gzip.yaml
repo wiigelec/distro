@@ -1,10 +1,34 @@
 name: gzip
 source:
-  url: https://ftp.gnu.org/gnu/gzip/gzip-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/gzip/gzip-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: gzip
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/gzip/gzip-{version}.tar.xz.sig
+      primary_fingerprint: 155D3FC500C834486D1EEA677FD9FCCB000BEEEE
+      trust_basis: 'Maintainer release announcement with full fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03570.html'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, xz]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- xz

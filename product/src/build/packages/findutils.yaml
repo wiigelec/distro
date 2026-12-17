@@ -1,10 +1,34 @@
 name: findutils
 source:
-  url: https://ftp.gnu.org/gnu/findutils/findutils-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/findutils/findutils-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: findutils
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/findutils/findutils-{version}.tar.xz.sig
+      primary_fingerprint: 0CF4E8D871593224842832B888DD9E08C5DDACB9
+      trust_basis: 'Maintainer release announcement with full fingerprint: https://www.mail-archive.com/bug-findutils%40gnu.org/msg07537.html'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x0CF4E8D871593224842832B888DD9E08C5DDACB9
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, xz]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- xz

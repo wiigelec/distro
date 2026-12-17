@@ -1,10 +1,33 @@
 name: linux-headers
 source:
-  url: https://www.kernel.org/pub/linux/kernel/v7.x/linux-{version}.tar.xz
+  url: https://www.kernel.org/pub/linux/kernel/v{major}.x/linux-{version}.tar.xz
   verification: sha256
-dependencies: [gcc]
-host_tools: [make, bash, tar, xz]
+  discovery:
+    host_package: linux-api-headers
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://www.kernel.org/pub/linux/kernel/v{major}.x/linux-{version}.tar.sign
+      primary_fingerprint: 647F28654894E3BD457199BE38DBBDC86092693E
+      trust_basis: 'Official kernel release signing fingerprint: https://www.kernel.org/signature.html'
+      signature_target: xz-tar
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x647F28654894E3BD457199BE38DBBDC86092693E
+dependencies:
+- gcc
+host_tools:
+- make
+- bash
+- tar
+- xz
 native:
-  build_tools: ["make","gcc"]
+  build_tools:
+  - make
+  - gcc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem"]
+  runtime_dependencies:
+  - filesystem

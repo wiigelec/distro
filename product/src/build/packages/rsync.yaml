@@ -2,9 +2,32 @@ name: rsync
 source:
   url: https://download.samba.org/pub/rsync/src/rsync-{version}.tar.gz
   verification: sha256
+  discovery:
+    host_package: rsync
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://download.samba.org/pub/rsync/src/rsync-{version}.tar.gz.asc
+      primary_fingerprint: C0E1054505704F757D925AB26A64E8AA2EFBCF5D
+      trust_basis: 'Official release signing fingerprint for releases from 3.5.1 onward: https://rsync.samba.org/download.html'
+      refresh_urls:
+      - https://keys.openpgp.org/vks/v1/by-fingerprint/C0E1054505704F757D925AB26A64E8AA2EFBCF5D
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, gzip]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- gzip

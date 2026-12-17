@@ -42,7 +42,7 @@ def stream_https(url: str, out, *, limit: int | None = None, deadline: int = 360
 
 def fetch_verified(source: Source, version: str, destination: Path, checksum: str) -> Path:
     """Download only HTTPS bytes, verify before publication, never accept a stale file."""
-    url = source.url.replace('{version}', version)
+    url = source.archive_url(version)
     if source.verification != 'sha256' or urlsplit(url).scheme != 'https' or not re.fullmatch(r'[0-9a-fA-F]{64}', checksum):
         raise SelectionError('unverified or non-HTTPS source')
     destination.parent.mkdir(parents=True, exist_ok=True)

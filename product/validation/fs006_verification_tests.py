@@ -138,4 +138,46 @@ class VerificationTests(unittest.TestCase):
             bad=root/'bad';bad.mkdir();data.write_bytes(b'tampered')
             with self.assertRaises(SelectionError):verify_openpgp(p,sig,data,material,bad)
 
+class B3Tests(unittest.TestCase):
+    def test_manifest_matrix(self):
+        from build.selection import load_manifests
+        from build.bootstrap.arch_discovery import parse_installed_inventory, resolve_release
+        manifests = load_manifests(Path(__file__).resolve().parents[1] / 'src/build/packages')
+        matrix = {'bash': ('bash', '5.3.20-1', '5.3', 'https://ftpmirror.gnu.org/bash/bash-5.3.tar.gz'), 'binutils': ('binutils', '2.47-4', '2.47', 'https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz'), 'bison': ('bison', '3.8.2-8', '3.8.2', 'https://ftpmirror.gnu.org/bison/bison-3.8.2.tar.xz'), 'coreutils': ('coreutils', '9.12-3', '9.12', 'https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz'), 'diffutils': ('diffutils', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/diffutils/diffutils-3.12.tar.xz'), 'findutils': ('findutils', '4.11.0-1', '4.11.0', 'https://ftpmirror.gnu.org/findutils/findutils-4.11.0.tar.xz'), 'gawk': ('gawk', '5.4.1-1', '5.4.1', 'https://ftpmirror.gnu.org/gawk/gawk-5.4.1.tar.xz'), 'gcc': ('gcc', '16.2.1+r23+gd564253eb6c8-1', '16.2.0', 'https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz'), 'gcc/gmp': ('gmp', '6.3.0-3', '6.3.0', 'https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz'), 'gcc/mpc': ('libmpc', '1.4.1-1', '1.4.1', 'https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz'), 'gcc/mpfr': ('mpfr', '4.2.2-1', '4.2.2', 'https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz'), 'glibc': ('glibc', '2.44+r95+ga19add984c22-1', '2.44', 'https://ftpmirror.gnu.org/glibc/glibc-2.44.tar.xz'), 'grep': ('grep', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/grep/grep-3.12.tar.xz'), 'gzip': ('gzip', '1.15-1', '1.15', 'https://ftpmirror.gnu.org/gzip/gzip-1.15.tar.xz'), 'linux-headers': ('linux-api-headers', '7.3-1', '7.3', 'https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz'), 'm4': ('m4', '1.4.21-2', '1.4.21', 'https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz'), 'make': ('make', '4.4.1-3', '4.4.1', 'https://ftpmirror.gnu.org/make/make-4.4.1.tar.gz'), 'python': ('python', '3.14.10-1', '3.14.10', 'https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz'), 'rsync': ('rsync', '3.5.2-3', '3.5.2', 'https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz'), 'sed': ('sed', '4.10-2', '4.10', 'https://ftpmirror.gnu.org/sed/sed-4.10.tar.xz'), 'tar': ('tar', '1.35-5', '1.35', 'https://ftpmirror.gnu.org/tar/tar-1.35.tar.xz')}
+        inventory = parse_installed_inventory(''.join(f'{host} {full}\n' for host,full,_,_ in matrix.values()))
+        count = 0
+        for name, manifest in manifests.items():
+            if manifest.source.kind == 'local':
+                self.assertIsNone(manifest.source.discovery)
+                continue
+            for identity, source in [(name, manifest.source)] + [(name+'/'+k,v) for k,v in manifest.supplements.items()]:
+                host, full, release, url = matrix[identity]
+                self.assertEqual(resolve_release(source.discovery, inventory).upstream_version, release)
+                self.assertEqual(source.archive_url(release), url)
+                self.assertEqual(source.verification, 'sha256')
+                self.assertEqual(source.discovery.verification.authorization_pending, identity == 'bison')
+                count += 1
+        self.assertEqual(count, 21)
+
+    def test_colspan_and_ambiguity(self):
+        header = '<tr><th>File</th><th colspan="2">Other</th><th>SHA-256 checksum</th></tr>'
+        row = f'<tr><td><a href="{ARCHIVE}">file</a></td><td colspan="2">x</td><td>{SHA}</td></tr>'
+        self.assertEqual(html_checksum('<table>'+header+row+'</table>', ARCHIVE, ARCHIVE), SHA)
+        for bad in (row+row, row.replace('colspan="2"','rowspan="2"'), row.replace('colspan="2"','colspan="3"'), row.replace(SHA,'bad'), row.replace('href=', 'href="x" data-href=')):
+            with self.assertRaises(SelectionError): html_checksum('<table>'+header+bad+'</table>', ARCHIVE, ARCHIVE)
+
+    def test_announcement_lookup_and_pending_gate(self):
+        from build.upstream_verification import resolve_announcement, acquire_key_material
+        p = load_verification_policy(dict(method='sha256-announcement', release_title='demo-{version} released', release_history_url='https://example.org/history', monthly_index_template='https://example.org/{year_month}/'))
+        page='https://example.org/2025-01/'
+        history=b'<table><tr><td>1.2</td><td>2025-01-02</td></tr></table>'
+        index=b'<a href="msg00001.html">demo-1.2 released</a>'
+        with patch('build.upstream_verification._metadata', side_effect=[(history,('history',)),(index,('index',))]):
+            self.assertEqual(resolve_announcement(p,'1.2'),(page+'msg00001.html',(('history',),('index',))))
+        pending=policy('openpgp', authorization_pending=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(SelectionError,'authorization pending'):
+                verify_upstream(ARCHIVE,'1.2',pending,Path(tmp)/'out')
+            with self.assertRaises(SelectionError): acquire_key_material(pending,Path(tmp))
+
 if __name__=='__main__': unittest.main()

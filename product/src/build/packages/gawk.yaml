@@ -1,10 +1,33 @@
 name: gawk
 source:
-  url: https://ftp.gnu.org/gnu/gawk/gawk-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/gawk/gawk-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: gawk
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/gawk/gawk-{version}.tar.xz.sig
+      primary_fingerprint: D1967C63788713177D861ED7DF597815937EC0D2
+      trust_basis: 'Maintainer Arnold Robbins publishes full software signing fingerprint: https://www.skeeve.com/'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xD1967C63788713177D861ED7DF597815937EC0D2
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
-host_tools: [make, bash, tar]
+host_tools:
+- make
+- bash
+- tar
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
+  runtime_dependencies:
+  - filesystem
+  - glibc

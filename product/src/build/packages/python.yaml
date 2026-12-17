@@ -2,9 +2,29 @@ name: python
 source:
   url: https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: python
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: sha256-html-table
+      evidence_url: https://www.python.org/downloads/release/python-{version_digits}/
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, xz, gcc]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- xz
+- gcc

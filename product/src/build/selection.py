@@ -67,6 +67,19 @@ class Source:
     paths: tuple[str, ...] = ()
     discovery: DiscoveryPolicy | None = None
 
+    def archive_url(self, version: str) -> str:
+        from build.verification_policy import https_url
+        if not _version(version):
+            raise SelectionError("invalid archive version")
+        url = self.url.replace("{version}", version)
+        if "{major}" in url:
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+                raise SelectionError("numeric release required for major directory")
+            url = url.replace("{major}", version.split(".")[0])
+        if "{" in url or "}" in url:
+            raise SelectionError("unknown archive URL token")
+        return https_url(url)
+
 
 @dataclass(frozen=True)
 class NativeCategories:
@@ -114,8 +127,8 @@ def _source(d):
             raise SelectionError("invalid repository-local source paths")
         return Source("", "git-tree", "local", tuple(paths))
     _keys(d, {"url", "verification"}, {"discovery"})
-    if not isinstance(d["url"], str) or not d["url"].startswith("https://") or "{" in d["url"].replace("{version}", "") or "}" in d["url"].replace("{version}", ""):
-        raise SelectionError("source URL must be a single HTTPS template with optional {version}")
+    if not isinstance(d["url"], str) or not d["url"].startswith("https://") or "{" in d["url"].replace("{version}", "").replace("{major}", "") or "}" in d["url"].replace("{version}", "").replace("{major}", ""):
+        raise SelectionError("source URL must be a single HTTPS template with optional {version} and {major}")
     if d["verification"] != "sha256":
         raise SelectionError("unsupported source verification scheme")
     from build.discovery import load_discovery_policy

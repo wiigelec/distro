@@ -2,9 +2,39 @@ name: glibc
 source:
   url: https://ftpmirror.gnu.org/glibc/glibc-{version}.tar.xz
   verification: sha256
-dependencies: [gcc, linux-headers]
-host_tools: [make, gcc, gxx, bash, tar, xz]
+  discovery:
+    host_package: glibc
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\+r[0-9]+\+g[0-9a-f]+
+      release: '{1}.{2}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/glibc/glibc-{version}.tar.xz.sig
+      primary_fingerprint: 35B17DF5752577CA0C541CEB94BFDF4484AD142F
+      trust_basis: 'Official glibc release announcement by Andreas K. Huettel: https://sourceware.org/pipermail/libc-announce/2026/000058.html;
+        maintainer public fingerprint and validity: https://www.akhuettel.de/private/pgp_key.php'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x35B17DF5752577CA0C541CEB94BFDF4484AD142F
+      - https://keys.openpgp.org/vks/v1/by-fingerprint/35B17DF5752577CA0C541CEB94BFDF4484AD142F
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
+dependencies:
+- gcc
+- linux-headers
+host_tools:
+- make
+- gcc
+- gxx
+- bash
+- tar
+- xz
 native:
-  build_tools: ["make","gcc","linux-headers"]
-  build_link_dependencies: ["linux-headers"]
-  runtime_dependencies: ["filesystem"]
+  build_tools:
+  - make
+  - gcc
+  - linux-headers
+  build_link_dependencies:
+  - linux-headers
+  runtime_dependencies:
+  - filesystem
