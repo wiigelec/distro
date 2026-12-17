@@ -1,0 +1,141 @@
+"""Standalone B2 verification fixtures; no network or personal keyring."""
+from dataclasses import replace
+import base64
+import hashlib
+import io
+import lzma
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from build.selection import SelectionError, Source
+from build.sources import fetch_verified, stream_https, _HTTPSOnly
+from build.verification_policy import load_verification_policy, render_url
+from build.upstream_verification import (checksum_list, html_checksum, announcement_checksum, credentials, evaluate_signature, verify_upstream, verify_openpgp)
+
+ARCHIVE = 'https://example.org/demo-1.2.tar.xz'
+NAME = 'demo-1.2.tar.xz'
+DATA = b'fixture archive bytes'
+SHA = hashlib.sha256(DATA).hexdigest()
+SHA512 = hashlib.sha512(DATA).hexdigest()
+FP, SUB = 'A'*40, 'B'*40
+
+
+def policy(method='sha256-list', **kw):
+    config = dict(method=method, evidence_url='https://example.org/evidence/{version}')
+    if method == 'openpgp':
+        config.update(primary_fingerprint=FP, trust_basis='reviewed test fixture')
+    return load_verification_policy({**config, **kw})
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, url):
+        super().__init__(data)
+        self.url = url
+    def geturl(self):
+        return self.url
+
+
+def status(signer=SUB, primary=FP, digest='8', signed=150, extra='', good='GOODSIG'):
+    return f'[GNUPG:] NEWSIG\n[GNUPG:] {good} {signer[-16:]} fixture\n[GNUPG:] VALIDSIG {signer} 1970-01-01 {signed} 0 4 0 1 {digest} 00 {primary}\n{extra}'
+
+
+def key_lines(expiry=300, subvalid='-'):
+    return (f'pub:-:2048:1:1234:100:400:::::scSC:\nfpr:::::::::{FP}:\n'
+            f'sub:{subvalid}:2048:1:5678:120:{expiry}:::::s:\nfpr:::::::::{SUB}:\n')
+
+
+class VerificationTests(unittest.TestCase):
+    def test_policy_closed(self):
+        self.assertEqual(render_url('https://example.org/v{major}.x/{archive}', '7.3', NAME), 'https://example.org/v7.x/'+NAME)
+        for raw in (dict(method='sha256-list', evidence_url='http://example.org'), dict(method='sha512-list', evidence_url='https://example.org', allow_sha1=True), dict(method='openpgp', evidence_url='https://example.org'), dict(method='openpgp', evidence_url='https://example.org', primary_fingerprint=FP, trust_basis='fixture', allow_sha1='yes')):
+            with self.assertRaises(SelectionError):
+                load_verification_policy(raw)
+
+    def test_checksum_lists(self):
+        for alg, digest in [('sha256',SHA),('sha512',SHA512)]:
+            line = f'{digest}  {NAME}'
+            self.assertEqual(checksum_list(line, NAME, alg), digest)
+            for invalid in (line+'2', line+'\n'+line, f'abc  {NAME}'):
+                with self.assertRaises(SelectionError): checksum_list(invalid, NAME, alg)
+
+    def test_html_column(self):
+        row = f'<tr><td><a href="{ARCHIVE}">archive</a></td><td>{SHA[:32]}\n{SHA[32:]}</td><td>{"a"*64}</td></tr>'
+        head = '<tr><th>File</th><th>SHA-256 checksum</th><th>Other</th></tr>'
+        self.assertEqual(html_checksum('<table>'+head+row+'</table>', ARCHIVE, ARCHIVE), SHA)
+        for text in (row, '<table>'+head+row+row+'</table>', '<table>'+head+row.replace(ARCHIVE, ARCHIVE+'2')+'</table>'):
+            with self.assertRaises(SelectionError): html_checksum(text, ARCHIVE, ARCHIVE)
+
+    def test_announcement(self):
+        encoded = base64.b64encode(bytes.fromhex(SHA)).decode()
+        for digest in (encoded, encoded.rstrip('=')):
+            text = f'<h1>demo 1.2 released</h1><pre>{digest}  {NAME}</pre>'
+            self.assertEqual(announcement_checksum(text, 'demo 1.2 released', NAME), SHA)
+            with self.assertRaises(SelectionError): announcement_checksum(text, 'demo 1.3 released', NAME)
+            with self.assertRaises(SelectionError): announcement_checksum(text+text, 'demo 1.2 released', NAME)
+
+    def test_signature_policy(self):
+        keys = credentials(key_lines())
+        p = policy('openpgp')
+        def evaluate(s, k=keys, pol=p, now=200, rc=0):
+            return evaluate_signature(s, rc, k, pol, SHA, now=now)
+        self.assertEqual(evaluate(status(extra='[GNUPG:] KEYEXPIRED 99')).exceptions, ())
+        self.assertEqual(evaluate(status(digest='2'), pol=replace(p, allow_sha1=True)).exceptions, ('legacy-sha1',))
+        expired = credentials(key_lines(180,'e'))
+        ep = replace(p, allow_expired_credential=True)
+        self.assertEqual(evaluate(status(good='EXPKEYSIG'), expired, ep).exceptions, ('expired-credential-asserted-time',))
+        for s, k, pol, rc in [(status(digest='2'), keys,p,0), (status(primary='C'*40),keys,p,0), (status(extra='[GNUPG:] REVKEYSIG 123'),keys,ep,0), (status(extra='[GNUPG:] EXPSIG 123'),keys,ep,0), (status(),keys,p,1), (status()+status(),keys,p,0), (status(good='EXPKEYSIG'),expired,p,0), (status(signed=180,good='EXPKEYSIG'),expired,ep,0), (status(signed=119),keys,p,0), (status(signed=201),keys,p,0), (status(),credentials(key_lines(300,'r')),ep,0), (status(),{**keys,SUB:replace(keys[SUB],primary='C'*40)},p,0)]:
+            with self.subTest(s=s), self.assertRaises(SelectionError): evaluate(s,k,pol,rc=rc)
+
+    def test_transport_and_transaction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)/NAME
+            p=policy('sha512-list')
+            def open_url(url, timeout):
+                return Response(DATA if url==ARCHIVE else f'{SHA512}  {NAME}\n'.encode(), url)
+            with patch('build.sources.urlopen',side_effect=open_url):
+                result=verify_upstream(ARCHIVE,'1.2',p,dest)
+                self.assertEqual(result.sha256,SHA)
+                self.assertEqual(result.expected_digest,SHA512)
+                self.assertEqual(dest.read_bytes(),DATA)
+                fetch_verified(Source(ARCHIVE,'sha256'),'1.2',dest,SHA)
+                with self.assertRaises(SelectionError): stream_https(ARCHIVE,io.BytesIO(),limit=1)
+            with patch('build.sources.urlopen', side_effect=lambda url,timeout: Response(b'wrong' if url==ARCHIVE else f'{SHA512}  {NAME}'.encode(),url)):
+                with self.assertRaises(SelectionError): verify_upstream(ARCHIVE,'1.2',p,dest)
+            self.assertEqual(dest.read_bytes(),DATA)
+            self.assertEqual(list(Path(tmp).iterdir()),[dest])
+            with patch('build.sources.urlopen',return_value=Response(DATA,'http://example.org/archive')):
+                with self.assertRaises(SelectionError): stream_https(ARCHIVE,io.BytesIO())
+            with self.assertRaises(SelectionError): _HTTPSOnly().redirect_request(None,None,302,'',{},'http://example.org')
+
+    @unittest.skipUnless(Path('/usr/bin/gpg').exists() and Path('/usr/bin/gpgv').exists(), 'real GnuPG fixture requires host tools')
+    def test_real_signature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); home=root/'keygen'; home.mkdir(mode=0o700)
+            def run(*args):
+                return subprocess.run(['/usr/bin/gpg','--homedir',str(home),'--no-options','--batch','--pinentry-mode','loopback','--passphrase','',*args],check=True,capture_output=True,timeout=30).stdout
+            run('--quick-generate-key','Distro test <fixture@example.invalid>','ed25519','sign','1d')
+            listing=run('--with-colons','--list-keys').decode()
+            fp=next(line.split(':')[9] for line in listing.splitlines() if line.startswith('fpr:'))
+            data=root/'data'; data.write_bytes(DATA)
+            sig=root/'sig'; run('--local-user',fp,'--digest-algo','SHA256','--output',str(sig),'--detach-sign',str(data))
+            material=run('--export',fp)
+            p=policy('openpgp',primary_fingerprint=fp,signature_target='xz-tar')
+            dest=root/'verified'; compressed=lzma.compress(DATA)
+            with patch('build.sources.urlopen',side_effect=lambda url,timeout:Response(compressed if url==ARCHIVE else sig.read_bytes(),url)):
+                result=verify_upstream(ARCHIVE,'1.2',p,dest,key_material=material)
+                self.assertEqual(result.signature.primary,fp)
+                self.assertEqual(result.signature.digest,'sha256')
+                self.assertEqual(dest.read_bytes(),compressed)
+            with patch('build.sources.urlopen',side_effect=lambda url,timeout:Response(compressed+b'extra' if url==ARCHIVE else sig.read_bytes(),url)):
+                with self.assertRaises(SelectionError): verify_upstream(ARCHIVE,'1.2',p,dest,key_material=material)
+                self.assertEqual(dest.read_bytes(),compressed)
+            bad=root/'bad';bad.mkdir();data.write_bytes(b'tampered')
+            with self.assertRaises(SelectionError):verify_openpgp(p,sig,data,material,bad)
+
+if __name__=='__main__': unittest.main()

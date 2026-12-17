@@ -6,9 +6,38 @@ import tarfile
 import re
 import shutil
 import posixpath
-from urllib.request import urlopen
+from urllib.request import build_opener, HTTPRedirectHandler
 from urllib.parse import urlsplit
 from .selection import Source, SelectionError
+from .verification_policy import https_url
+import time
+
+
+class _HTTPSOnly(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        https_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(_HTTPSOnly()).open
+
+
+def stream_https(url: str, out, *, limit: int | None = None, deadline: int = 3600):
+    """Common streaming acquisition; caller owns the unpublished output."""
+    https_url(url)
+    sha256, sha512 = hashlib.sha256(), hashlib.sha512()
+    count = 0
+    end = time.monotonic() + deadline
+    with urlopen(url, timeout=60) as response:
+        final = https_url(response.geturl())
+        while piece := response.read(1024 * 1024):
+            count += len(piece)
+            if (limit is not None and count > limit) or time.monotonic() > end:
+                raise SelectionError("source retrieval exceeded bound")
+            sha256.update(piece)
+            sha512.update(piece)
+            out.write(piece)
+    return final, count, sha256.hexdigest(), sha512.hexdigest()
 
 
 def fetch_verified(source: Source, version: str, destination: Path, checksum: str) -> Path:
@@ -18,15 +47,10 @@ def fetch_verified(source: Source, version: str, destination: Path, checksum: st
         raise SelectionError('unverified or non-HTTPS source')
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + '.partial')
-    digest = hashlib.sha256()
     try:
-        with urlopen(url, timeout=60) as response, temporary.open('wb') as out:
-            if urlsplit(response.geturl()).scheme != 'https':
-                raise SelectionError('source redirected away from HTTPS')
-            while piece := response.read(1024 * 1024):
-                digest.update(piece)
-                out.write(piece)
-        if digest.hexdigest() != checksum.lower():
+        with temporary.open('wb') as out:
+            _, _, digest, _ = stream_https(url, out)
+        if digest != checksum.lower():
             raise SelectionError('source SHA-256 mismatch')
         temporary.replace(destination)
         return destination

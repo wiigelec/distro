@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import re
 
 from build.selection import SelectionError
+from build.verification_policy import VerificationPolicy, load_verification_policy
 
 _HOST_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@._+-]*", re.ASCII)
 # Deliberately limited regex vocabulary: numeric captures, numeric/hex runs,
@@ -76,6 +77,7 @@ class NormalizationRule:
 class DiscoveryPolicy:
     host_package: str
     normalization: tuple[NormalizationRule, ...]
+    verification: VerificationPolicy | None = None
 
     def normalize(self, pkgver: str) -> str:
         if not isinstance(pkgver, str) or not 1 <= len(pkgver) <= MAX_VERSION_LENGTH or not pkgver.isascii():
@@ -87,7 +89,9 @@ class DiscoveryPolicy:
 
 
 def load_discovery_policy(raw: object) -> DiscoveryPolicy:
-    data = _fields(raw, {"host_package", "normalization"})
+    if not isinstance(raw, dict) or set(raw) - {"host_package", "normalization", "verification"}:
+        raise SelectionError("unknown discovery configuration fields")
+    data = _fields({k: v for k, v in raw.items() if k != "verification"}, {"host_package", "normalization"})
     if not host_name(data["host_package"]):
         raise SelectionError("invalid installed package counterpart")
     rules = data["normalization"]
@@ -96,4 +100,5 @@ def load_discovery_policy(raw: object) -> DiscoveryPolicy:
     parsed = tuple(NormalizationRule(**_fields(rule, {"pattern", "release"})) for rule in rules)
     if len({rule.pattern for rule in parsed}) != len(parsed):
         raise SelectionError("duplicate normalization pattern")
-    return DiscoveryPolicy(data["host_package"], parsed)
+    return DiscoveryPolicy(data["host_package"], parsed,
+                           load_verification_policy(raw["verification"]) if "verification" in raw else None)
