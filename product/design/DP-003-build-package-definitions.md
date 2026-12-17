@@ -56,7 +56,7 @@ Each manifest declares its source kind and authoritative source location or repo
 
 Both kinds use the same authoritative dependency categories, selected recipes, isolated construction and independent staging, fixed package identities, Manage-created artifacts and repository publication. Source kind is not a package-name special case, alternate engine, separate publisher, or authorization for Build to create package archives. Local-source packages must not bypass the host/target isolation appropriate to their selected construction mode.
 
-**Manifests do not select versions, define version formats or discovery rules, or contain build instructions.**
+**Manifests do not select concrete versions or contain build instructions.** They may define package-specific version formats, identity correspondences, normalization and discovery rules needed to resolve source selections. These rules describe how observations are interpreted; they do not independently choose package requirements or establish observed versions.
 
 The manifest collection is the **sole source of package dependency declarations**. Package lists and recipes do not add, replace, or override those declarations.
 
@@ -96,6 +96,18 @@ Lists and resolved selections identify the appropriate recipe for the constructi
 General package-list storage is under `product/src/build/lists/`; Bootstrap stage-specific lists are stored under `product/src/build/bootstrap/<stage>/lists/` (for Stage 1A, `product/src/build/bootstrap/cross-toolchain/lists/`).
 
 The precise selection policy, discovery mechanisms, dependency-resolution algorithm, configuration schemas, and generated configuration storage remain for bounded Planning and subsequent Design where necessary.
+
+### Dynamic source discovery and verification
+
+The applicable selection policy identifies which observed information determines source versions. For foreign-host Bootstrap, DP-002 establishes the installed Arch package database as that observation authority. The common Build selection capability resolves required source identities from the applicable observations and authoritative manifest information. Package-specific discovery information belongs in the package manifest, including host package counterparts, version correspondence and normalization, upstream release discovery locations and archive naming, verification discovery locations and formats, and applicable signer trust requirements. Supplementary sources follow the same authority model through their parent package manifest. Discovery information is maintained independently of particular observed versions and version-specific verification values.
+
+Build provides reusable discovery, normalization, verification and selection capabilities parameterized by this configuration. Adding or changing compatible package-specific discovery information does not require modifying generic implementation behavior. A genuinely different discovery mechanism may require a new reusable capability; configuration selects established behavior rather than embedding executable construction commands or introducing a configurable programming language. Source discovery does not establish another dependency model, source acquisition engine or construction engine.
+
+For dynamic upstream selection, authoritative upstream verification information must correspond to the exact selected archive or other explicitly supported source input. Build obtains expected checksums from the configured authoritative upstream locations. Applicable signed checksum information must be authenticated according to the configured trust policy. Where the upstream provides a different supported strong checksum or a detached signature rather than a SHA-256 checksum, Build may establish the SHA-256 source pin only after verifying the exact source bytes against that authoritative information. Signature verification uses explicitly established trusted signer identities or trust configuration, not an identity asserted by the acquired source or signature alone. Computing a checksum from unverified downloaded bytes is not source authentication.
+
+Resolved selections retain exact source identities, verification values and sufficient provenance to establish how the selections and verification values were obtained. Observed host versions, upstream release versions and Distro packaging revisions remain distinct. Missing, ambiguous, inconsistent or unsupported discovery or verification information fails closed; no unconfigured fallback selects a different release, source location or weaker verification method. The common Build engine continues to enforce applicable source verification before construction. Any source acquisition required for verification resolution uses common Build capabilities rather than an independent Bootstrap downloader.
+
+Explicit ordinary production selections remain independent of foreign-host discovery and Bootstrap-specific configuration or artifacts. The exact configuration schemas, supported normalization and verification mechanisms, trust material handling and selection persistence interfaces remain bounded Planning decisions.
 
 ## Package Recipes — Bash Build Instructions
 
@@ -177,4 +189,4 @@ The separation between selection resolution and construction permits dynamic sel
 
 The exact configuration schemas, signature-verification mechanisms, recipe invocation interface, context-dependent dependency expressions, dependency-version resolution mechanics, and implementation module interfaces remain for bounded Planning.
 
-Dynamic foreign-host discovery mechanisms and broader autonomous package-selection policy may be established through subsequent Design and Planning. Their absence does not prevent establishment of the common resolved construction contract.
+The foreign-host Bootstrap selection policy is established in DP-002 and the common dynamic discovery and verification authority model is established here. Detailed mechanisms remain for bounded Planning. Broader autonomous package-selection policy remains subject to subsequent Design and Planning.
