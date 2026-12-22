@@ -208,6 +208,7 @@ def run_stage(root: Path, *, certificates: Path | None = None):
         raise SelectionError("a fresh workspace without build/ or root/ is required")
     frozen_record = None
     if certificates is not None:
+        from build.bootstrap.arch_discovery import qualify_discovery_tools
         from build.bootstrap.selection import resolve_bootstrap_inputs
         from build.bootstrap.frozen_selection import freeze_bootstrap_selection, restore_bootstrap_selection
         repository = PACKAGES.parents[3]
@@ -225,12 +226,7 @@ def run_stage(root: Path, *, certificates: Path | None = None):
         if identity["working_tree_clean"] is not True:
             raise SelectionError("dynamic Bootstrap requires a clean source revision")
         # These metadata acquisition tools are not ordinary production dependencies.
-        for command in ("pacman", "gpg", "gpgv"):
-            program = Path("/usr/bin") / command
-            if not program.is_file() or not os.access(program, os.X_OK):
-                raise SelectionError("missing dynamic Bootstrap host tool: " + command)
-            subprocess.run([str(program), "--version"], check=True, capture_output=True,
-                           timeout=10, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+        qualify_discovery_tools()
     build.mkdir()
     installed.mkdir()
     cache = build / "sources"

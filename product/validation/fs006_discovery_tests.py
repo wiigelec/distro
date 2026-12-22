@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from build.discovery import load_discovery_policy, NormalizationRule
 from build.bootstrap.arch_discovery import (parse_installed_inventory, read_installed_inventory,
-                                            resolve_release)
+                                            resolve_release, qualify_discovery_tools)
 from build.selection import SelectionError, load_manifests
 
 
@@ -87,6 +87,24 @@ class DiscoveryTests(unittest.TestCase):
         for error in (FileNotFoundError(), subprocess.TimeoutExpired("pacman", 30), subprocess.CalledProcessError(1, "pacman")):
             with patch("build.bootstrap.arch_discovery.subprocess.run", side_effect=error), self.assertRaises(SelectionError):
                 read_installed_inventory()
+
+    def test_controlled_discovery_tool_qualification(self):
+        with patch('build.bootstrap.arch_discovery.Path.is_file', return_value=True), \
+                patch('build.bootstrap.arch_discovery.os.access', return_value=True), \
+                patch('build.bootstrap.arch_discovery.subprocess.run') as run:
+            qualify_discovery_tools()
+            self.assertEqual([c.args[0] for c in run.call_args_list],
+                             [[f'/usr/bin/{name}', '--version'] for name in ('pacman', 'gpg', 'gpgv')])
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs['env'], {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'})
+                self.assertEqual(call.kwargs['stdin'], subprocess.DEVNULL)
+                self.assertEqual(call.kwargs['timeout'], 10)
+            run.side_effect = subprocess.TimeoutExpired('pacman', 10)
+            with self.assertRaisesRegex(SelectionError, 'unable to qualify'):
+                qualify_discovery_tools()
+        with patch('build.bootstrap.arch_discovery.Path.is_file', return_value=False):
+            with self.assertRaisesRegex(SelectionError, 'missing dynamic Bootstrap host tool'):
+                qualify_discovery_tools()
 
     def test_manifest_primary_supplement_and_legacy(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 import re
+import os
+from pathlib import Path
 import subprocess
 
 from build.discovery import DiscoveryPolicy, host_name, MAX_VERSION_LENGTH
@@ -60,6 +62,20 @@ def parse_installed_inventory(output: str) -> Mapping[str, InstalledPackage]:
     if not found:
         raise SelectionError("empty installed package inventory")
     return MappingProxyType(found)
+
+
+def qualify_discovery_tools() -> None:
+    """Qualify controlled discovery tools independently of ordinary Build."""
+    for command in ("pacman", "gpg", "gpgv"):
+        program = Path("/usr/bin") / command
+        if not program.is_file() or not os.access(program, os.X_OK):
+            raise SelectionError("missing dynamic Bootstrap host tool: " + command)
+        try:
+            subprocess.run([str(program), "--version"], check=True, capture_output=True,
+                           timeout=10, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+                           stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SelectionError("unable to qualify dynamic Bootstrap host tool: " + command) from exc
 
 
 def read_installed_inventory() -> Mapping[str, InstalledPackage]:
