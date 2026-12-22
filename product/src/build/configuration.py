@@ -97,7 +97,14 @@ class OperationSelection:
 
 
 def load_source_catalog(path: Path, manifests: Mapping[str, Manifest]) -> SourceCatalog:
-    data = _read(path, ("sources", "supplements"))
+    return parse_source_catalog(_read(path, ("sources", "supplements")), manifests)
+
+
+def parse_source_catalog(data: object, manifests: Mapping[str, Manifest]) -> SourceCatalog:
+    """Apply the same closed exact selection contract to an in-memory record."""
+    _fields(data, ("schema_version", "sources", "supplements"))
+    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
+        raise SelectionError("unsupported configuration schema")
     if not isinstance(data["sources"], dict) or not data["sources"] or not isinstance(data["supplements"], dict):
         raise SelectionError("invalid source catalog mappings")
     sources, supplements = {}, {}
