@@ -113,6 +113,40 @@ class VerificationTests(unittest.TestCase):
                 with self.assertRaises(SelectionError): stream_https(ARCHIVE,io.BytesIO())
             with self.assertRaises(SelectionError): _HTTPSOnly().redirect_request(None,None,302,'',{},'http://example.org')
 
+    def test_unsigned_evidence_authority(self):
+        # Matching bytes and valid HTTPS alone must not authenticate unsigned
+        # evidence served by a different publisher.
+        policies = [
+            (policy('sha256-list'), f'{SHA}  {NAME}'),
+            (policy('sha512-list'), f'{SHA512}  {NAME}'),
+            (policy('sha256-html-table'),
+             f'<table><tr><th>File</th><th>SHA-256 checksum</th></tr>'
+             f'<tr><td><a href="{ARCHIVE}">archive</a></td><td>{SHA}</td></tr></table>'),
+            (policy('sha256-announcement', release_title='demo-{version} released'),
+             f'<h1>demo-1.2 released</h1><pre>{base64.b64encode(bytes.fromhex(SHA)).decode()}  {NAME}</pre>'),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)/NAME
+            for p, evidence in policies:
+                with self.subTest(method=p.method):
+                    def open_untrusted(url, timeout):
+                        return Response(DATA, url) if url == ARCHIVE else Response(
+                            evidence.encode(), 'https://unconfigured.example/checksum')
+                    with patch('build.sources.urlopen', side_effect=open_untrusted):
+                        with self.assertRaisesRegex(SelectionError, 'unexpected checksum evidence authority'):
+                            verify_upstream(ARCHIVE, '1.2', p, dest)
+                    self.assertFalse(dest.exists())
+
+                    def open_mirror(url, timeout):
+                        return Response(DATA, 'https://mirror.example/archive') if url == ARCHIVE else Response(
+                            evidence.encode(), url)
+                    with patch('build.sources.urlopen', side_effect=open_mirror):
+                        result = verify_upstream(ARCHIVE, '1.2', p, dest)
+                    self.assertEqual(result.sha256, SHA)
+                    self.assertEqual(result.archive_final_url, 'https://mirror.example/archive')
+                    self.assertEqual(dest.read_bytes(), DATA)
+                    dest.unlink()
+
     @unittest.skipUnless(Path('/usr/bin/gpg').exists() and Path('/usr/bin/gpgv').exists(), 'real GnuPG fixture requires host tools')
     def test_real_signature(self):
         with tempfile.TemporaryDirectory() as tmp:

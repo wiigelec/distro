@@ -487,8 +487,13 @@ def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, 
         archive, evidence = root / 'archive', root / 'evidence'
         with evidence.open('wb') as out:
             evidence_final, _, evidence_digest, _ = stream_https(evidence_url, out, limit=_METADATA_LIMIT, deadline=180)
-        if lookup and urlsplit(evidence_final).netloc != urlsplit(evidence_url).netloc:
-            raise SelectionError('unexpected announcement authority')
+        # Unsigned checksums derive their authority from the configured HTTPS
+        # publisher, not merely from transport encryption. Archive mirrors and
+        # detached signature mirrors remain permissible because the downloaded
+        # bytes are authenticated independently of their retrieval location.
+        if (policy.method != 'openpgp'
+                and urlsplit(evidence_final).netloc != urlsplit(evidence_url).netloc):
+            raise SelectionError('unexpected checksum evidence authority')
         expected = None
         if policy.method != 'openpgp':
             text = evidence.read_text(encoding='utf-8')
