@@ -149,7 +149,17 @@ def _recipe(root: Path, value) -> Path:
     return path
 
 
-def load_operations(path: Path, catalog: SourceCatalog, build_root: Path, *, publishable: bool) -> tuple[OperationSelection, ...]:
+@dataclass(frozen=True)
+class OperationTemplate:
+    id: str
+    source: str
+    recipe: Path
+    supplements: tuple[str, ...]
+    output: PackageOutput | None
+
+
+def load_operation_templates(path: Path, build_root: Path, *, publishable: bool) -> tuple[OperationTemplate, ...]:
+    """Read ordered operation references without selecting any source versions."""
     data = _read(path, ("operations",))
     raw = data["operations"]
     if not isinstance(raw, list) or not raw:
@@ -157,21 +167,17 @@ def load_operations(path: Path, catalog: SourceCatalog, build_root: Path, *, pub
     root = Path(build_root).absolute()
     if not root.is_dir() or root.resolve() != root:
         raise SelectionError("invalid Build configuration root")
-    ids, outputs, operations = set(), set(), []
+    ids, templates = set(), []
     fields = ("id", "source", "recipe", "supplements")
     for item in raw:
         _fields(item, fields + (("identity", "payload_policy") if publishable else ()))
         sid, ref = item["id"], item["source"]
-        if not _name(sid) or sid in ids or not _ref(ref) or ref not in catalog.sources:
-            raise SelectionError("invalid operation identity or unknown source reference")
+        if not _name(sid) or sid in ids or not _ref(ref):
+            raise SelectionError("invalid operation identity or source reference")
         ids.add(sid)
-        source = catalog.sources[ref]
         refs = item["supplements"]
-        if not isinstance(refs, list) or any(not _ref(r) or r not in catalog.supplements for r in refs):
-            raise SelectionError("invalid supplementary references")
-        chosen = tuple(catalog.supplements[r] for r in refs)
-        if any(s.package != source.package for s in chosen) or len({s.name for s in chosen}) != len(chosen) or (source.checksum is None and chosen):
-            raise SelectionError("incompatible or duplicate supplementary inputs")
+        if not isinstance(refs, list) or any(not _ref(r) for r in refs) or len(set(refs)) != len(refs):
+            raise SelectionError("invalid or duplicate supplementary references")
         output = None
         if publishable:
             identity = _fields(item["identity"], ("architecture", "revision"))
@@ -179,12 +185,34 @@ def load_operations(path: Path, catalog: SourceCatalog, build_root: Path, *, pub
             policy = item["payload_policy"]
             if arch != "x86_64" or type(revision) is not int or revision < 1 or policy not in ("required", "empty"):
                 raise SelectionError("unsupported package output parameters")
-            key = (source.package, source.version, arch, revision)
+            output = PackageOutput(arch, revision, policy)
+        templates.append(OperationTemplate(sid, ref, _recipe(root, item["recipe"]), tuple(refs), output))
+    return tuple(templates)
+
+
+def bind_operations(templates: tuple[OperationTemplate, ...], catalog: SourceCatalog) -> tuple[OperationSelection, ...]:
+    """Bind preflighted operation references to one exact source catalog."""
+    outputs, operations = set(), []
+    for template in templates:
+        source = catalog.sources.get(template.source)
+        if source is None:
+            raise SelectionError("unknown source reference")
+        if any(r not in catalog.supplements for r in template.supplements):
+            raise SelectionError("invalid supplementary references")
+        chosen = tuple(catalog.supplements[r] for r in template.supplements)
+        if any(s.package != source.package for s in chosen) or len({s.name for s in chosen}) != len(chosen) or (source.checksum is None and chosen):
+            raise SelectionError("incompatible or duplicate supplementary inputs")
+        output = template.output
+        if output is not None:
+            key = (source.package, source.version, output.architecture, output.revision)
             if key in outputs:
                 raise SelectionError("duplicate publishable package identity")
             outputs.add(key)
-            output = PackageOutput(arch, revision, policy)
         elif source.checksum is None:
             raise SelectionError("temporary construction requires upstream source")
-        operations.append(OperationSelection(sid, source, _recipe(root, item["recipe"]), chosen, output))
+        operations.append(OperationSelection(template.id, source, template.recipe, chosen, output))
     return tuple(operations)
+
+
+def load_operations(path: Path, catalog: SourceCatalog, build_root: Path, *, publishable: bool) -> tuple[OperationSelection, ...]:
+    return bind_operations(load_operation_templates(path, build_root, publishable=publishable), catalog)

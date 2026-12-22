@@ -1,0 +1,5 @@
+# Distro-owned versions; foreign host observations do not select these.
+schema_version: 1
+versions:
+  filesystem: '1'
+  distro-buildroot: '1'
