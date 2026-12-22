@@ -152,7 +152,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), b'')
 
     def test_transport_no_retry_policy_or_deadline(self):
-        for exc in (HTTPError(ARCHIVE, 403, 'Forbidden', {}, None),
+        for exc in (HTTPError(ARCHIVE, 403, 'Forbidden', {}, io.BytesIO()),
                     URLError(ssl.SSLCertVerificationError('bad certificate'))):
             with self.subTest(exc=exc), patch('build.sources.urlopen', side_effect=exc) as opening, \
                     patch('build.sources.time.sleep') as sleep:
@@ -244,7 +244,7 @@ class B3Tests(unittest.TestCase):
         from build.selection import load_manifests
         from build.bootstrap.arch_discovery import parse_installed_inventory, resolve_release
         manifests = load_manifests(Path(__file__).resolve().parents[1] / 'src/build/packages')
-        matrix = {'bash': ('bash', '5.3.20-1', '5.3', 'https://ftpmirror.gnu.org/bash/bash-5.3.tar.gz'), 'binutils': ('binutils', '2.47-4', '2.47', 'https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz'), 'bison': ('bison', '3.8.2-8', '3.8.2', 'https://ftpmirror.gnu.org/bison/bison-3.8.2.tar.xz'), 'coreutils': ('coreutils', '9.12-3', '9.12', 'https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz'), 'diffutils': ('diffutils', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/diffutils/diffutils-3.12.tar.xz'), 'findutils': ('findutils', '4.11.0-1', '4.11.0', 'https://ftpmirror.gnu.org/findutils/findutils-4.11.0.tar.xz'), 'gawk': ('gawk', '5.4.1-1', '5.4.1', 'https://ftpmirror.gnu.org/gawk/gawk-5.4.1.tar.xz'), 'gcc': ('gcc', '16.2.1+r23+gd564253eb6c8-1', '16.2.0', 'https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz'), 'gcc/gmp': ('gmp', '6.3.0-3', '6.3.0', 'https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz'), 'gcc/mpc': ('libmpc', '1.4.1-1', '1.4.1', 'https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz'), 'gcc/mpfr': ('mpfr', '4.2.2-1', '4.2.2', 'https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz'), 'glibc': ('glibc', '2.44+r95+ga19add984c22-1', '2.44', 'https://ftpmirror.gnu.org/glibc/glibc-2.44.tar.xz'), 'grep': ('grep', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/grep/grep-3.12.tar.xz'), 'gzip': ('gzip', '1.15-1', '1.15', 'https://ftpmirror.gnu.org/gzip/gzip-1.15.tar.xz'), 'linux-headers': ('linux-api-headers', '7.3-1', '7.3', 'https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz'), 'm4': ('m4', '1.4.21-2', '1.4.21', 'https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz'), 'make': ('make', '4.4.1-3', '4.4.1', 'https://ftpmirror.gnu.org/make/make-4.4.1.tar.gz'), 'python': ('python', '3.14.10-1', '3.14.10', 'https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz'), 'rsync': ('rsync', '3.5.2-3', '3.5.2', 'https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz'), 'sed': ('sed', '4.10-2', '4.10', 'https://ftpmirror.gnu.org/sed/sed-4.10.tar.xz'), 'tar': ('tar', '1.35-5', '1.35', 'https://ftpmirror.gnu.org/tar/tar-1.35.tar.xz')}
+        matrix = {'bash': ('bash', '5.3.20-1', '5.3', 'https://ftpmirror.gnu.org/bash/bash-5.3.tar.gz'), 'binutils': ('binutils', '2.47-4', '2.47', 'https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz'), 'bison': ('bison', '3.8.2-8', '3.8.2', 'https://ftpmirror.gnu.org/bison/bison-3.8.2.tar.xz'), 'coreutils': ('coreutils', '9.12-3', '9.12', 'https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz'), 'diffutils': ('diffutils', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/diffutils/diffutils-3.12.tar.xz'), 'findutils': ('findutils', '4.11.0-1', '4.11.0', 'https://ftpmirror.gnu.org/findutils/findutils-4.11.0.tar.xz'), 'gawk': ('gawk', '5.4.1-1', '5.4.1', 'https://ftpmirror.gnu.org/gawk/gawk-5.4.1.tar.xz'), 'gcc': ('gcc', '16.2.1+r23+gd564253eb6c8-1', '16.2.0', 'https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz'), 'gcc/gmp': ('gmp', '6.3.0-3', '6.3.0', 'https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz'), 'gcc/mpc': ('libmpc', '1.4.1-1', '1.4.1', 'https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz'), 'gcc/mpfr': ('mpfr', '4.2.2-1', '4.2.2', 'https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz'), 'glibc': ('glibc', '2.44+r95+ga19add984c22-1', '2.44', 'https://ftpmirror.gnu.org/glibc/glibc-2.44.tar.xz'), 'grep': ('grep', '3.12-2', '3.12', 'https://ftpmirror.gnu.org/grep/grep-3.12.tar.xz'), 'gzip': ('gzip', '1.15-1', '1.15', 'https://ftpmirror.gnu.org/gzip/gzip-1.15.tar.xz'), 'linux-headers': ('linux-api-headers', '7.3-1', '7.3', 'https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz'), 'm4': ('m4', '1.4.21-2', '1.4.21', 'https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz'), 'make': ('make', '4.4.1-3', '4.4.1', 'https://ftpmirror.gnu.org/make/make-4.4.1.tar.gz'), 'python': ('python', '3.14.10-1', '3.14.10', 'https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz'), 'rsync': ('rsync', '3.5.2-3', '3.5.2', 'https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz'), 'sed': ('sed', '4.10-2', '4.10', 'https://ftpmirror.gnu.org/sed/sed-4.10.tar.xz'), 'tar': ('tar', '1.35-5', '1.35', 'https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz')}
         inventory = parse_installed_inventory(''.join(f'{host} {full}\n' for host,full,_,_ in matrix.values()))
         count = 0
         for name, manifest in manifests.items():
@@ -257,8 +257,22 @@ class B3Tests(unittest.TestCase):
                 self.assertEqual(source.archive_url(release), url)
                 self.assertEqual(source.verification, 'sha256')
                 self.assertFalse(source.discovery.verification.authorization_pending)
-                if identity == 'bison':
-                    self.assertIsNone(source.discovery.verification.project_key_url)
+                verification = source.discovery.verification
+                self.assertEqual(verification.allow_sha1, identity in {'bash', 'bison', 'tar'})
+                if identity in {'bison', 'tar'}:
+                    self.assertIsNone(verification.project_key_url)
+                if identity == 'tar':
+                    fingerprint = '325F650C4C2B6AD58807327A3602B07F55D0C732'
+                    self.assertEqual(verification.method, 'openpgp')
+                    self.assertEqual(verification.primary_fingerprint, fingerprint)
+                    self.assertEqual(verification.signature_target, 'archive')
+                    self.assertFalse(verification.allow_expired_credential)
+                    self.assertEqual(render_url(verification.evidence_url, release, 'tar-1.35.tar.xz'), url+'.sig')
+                    self.assertEqual(verification.baseline_url, 'https://ftpmirror.gnu.org/gnu-keyring.gpg')
+                    self.assertEqual(verification.refresh_urls, (
+                        'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x'+fingerprint,))
+                    self.assertIsNone(verification.release_history_url)
+                    self.assertIsNone(verification.monthly_index_template)
                 count += 1
         self.assertEqual(count, 21)
 

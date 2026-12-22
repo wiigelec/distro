@@ -1,6 +1,6 @@
 name: tar
 source:
-  url: https://ftpmirror.gnu.org/tar/tar-{version}.tar.xz
+  url: https://ftp.gnu.org/gnu/tar/tar-{version}.tar.xz
   verification: sha256
   discovery:
     host_package: tar
@@ -10,10 +10,17 @@ source:
     - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
       release: '{1}.{2}.{3}'
     verification:
-      method: sha256-announcement
-      release_history_url: https://www.gnu.org/software/tar/tar.html
-      monthly_index_template: https://lists.gnu.org/archive/html/info-gnu/{year_month}/
-      release_title: tar-{version} released [stable]
+      method: openpgp
+      evidence_url: https://ftp.gnu.org/gnu/tar/tar-{version}.tar.xz.sig
+      primary_fingerprint: 325F650C4C2B6AD58807327A3602B07F55D0C732
+      trust_basis: GNU project keyring and maintainer Tar 1.30 and 1.33 release
+        announcements https://www.mail-archive.com/info-gnu%40gnu.org/msg02381.html
+        and https://www.mail-archive.com/info-gnu%40gnu.org/msg02831.html identifying
+        signing key 3602B07F55D0C732; verify exact full primary fingerprint.
+      allow_sha1: true
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x325F650C4C2B6AD58807327A3602B07F55D0C732
 dependencies: []
 host_tools:
 - make
