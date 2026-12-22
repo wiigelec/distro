@@ -17,7 +17,7 @@ SRC = ROOT / 'product/src'
 
 
 def _check(code: str) -> bool:
-    env = {'PATH': os.defpath, 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {'PATH': os.defpath, 'PYTHONPATH': os.pathsep.join((str(SRC),str(ROOT/'product/validation'))), 'PYTHONDONTWRITEBYTECODE': '1'}
     result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
                             env=env, capture_output=True, text=True)
     if result.returncode:
@@ -86,7 +86,7 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     try:_separate(work,source,work/'repository',archive)
     except SelectionError:pass
     else:raise AssertionError('overlapping publication accepted')
-    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),selection)) as plan:
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64,frozen=object()),selection)) as plan:
         result=prepare_collection(work,archive,source,'0'*40)
         restore.assert_called_once_with(archive,work/'bootstrap-root')
         plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')

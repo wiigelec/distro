@@ -130,3 +130,31 @@ def resolve_bootstrap_inputs(repository: Path, revision: str, *, cache: Path,
         revision=revision, cache=cache, certificates=certificates)
     return BootstrapInputs(configuration, resolved,
                            bind_bootstrap_operations(configuration, resolved.catalog))
+
+
+def preflight_bootstrap(host_tools: frozenset[str]) -> None:
+    """Read-only host and maintained configuration qualification, without acquisition."""
+    from build.bootstrap.arch_discovery import qualify_discovery_tools, resolve_release
+    from build.bootstrap.cross_toolchain_metadata import repository_revision
+    qualify_discovery_tools()
+    repository = Path(__file__).resolve().parents[4]
+    identity = repository_revision()
+    if identity['working_tree_clean'] is not True:
+        raise SelectionError('dynamic Bootstrap requires a clean source revision')
+    configuration = load_bootstrap_configuration(repository, identity['revision'])
+    inventory = read_installed_inventory()
+    for name, supplements in _required_sources(configuration.requirements, configuration.manifests).items():
+        manifest = configuration.manifests[name]
+        if manifest.source.kind == 'local':
+            verify_local_source(manifest.source, repository, identity['revision'])
+            continue
+        for source in (manifest.source, *(manifest.supplements[s] for s in sorted(supplements))):
+            policy = source.discovery
+            if policy is None or policy.verification is None or policy.verification.authorization_pending:
+                raise SelectionError('missing enabled source discovery for ' + name)
+            source.archive_url(resolve_release(policy, inventory).upstream_version)
+    for stage in ('1A', '1B'):
+        for op in configuration.templates[stage]:
+            required = set(configuration.manifests[op.source].host_tools)
+            if required - host_tools:
+                raise SelectionError('missing Bootstrap host capabilities: ' + ', '.join(sorted(required-host_tools)))

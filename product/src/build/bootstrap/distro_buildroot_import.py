@@ -33,7 +33,7 @@ def _real_empty_directory(destination: Path) -> None:
         current = current.parent
 
 
-def restore_cross_chroot(archive: Path, destination: Path, *, require_frozen: bool = False) -> dict:
+def restore_cross_chroot(archive: Path, destination: Path) -> dict:
     """Restore a complete cross-chroot handoff to a separate, empty destination.
 
     Verification, including the archive member safety check, precedes extraction.
@@ -49,7 +49,7 @@ def restore_cross_chroot(archive: Path, destination: Path, *, require_frozen: bo
         raise BuildrootImportError("matching cross-chroot.json is required")
     try:
         metadata = read_handoff_json(metadata_path)
-        validate_cross_chroot_handoff(archive, metadata, require_frozen=require_frozen)
+        validate_cross_chroot_handoff(archive, metadata)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SelectionError) as exc:
         raise BuildrootImportError(f"invalid cross-chroot handoff: {exc}") from exc
     _real_empty_directory(destination)

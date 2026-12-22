@@ -263,17 +263,21 @@ class MaintainedListTests(unittest.TestCase):
         def read(path):
             return yaml.safe_load((root/path).read_text())
         catalog = read('lists/sources.yaml')
-        for old, new in (
-                ('bootstrap/cross-toolchain/lists/construction.yaml', 'bootstrap/cross-toolchain/lists/dynamic-construction.yaml'),
-                ('bootstrap/cross-chroot/lists/construction.yaml', 'bootstrap/cross-chroot/lists/dynamic-construction.yaml'),
-                ('lists/native-production.yaml', 'lists/bootstrap-native.yaml')):
-            operations = read(old)['operations']
-            for operation in operations:
-                operation['source'] = catalog['sources'][operation['source']]['package']
-                operation['supplements'] = [
-                    catalog['supplements'][ref]['package']+'.'+catalog['supplements'][ref]['name']
-                    for ref in operation['supplements']]
-            self.assertEqual(read(new)['operations'], operations)
+        expected = {
+            'bootstrap/cross-toolchain/lists/dynamic-construction.yaml': ['binutils-pass1','gcc-pass1','linux-headers','glibc','gcc-libstdcpp'],
+            'bootstrap/cross-chroot/lists/dynamic-construction.yaml': ['bash','coreutils','findutils','rsync','gzip','m4','bison','python','sed','grep','gawk','make','diffutils','tar','native-binutils','native-gcc'],
+        }
+        for path, ids in expected.items():
+            self.assertEqual([o['id'] for o in read(path)['operations']], ids)
+        self.assertFalse((root/'bootstrap/cross-toolchain/lists/construction.yaml').exists())
+        self.assertFalse((root/'bootstrap/cross-chroot/lists/construction.yaml').exists())
+        operations = read('lists/native-production.yaml')['operations']
+        for operation in operations:
+            operation['source'] = catalog['sources'][operation['source']]['package']
+            operation['supplements'] = [
+                catalog['supplements'][ref]['package']+'.'+catalog['supplements'][ref]['name']
+                for ref in operation['supplements']]
+        self.assertEqual(read('lists/bootstrap-native.yaml')['operations'], operations)
         self.assertEqual(read('lists/bootstrap-local.yaml')['versions'],
                          {'filesystem': '1', 'distro-buildroot': '1'})
 

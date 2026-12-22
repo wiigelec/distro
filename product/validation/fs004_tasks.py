@@ -29,14 +29,15 @@ manifests = load_manifests(root / 'packages')
 source_path = root / 'lists/sources.yaml'
 source_data = yaml.safe_load(source_path.read_text())
 catalog = load_source_catalog(source_path, manifests)
-toolchain = root / 'bootstrap/cross-toolchain/lists/construction.yaml'
+from fs006_validation_fixture import fixture_frozen
+frozen=fixture_frozen()
 native = root / 'lists/native-production.yaml'
-cross_ops = load_operations(toolchain, catalog, root, publishable=False)
+cross_ops = frozen.operations['1A']
 native_ops = load_operations(native, catalog, root, publishable=True)
 gcc = [o for o in cross_ops if o.source.package == 'gcc']
 assert len(gcc) == 2 and gcc[0].id != gcc[1].id
 assert gcc[0].source is gcc[1].source
-assert next(o for o in native_ops if o.source.package == 'gcc').source is gcc[0].source
+assert next(o for o in frozen.operations['1C'] if o.source.package == 'gcc').source is gcc[0].source
 
 def rejects(fn):
     try:
@@ -51,7 +52,10 @@ with TemporaryDirectory(prefix='fs005-selection-') as d:
     operations = base / 'operations.yaml'
     def write(path, data):
         path.write_text(yaml.safe_dump(data), encoding='utf-8')
-    original = yaml.safe_load(toolchain.read_text())
+    original = {'schema_version':1,'operations':[
+        {'id':o.id,'source':next(k for k,v in catalog.sources.items() if v==o.source),
+         'recipe':o.recipe.relative_to(root).as_posix(),'supplements':[next(k for k,v in catalog.supplements.items() if v==p) for p in o.supplements]}
+        for o in cross_ops]}
     # Synthetic pins only: no source acquisition or upstream authenticity claim.
     varied = deepcopy(source_data)
     gcc_ref = next(k for k, v in catalog.sources.items() if v == gcc[0].source)
@@ -205,7 +209,11 @@ from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME, METADATA_NAME
 from build.configuration import load_source_catalog
 from build.selection import load_manifests, SelectionError
 from build.native_imported_capabilities import (authenticate_cross_chroot_provider,
-    _selected_sources, CROSS_CHROOT_SELECTION, _REQUIRED_TOOLS, _ADDITIONAL_TOOLS)
+    _REQUIRED_TOOLS, _ADDITIONAL_TOOLS)
+from fs006_validation_fixture import fixture_frozen
+from build.bootstrap.handoff_selection import source_records
+from unittest.mock import patch
+frozen=fixture_frozen()
 from build.target import TARGET
 
 
@@ -227,28 +235,28 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
     metadata = {'toolchain':{'target':TARGET,'sysroot':'/toolchain','tools_prefix':'/toolchain/tools'},
                 'artifact':{'sha256':'b'*64},
                 'sources':[{'package':pin.package,'version':pin.version,'sha256':pin.checksum}]}
-    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+    rejects(lambda: authenticated_providers(metadata,cross,frozen=frozen),ImportedPrerequisiteError)
     for suffix in ('as','ld'):
         (tools/(TARGET+'-'+suffix)).write_bytes(b'fixture')
     for digest in ('b'*64,'c'*64):
         metadata['artifact']['sha256'] = digest
-        provider, = authenticated_providers(metadata,cross)
+        provider, = authenticated_providers(metadata,cross,frozen=frozen)
         assert (provider.name,provider.version,provider.origin,provider.evidence,provider.identity) == ('binutils',pin.version,'imported',digest,None)
     bad = deepcopy(metadata)
     bad['sources'][0]['sha256'] = '0'*64
-    rejects(lambda: authenticated_providers(bad,cross))
+    rejects(lambda: authenticated_providers(bad,cross,frozen=frozen))
     bad = deepcopy(metadata)
     bad['sources'][0]['version'] = '0'
-    rejects(lambda: authenticated_providers(bad,cross))
+    rejects(lambda: authenticated_providers(bad,cross,frozen=frozen))
     (tools/(TARGET+'-ld')).unlink()
-    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+    rejects(lambda: authenticated_providers(metadata,cross,frozen=frozen),ImportedPrerequisiteError)
 
     # Construct a bounded archive fixture and matching restored tree. The recorded
     # smoke markers are synthetic; this tests provenance/capability gates only.
     root = base/'restored'
     binaries = root/'usr/bin'
     binaries.mkdir(parents=True)
-    sources = _selected_sources(CROSS_CHROOT_SELECTION)
+    sources = source_records(frozen.operations['1B'])
     versions = {s['package']:s['version'] for s in sources}
     python_name = 'python'+'.'.join(versions['python'].split('.')[:2])
     programs = {p for group in {**_REQUIRED_TOOLS,**_ADDITIONAL_TOOLS}.values() for p in group}|{python_name}
@@ -264,7 +272,7 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
                 stream.add(path,arcname='./usr/bin/'+path.name,recursive=False)
         return hashlib.sha256(archive.read_bytes()).hexdigest()
     digest = write_archive()
-    handoff = {'schema_version':1,
+    handoff = {'schema_version':2,
         'artifact':{'type':'cross-chroot','stage':'1B','filename':ARCHIVE_NAME,'format':'tar.xz',
                     'sha256':digest,'size_bytes':archive.stat().st_size},
         'parent_stage_1a':{'filename':'cross-toolchain.tar.xz','sha256':'e'*64},
@@ -273,31 +281,40 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
                         'dependency_graph_sha256':'f'*64}}
     def record(value):
         marker.write_text(json.dumps(value),encoding='utf-8')
-    record(handoff)
-    proof = authenticate_cross_chroot_provider(archive,root)
-    assert proof.archive_sha256 == digest and proof.root == root
-    assert proof.capabilities == tuple(sorted((n,versions[n]) for n in _REQUIRED_TOOLS))
-    for change in ('source','order','digest','verification'):
-        bad = deepcopy(handoff)
-        if change=='source': bad['sources'][0]['sha256']='0'*64
-        if change=='order': bad['sources'][0],bad['sources'][1]=bad['sources'][1],bad['sources'][0]
-        if change=='digest': bad['artifact']['sha256']='0'*64
-        if change=='verification': bad['verification']['functional']='failed'
-        record(bad)
+    def validate(meta,stage):
+        if meta.get('sources') != source_records(frozen.operations[stage]):
+            raise SelectionError('fixture source mismatch')
+        return frozen
+    import build.native_imported_capabilities as nic
+    import build.bootstrap.cross_chroot_handoff as handoff_module
+    # Synthetic frozen provenance at the validated selection boundary. The
+    # full frozen-record consistency is exercised by the FS-006 fixtures.
+    with patch.object(nic,'validate_stage_selection',side_effect=validate), patch.object(handoff_module,'validate_stage_selection',side_effect=validate):
+        record(handoff)
+        proof = authenticate_cross_chroot_provider(archive,root)
+        assert proof.archive_sha256 == digest and proof.root == root
+        assert proof.capabilities == tuple(sorted((n,versions[n]) for n in _REQUIRED_TOOLS))
+        for change in ('source','order','digest','verification'):
+            bad = deepcopy(handoff)
+            if change=='source': bad['sources'][0]['sha256']='0'*64
+            if change=='order': bad['sources'][0],bad['sources'][1]=bad['sources'][1],bad['sources'][0]
+            if change=='digest': bad['artifact']['sha256']='0'*64
+            if change=='verification': bad['verification']['functional']='failed'
+            record(bad)
+            rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+        record(handoff)
+        (binaries/python_name).unlink()
         rejects(lambda: authenticate_cross_chroot_provider(archive,root))
-    record(handoff)
-    (binaries/python_name).unlink()
-    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
-    (binaries/python_name).write_bytes(b'changed fixture executable')
-    (binaries/python_name).chmod(0o755)
-    alternate = write_archive()
-    assert alternate != digest
-    handoff['artifact'].update(sha256=alternate,size_bytes=archive.stat().st_size)
-    record(handoff)
-    new = authenticate_cross_chroot_provider(archive,root)
-    assert new.archive_sha256 == alternate and new.capabilities == proof.capabilities
-    marker.unlink()
-    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+        (binaries/python_name).write_bytes(b'changed fixture executable')
+        (binaries/python_name).chmod(0o755)
+        alternate = write_archive()
+        assert alternate != digest
+        handoff['artifact'].update(sha256=alternate,size_bytes=archive.stat().st_size)
+        record(handoff)
+        new = authenticate_cross_chroot_provider(archive,root)
+        assert new.archive_sha256 == alternate and new.capabilities == proof.capabilities
+        marker.unlink()
+        rejects(lambda: authenticate_cross_chroot_provider(archive,root))
 ''')
 
 
@@ -581,6 +598,10 @@ from unittest.mock import patch
 with patch('build.cli.build_package') as produce:
     assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output'])==0
     produce.assert_called_once()
+with patch('build.cli.build_package') as produce:
+    assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output','--source-catalog','/sources','--operations','/operations'])==0
+    assert produce.call_args.kwargs['source_catalog'].name=='sources'
+    assert produce.call_args.kwargs['operations'].name=='operations'
 assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
 assert native_closure.TARGET == TARGET
 sys.meta_path.remove(blocker)

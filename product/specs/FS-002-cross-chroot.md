@@ -28,6 +28,7 @@ Stage 1B shall use unique authoritative YAML package manifests from `product/src
 
 ### FS-002-NR-005 — Exact Stage Selection
 **Classification: B**
+**State: Inactive**
 
 
 The distinct cross-chroot YAML list shall select exact versions, verification digests, ordered execution steps, supplementary verified source selections when needed, and Bash recipe paths without declaring its own package dependencies or construction instructions. Selected sources shall not silently float or substitute versions.

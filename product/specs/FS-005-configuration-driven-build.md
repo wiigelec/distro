@@ -9,6 +9,7 @@ Build shall consume explicit static, discovered, resolved and execution-derived 
 
 ### FS-005-NR-002 — Common Exact Source Selection
 **Classification: B**
+**State: Inactive**
 
 Build shall establish equivalent release-specific source and verification selections once in shared non-Bootstrap configuration and allow construction operations to reference them without duplicate registration. Distinct intentional selections remain representable; conflicting source identities or expected verification values shall be rejected. Preserve manifest authority, independently established verification values, supplementary source selection and immutable local-source provenance under the applicable existing source obligations.
 

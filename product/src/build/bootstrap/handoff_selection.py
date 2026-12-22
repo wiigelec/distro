@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from build.bootstrap.frozen_selection import restore_bootstrap_selection
@@ -39,13 +40,21 @@ def source_records(operations):
 
 def validate_stage_selection(metadata: dict, stage: str, *, repository: Path | None = None):
     """Check the same selection record and exact ordered producing-stage provenance."""
-    if stage not in ('1A', '1B') or metadata.get('schema_version') != 2:
+    if (not isinstance(metadata, dict) or stage not in ('1A', '1B')
+            or type(metadata.get('schema_version')) is not int or metadata['schema_version'] != 2):
         raise SelectionError('frozen Bootstrap handoff schema required')
     build = metadata.get('build')
     if not isinstance(build, dict) or build.get('working_tree_clean') is not True:
         raise SelectionError('frozen Bootstrap handoff requires a clean source revision')
     if repository is None:
         repository = Path(__file__).resolve().parents[4]
+    try:
+        status = subprocess.run(['git', '-C', str(repository), 'status', '--porcelain', '--untracked-files=all'],
+                                check=True, capture_output=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SelectionError('cannot establish clean current Bootstrap revision') from exc
+    if status.strip():
+        raise SelectionError('current Bootstrap revision must be clean')
     frozen = restore_bootstrap_selection(metadata.get('selection'), repository, build.get('revision'))
     if metadata.get('sources') != source_records(frozen.operations[stage]):
         raise SelectionError('handoff producing operations differ from frozen selection')

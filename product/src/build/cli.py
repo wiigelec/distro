@@ -11,14 +11,14 @@ from build.host_requirements import qualify_host
 from build.host_sandbox import probe_bubblewrap
 
 
-def run_stage(root: Path):
+def run_stage(root: Path, *, certificates: Path | None = None):
     from build.bootstrap.cross_toolchain import run_stage as execute
-    return execute(root)
+    return execute(root, certificates=certificates)
 
 
-def stage_selection(capabilities):
-    from build.bootstrap.cross_toolchain import stage_selection as select
-    return select(capabilities)
+def preflight_bootstrap(capabilities):
+    from build.bootstrap.selection import preflight_bootstrap
+    return preflight_bootstrap(capabilities)
 
 
 def prepare_stage(root: Path, archive: Path):
@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     cross.add_argument("--root", type=Path, help="existing, empty cross-toolchain workspace")
     cross.add_argument("--check-host", action="store_true",
                        help="validate selections, host and sandbox without changing workspace")
+    cross.add_argument("--certificates", type=Path, help="existing dedicated certificate store (default: ~/.local/state/distro/bootstrap-certificates)")
     chroot = commands.add_parser("cross-chroot", help="prepare verified cross-chroot input and selection")
     chroot.add_argument("--root", type=Path, required=True, help="existing, empty cross-chroot workspace")
     chroot.add_argument("--cross-toolchain", type=Path, required=True, help="verified cross-toolchain tar.xz handoff")
@@ -95,11 +96,11 @@ def main(argv: list[str] | None = None) -> int:
             if sys.platform != "linux":
                 raise RuntimeError("Cross-toolchain construction requires a Linux host")
             qualified = qualify_host()
-            stage_selection(qualified.capabilities)
+            preflight_bootstrap(qualified.capabilities)
             probe_bubblewrap(qualified)
             print("Cross-toolchain host preflight: PASS")
             return 0
-        run_stage(args.root)
+        run_stage(args.root, certificates=args.certificates)
         return 0
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"FAIL cross-toolchain: {exc}", file=sys.stderr)

@@ -17,10 +17,9 @@ from build.bootstrap.cross_toolchain_metadata import (
     ARCHIVE_NAME, METADATA_NAME, make_metadata, validate_handoff,
     validate_published_handoff, repository_revision,
 )
-from build.host_requirements import qualify_host, load_host_policy
+from build.host_requirements import qualify_host
 from build.bootstrap.cross_toolchain_verification import verify_cross_toolchain
-from build.selection import load_manifests, SelectionError
-from build.configuration import load_source_catalog, load_operations
+from build.selection import SelectionError
 from build.resolution import resolve_selection
 from build.construction import ConstructionRequest, construct, upstream_step
 from build.host_resources import host_jobs as _host_jobs
@@ -30,17 +29,10 @@ STAGE = Path(__file__).resolve().parent / "cross-toolchain"
 PACKAGES = Path(__file__).resolve().parents[1] / "packages"
 
 
-def stage_selection(host_tools: frozenset[str], *, frozen=None):
+def stage_selection(host_tools: frozenset[str], *, frozen):
     """Resolve the explicit Stage 1A request, preserving its maintained recipe contracts."""
-    if frozen is None:
-        manifests = load_manifests(PACKAGES)
-        build_root = PACKAGES.parent
-        catalog = load_source_catalog(build_root / 'lists/sources.yaml', manifests)
-        operations = load_operations(STAGE / 'lists/construction.yaml', catalog, build_root,
-                                     publishable=False)
-    else:
-        manifests = frozen.configuration.manifests
-        operations = frozen.operations['1A']
+    manifests = frozen.configuration.manifests
+    operations = frozen.operations['1A']
     for op in operations:
         if not op.recipe.is_relative_to(STAGE / 'recipes'):
             raise SelectionError('cross-toolchain recipe must be in its selected context')
@@ -51,15 +43,6 @@ def stage_selection(host_tools: frozenset[str], *, frozen=None):
                 raise SelectionError('GCC pass 1 requires pinned GMP/MPFR/MPC')
     return manifests, resolve_selection(operations, manifests, ordering='prescribed',
                                         host_tools=host_tools)
-
-
-def selected_steps():
-    """Inspect exact configuration against declared policy, not observed qualification.
-
-    No execution is authorized by this inspection interface.
-    """
-    manifests, selection = stage_selection(frozenset(t.name for t in load_host_policy().tools))
-    return manifests, tuple(upstream_step(op.selection) for op in selection.operations)
 
 
 def _validate_candidate_archive(archive: Path) -> None:
@@ -125,7 +108,7 @@ def _validate_candidate_archive(archive: Path) -> None:
 
 
 def publish_archive(root: Path, installed: Path, *, target: str, steps,
-                    host_triplet: str, started: float, frozen_selection: dict | None = None) -> Path:
+                    host_triplet: str, started: float, frozen_selection: dict) -> Path:
     """Publish only a candidate that works after extraction in an isolated workspace."""
     artifacts = root / "artifacts"
     if artifacts.is_symlink():
@@ -164,7 +147,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
                                  host_triplet=host_triplet,
                                  duration_seconds=time.monotonic() - started,
                                  frozen_selection=frozen_selection)
-        validate_handoff(candidate, metadata, require_frozen=frozen_selection is not None)
+        validate_handoff(candidate, metadata)
         candidate_meta = Path(candidate_dir) / METADATA_NAME
         candidate_meta.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n",
                                   encoding="utf-8")
@@ -172,7 +155,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
         try:
             candidate.replace(final)
             candidate_meta.replace(final_metadata)
-            validate_published_handoff(artifacts, require_frozen=frozen_selection is not None)
+            validate_published_handoff(artifacts)
         except Exception:
             # Neither file may survive a failed handoff publication.
             final_metadata.unlink(missing_ok=True)
@@ -180,6 +163,17 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
             raise
     print(f"[cross-toolchain] Published {final}", flush=True)
     return final
+
+
+def _qualify_certificate_store(certificates: Path, *, create: bool) -> None:
+    """Persistent user-owned state, outside source and build workspaces."""
+    if create:
+        certificates.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not certificates.is_dir() or certificates.is_symlink() or certificates.resolve() != certificates:
+        raise SelectionError("certificate store must be an existing canonical directory")
+    status = certificates.stat()
+    if status.st_uid != os.getuid() or status.st_mode & 0o022:
+        raise SelectionError("certificate store must be user-owned and not group/world-writable")
 
 
 def run_stage(root: Path, *, certificates: Path | None = None):
@@ -191,8 +185,6 @@ def run_stage(root: Path, *, certificates: Path | None = None):
     # Qualify host binaries before probing sandbox or altering workspace.
     print("[cross-toolchain] Host qualification", flush=True)
     qualified = qualify_host()
-    if certificates is None:
-        _, selection = stage_selection(qualified.capabilities)
     print("[cross-toolchain] Sandbox preflight", flush=True)
     probe_bubblewrap(qualified)
     print("[cross-toolchain] Preflight complete", flush=True)
@@ -206,37 +198,33 @@ def run_stage(root: Path, *, certificates: Path | None = None):
     build, installed = root / "build", root / "root"
     if build.exists() or installed.exists():
         raise SelectionError("a fresh workspace without build/ or root/ is required")
-    frozen_record = None
-    if certificates is not None:
-        from build.bootstrap.arch_discovery import qualify_discovery_tools
-        from build.bootstrap.selection import resolve_bootstrap_inputs
-        from build.bootstrap.frozen_selection import freeze_bootstrap_selection, restore_bootstrap_selection
-        repository = PACKAGES.parents[3]
-        certificates = Path(certificates).absolute()
-        if not certificates.is_dir() or certificates.is_symlink() or certificates.resolve() != certificates:
-            raise SelectionError("certificate store must be an existing canonical directory")
-        # Persistent certificate state must be separate from the source repository
-        # and disposable construction workspace.
-        if any(root == p or root.is_relative_to(p) or p.is_relative_to(root)
-               for p in (repository, certificates)) or certificates.is_relative_to(repository) or repository.is_relative_to(certificates):
-            raise SelectionError("dynamic Bootstrap workspace and certificate store must be separate")
-        if any(root.iterdir()):
-            raise SelectionError("dynamic Bootstrap workspace must be empty")
-        identity = repository_revision()
-        if identity["working_tree_clean"] is not True:
-            raise SelectionError("dynamic Bootstrap requires a clean source revision")
-        # These metadata acquisition tools are not ordinary production dependencies.
-        qualify_discovery_tools()
+    from build.bootstrap.arch_discovery import qualify_discovery_tools
+    from build.bootstrap.selection import resolve_bootstrap_inputs
+    from build.bootstrap.frozen_selection import freeze_bootstrap_selection, restore_bootstrap_selection
+    repository = PACKAGES.parents[3]
+    default_store = certificates is None
+    certificates = Path.home() / ".local/state/distro/bootstrap-certificates" if default_store else Path(certificates).absolute()
+    if any(root == p or root.is_relative_to(p) or p.is_relative_to(root)
+           for p in (repository, certificates)) or certificates.is_relative_to(repository) or repository.is_relative_to(certificates):
+        raise SelectionError("dynamic Bootstrap workspace and certificate store must be separate")
+    if certificates.resolve() != certificates or certificates.is_symlink():
+        raise SelectionError("certificate store must be a canonical directory")
+    if any(root.iterdir()):
+        raise SelectionError("dynamic Bootstrap workspace must be empty")
+    identity = repository_revision()
+    if identity["working_tree_clean"] is not True:
+        raise SelectionError("dynamic Bootstrap requires a clean source revision")
+    qualify_discovery_tools()
+    _qualify_certificate_store(certificates, create=default_store)
     build.mkdir()
     installed.mkdir()
     cache = build / "sources"
     cache.mkdir()
-    if certificates is not None:
-        inputs = resolve_bootstrap_inputs(repository, identity["revision"], cache=cache,
-                                          certificates=certificates)
-        frozen_record = freeze_bootstrap_selection(inputs, repository)
-        frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"])
-        _, selection = stage_selection(qualified.capabilities, frozen=frozen)
+    inputs = resolve_bootstrap_inputs(repository, identity["revision"], cache=cache,
+                                      certificates=certificates)
+    frozen_record = freeze_bootstrap_selection(inputs, repository)
+    frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"])
+    _, selection = stage_selection(qualified.capabilities, frozen=frozen)
     steps = tuple(upstream_step(op.selection) for op in selection.operations)
     def verify_completed() -> None:
         print("[cross-toolchain] Functional verification", flush=True)

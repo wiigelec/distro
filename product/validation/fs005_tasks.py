@@ -48,12 +48,6 @@ def traceability_contract() -> bool:
                 'fs002-invocation-selection',
                 'fs004-selection',
             },
-            'FS-005-NR-002': {
-                'fs005-source-configuration',
-                'fs001-verified-source',
-                'fs004-selection',
-                'fs003-package-creation',
-            },
             'FS-005-NR-003': {
                 'fs005-resolution',
                 'fs005-construction-verification',

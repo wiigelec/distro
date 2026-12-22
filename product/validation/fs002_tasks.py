@@ -17,7 +17,7 @@ SRC = ROOT / 'product/src'
 
 
 def _check(code: str) -> bool:
-    env = {'PATH': os.defpath, 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {'PATH': os.defpath, 'PYTHONPATH': os.pathsep.join((str(SRC),str(ROOT/'product/validation'))), 'PYTHONDONTWRITEBYTECODE': '1'}
     completed = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
                                env=env, text=True, capture_output=True)
     if completed.returncode:
@@ -31,6 +31,7 @@ def invocation_selection_contract() -> bool:
 import subprocess,sys
 from build.bootstrap.cross_toolchain import PACKAGES
 from build.bootstrap.cross_chroot import STAGE,stage_selection
+from fs006_validation_fixture import fixture_frozen
 from build.selection import load_manifests,SelectionError
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
@@ -38,7 +39,8 @@ from build.construction import upstream_step
 m=load_manifests(PACKAGES)
 tools=frozenset(t.name for t in load_host_policy().tools)
 provider=PrerequisiteProvider('binutils','2.47','imported','fixture')
-resolved=stage_selection(tools,(provider,))
+frozen=fixture_frozen()
+resolved=stage_selection(tools,(provider,),frozen=frozen)
 steps=tuple(upstream_step(o.selection) for o in resolved.operations)
 expected=[('bash','bash','5.3'),('coreutils','coreutils','9.10'),
  ('findutils','findutils','4.10.0'),('rsync','rsync','3.5.2'),('gzip','gzip','1.15'),
@@ -56,11 +58,11 @@ assert all(not hasattr(v,'version') and not hasattr(v,'recipe') for v in m.value
 from unittest.mock import patch
 from dataclasses import replace
 ops=tuple(o.selection for o in resolved.operations)
-with patch('build.bootstrap.cross_chroot.load_operations',return_value=(ops[-1],)):
-    try: stage_selection(tools)
+with patch.dict(frozen.operations,{'1B':(ops[-1],)}):
+    try: stage_selection(tools,frozen=frozen)
     except SelectionError: pass
     else: raise AssertionError('GCC without Binutils prerequisite accepted')
-try: stage_selection(tools,(replace(provider,version='2.46'),))
+try: stage_selection(tools,(replace(provider,version='2.46'),),frozen=frozen)
 except SelectionError: pass
 else: raise AssertionError('mismatched imported Binutils version accepted')
 p=subprocess.run([sys.executable,'-B','-m','build.cli','cross-chroot','--help'],capture_output=True,text=True)
@@ -109,6 +111,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.host_sandbox import recipe_command,run_recipe,SandboxError
 from build.bootstrap.cross_chroot import STAGE,stage_selection
+from fs006_validation_fixture import fixture_frozen
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
 from build.bootstrap import cross_chroot_construction as c
@@ -139,7 +142,7 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     qualified=HostQualification('Linux','x86_64','fixture','x86_64-fixture-linux',
         tuple(ToolObservation(t.name,Path('/usr/bin')/t.command,'fixture',t.minimum) for t in policy.tools),
         tuple((c,Path('/usr/bin')/c) for c in policy.required_commands))
-    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),))
+    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),),frozen=fixture_frozen())
     expected=[o.selection.id for o in selection.operations]
     observed=[]
     def prepare(step,manifest,build,cache):
@@ -197,7 +200,7 @@ def publication_failure_contract() -> bool:
 import copy,io,tarfile,inspect
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_cross_chroot_handoff,validate_published_cross_chroot,publish_cross_chroot
+from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_cross_chroot_handoff,validate_published_cross_chroot,publish_cross_chroot,_validate_archive_contract
 from build.bootstrap.cross_toolchain_metadata import sha256_file
 from build.selection import SelectionError
 with TemporaryDirectory(prefix='fs002-publish-') as d:
@@ -214,9 +217,12 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
                    'recipe':id+'.sh','supplements':[]} for id,pkg in
                    [('native-binutils','binutils'),('native-gcc','gcc')]],
        'verification':{'functional':'passed','relocation':'passed','elf_dependencies':'passed','dependency_graph_sha256':'d'*64}}
-    validate_cross_chroot_handoff(archive,m)
+    _validate_archive_contract(archive,m)
+    try:validate_cross_chroot_handoff(archive,m)
+    except SelectionError:pass
+    else:raise AssertionError("legacy handoff accepted")
     def reject(m):
-        try:validate_cross_chroot_handoff(archive,m)
+        try:_validate_archive_contract(archive,m)
         except (SelectionError,RuntimeError):return
         raise AssertionError('invalid handoff accepted')
     for section,key,value in [('artifact','sha256','0'*64),('artifact','size_bytes',0),
@@ -238,7 +244,7 @@ def traceability_contract() -> bool:
     from validate_product import TASKS
     spec = (ROOT/'product/specs/FS-002-cross-chroot.md').read_text()
     evaluation = json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())
-    expected = {f'FS-002-NR-{n:03}' for n in list(range(1,9))+[10,11,12,14,16]}
+    expected = {f'FS-002-NR-{n:03}' for n in [1,2,3,4,6,7,8,10,11,12,14,16]}
     sections = re.split(r'(?=^### FS-002-NR-\d{3})',spec,flags=re.M)
     actual = set()
     seen = set()

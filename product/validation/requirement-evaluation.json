@@ -8,18 +8,6 @@
       ]
     },
     {
-      "requirement": "FS-001-NR-004",
-      "tasks": [
-        "fs001-selection-contract"
-      ]
-    },
-    {
-      "requirement": "FS-001-NR-005",
-      "tasks": [
-        "fs001-selection-contract"
-      ]
-    },
-    {
       "requirement": "FS-001-NR-009",
       "tasks": [
         "fs001-selection-contract"
@@ -55,12 +43,6 @@
       "requirement": "FS-001-NR-007",
       "tasks": [
         "fs001-workspace-recipe-sandbox"
-      ]
-    },
-    {
-      "requirement": "FS-001-NR-008",
-      "tasks": [
-        "fs001-verified-source"
       ]
     },
     {
@@ -121,12 +103,6 @@
     },
     {
       "requirement": "FS-002-NR-004",
-      "tasks": [
-        "fs002-invocation-selection"
-      ]
-    },
-    {
-      "requirement": "FS-002-NR-005",
       "tasks": [
         "fs002-invocation-selection"
       ]
@@ -248,12 +224,6 @@
       "requirement": "FS-003-NR-013",
       "tasks": [
         "fs003-traceability"
-      ]
-    },
-    {
-      "requirement": "FS-004-NR-001",
-      "tasks": [
-        "fs004-selection"
       ]
     },
     {
@@ -383,15 +353,6 @@
       ]
     },
     {
-      "requirement": "FS-005-NR-002",
-      "tasks": [
-        "fs005-source-configuration",
-        "fs001-verified-source",
-        "fs004-selection",
-        "fs003-package-creation"
-      ]
-    },
-    {
       "requirement": "FS-005-NR-003",
       "tasks": [
         "fs005-resolution",
@@ -484,6 +445,67 @@
       "requirement": "FS-005-NR-014",
       "tasks": [
         "fs005-traceability"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-001",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-002",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-catalog"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-003",
+      "tasks": [
+        "fs006-verification",
+        "fs006-catalog",
+        "fs006-integration"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-004",
+      "tasks": [
+        "fs006-selection",
+        "fs006-catalog",
+        "fs006-integration",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-005",
+      "tasks": [
+        "fs006-handoff",
+        "fs006-integration",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-006",
+      "tasks": [
+        "fs006-selection",
+        "fs006-handoff",
+        "fs006-integration",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-009",
+      "tasks": [
+        "fs006-traceability"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-011",
+      "tasks": [
+        "fs006-verification",
+        "fs006-selection"
       ]
     }
   ]

@@ -59,23 +59,25 @@ class HandoffTests(unittest.TestCase):
         with patch.object(stage_a, 'validate_stage_selection', side_effect=self.validate), \
                 patch('build.bootstrap.selection.read_installed_inventory', side_effect=AssertionError('rediscovery')), \
                 patch('build.sources.urlopen', side_effect=AssertionError('network')):
-            stage_a.validate_handoff(archive, meta, require_frozen=True)
-            with self.assertRaises(ValueError):
-                stage_a.validate_handoff(archive, meta)
+            stage_a.validate_handoff(archive, meta)
             for field in ('selection', 'sources', 'build'):
                 bad = deepcopy(meta)
                 bad.pop(field)
                 with self.assertRaises((ValueError, SelectionError)):
-                    stage_a.validate_handoff(archive, bad, require_frozen=True)
+                    stage_a.validate_handoff(archive, bad)
             bad = deepcopy(meta)
             bad['sources'][0]['version'] = '99'
             with self.assertRaises(SelectionError):
-                stage_a.validate_handoff(archive, bad, require_frozen=True)
+                stage_a.validate_handoff(archive, bad)
+            untracked = self.fixture.repository/'untracked'
+            untracked.write_text('dirty current tree')
+            with self.assertRaisesRegex(SelectionError, 'current Bootstrap revision must be clean'):
+                stage_a.validate_handoff(archive, meta)
+            untracked.unlink()
             legacy = {k: v for k, v in meta.items() if k != 'selection'}
             legacy['schema_version'] = 1
-            stage_a.validate_handoff(archive, legacy)
             with self.assertRaises(ValueError):
-                stage_a.validate_handoff(archive, legacy, require_frozen=True)
+                stage_a.validate_handoff(archive, legacy)
 
     def test_schema2_stage_b_parent_binding_and_archive_gate(self):
         archive = self.archive(stage_b.ARCHIVE_NAME)
@@ -92,20 +94,20 @@ class HandoffTests(unittest.TestCase):
                              'elf_dependencies': 'passed', 'dependency_graph_sha256': 'b'*64},
         }
         with patch.object(stage_b, 'validate_stage_selection', side_effect=self.validate):
-            stage_b.validate_cross_chroot_handoff(archive, meta, require_frozen=True)
+            stage_b.validate_cross_chroot_handoff(archive, meta)
             with self.assertRaises(SelectionError):
-                stage_b.validate_cross_chroot_handoff(archive, meta)
+                stage_b.validate_cross_chroot_handoff(archive, {**meta, "schema_version": 1})
             bad = deepcopy(meta)
             bad['parent_stage_1a']['selection_sha256'] = '0'*64
             with self.assertRaisesRegex(SelectionError, 'parent selection identity'):
-                stage_b.validate_cross_chroot_handoff(archive, bad, require_frozen=True)
+                stage_b.validate_cross_chroot_handoff(archive, bad)
             bad = deepcopy(meta)
             bad['sources'].reverse()
             with self.assertRaises(SelectionError):
-                stage_b.validate_cross_chroot_handoff(archive, bad, require_frozen=True)
+                stage_b.validate_cross_chroot_handoff(archive, bad)
             archive.write_bytes(b'bad artifact')
             with self.assertRaisesRegex(SelectionError, 'digest/size'):
-                stage_b.validate_cross_chroot_handoff(archive, meta, require_frozen=True)
+                stage_b.validate_cross_chroot_handoff(archive, meta)
 
     def test_duplicate_and_nonfinite_metadata_rejected(self):
         path = self.fixture.cache/'record.json'

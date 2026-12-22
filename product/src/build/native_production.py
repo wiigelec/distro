@@ -79,7 +79,7 @@ def materialize_general_selection(frozen, repository: Path, destination: Path):
     return catalog_file, operations_file
 
 
-def run_package_production(workspace: Path, archive: Path, publication: Path, *, require_frozen: bool = False) -> None:
+def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
     """Produce selected packages and verify the independent production buildroot."""
     if sys.platform != 'linux':
         raise SelectionError('native package production requires Linux')
@@ -104,7 +104,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path, *,
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
     with _phase('cross-chroot verify and restore / native selection'):
-        plan = prepare_collection(workspace, archive, source, revision, require_frozen=require_frozen)
+        plan = prepare_collection(workspace, archive, source, revision)
     all_selections = {}
     for operation in plan.selection.operations:
         record = selection_record(operation)
@@ -145,13 +145,10 @@ def run_package_production(workspace: Path, archive: Path, publication: Path, *,
         proof_work = Path(tempfile.mkdtemp(prefix='fs004-proof-work-', dir=workspace))
         proof_repo = Path(tempfile.mkdtemp(prefix='fs004-proof-publish-', dir=workspace))
         baseline_index = repository_index_digest(publication)
-        if require_frozen:
-            explicit = Path(tempfile.mkdtemp(prefix='fs006-proof-selection-', dir=workspace))
-            catalog_file, operations_file = materialize_general_selection(plan.frozen, source, explicit)
-            build_package('sed', proof_work, publication, proof_repo,
-                          source_catalog=catalog_file, operations=operations_file)
-        else:
-            build_package('sed', proof_work, publication, proof_repo)
+        explicit = Path(tempfile.mkdtemp(prefix='fs006-proof-selection-', dir=workspace))
+        catalog_file, operations_file = materialize_general_selection(plan.frozen, source, explicit)
+        build_package('sed', proof_work, publication, proof_repo,
+                      source_catalog=catalog_file, operations=operations_file)
         proof_records = verify_repository(proof_repo)['packages']
         if (len(proof_records) != 1 or proof_records[0]['identity'] != all_selections['sed'][0]):
             raise SelectionError('independent proof repository must contain only selected Sed')

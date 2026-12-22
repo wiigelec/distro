@@ -14,7 +14,7 @@ class CrossChrootImportError(RuntimeError):
     """Input handoff is invalid or cannot be restored safely."""
 
 
-def restore_cross_toolchain(archive: Path, installed: Path, *, require_frozen: bool = False) -> dict:
+def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
     """Validate a complete cross-toolchain handoff, then restore into a fresh directory.
 
     The directory must already exist, be empty, and have no symlinked parents.
@@ -28,7 +28,7 @@ def restore_cross_toolchain(archive: Path, installed: Path, *, require_frozen: b
         raise CrossChrootImportError("matching cross-toolchain.json is required")
     try:
         metadata = read_handoff_json(metadata_path)
-        validate_handoff(archive, metadata, require_frozen=require_frozen)
+        validate_handoff(archive, metadata)
         if metadata["toolchain"]["target"] != TARGET:
             raise ValueError("cross-toolchain target does not match cross-chroot")
         _validate_candidate_archive(archive)

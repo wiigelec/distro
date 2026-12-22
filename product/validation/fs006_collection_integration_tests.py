@@ -60,6 +60,7 @@ unrelated 1.0-1
 """
 
 
+@unittest.skipUnless(sys.platform == "linux", "Linux Stage 1 archive integration fixture")
 class CollectionIntegrationTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='fs006-collection-')
@@ -180,7 +181,7 @@ class CollectionIntegrationTests(unittest.TestCase):
 
     def test_complete_selection_and_handoff_chain(self):
         a = ct.run_stage(self.directory('stage-a'), certificates=self.certificates)
-        meta_a = ma.validate_published_handoff(a.parent, require_frozen=True)
+        meta_a = ma.validate_published_handoff(a.parent)
         self.assertEqual(len(meta_a['selection']['payload']['catalog']['sources']), 20)
         self.assertEqual(len(meta_a['selection']['payload']['upstream']), 21)
         self.assertEqual(len(self.calls), len(set(self.calls)))
@@ -194,8 +195,8 @@ class CollectionIntegrationTests(unittest.TestCase):
         self.acquire.side_effect = AssertionError('later source resolution')
         self.mock('build.bootstrap.cross_chroot.run_selected_recipes',
                   side_effect=self.cross_chroot_fixture)
-        b = cc.prepare_stage(self.directory('stage-b'), transferred/a.name, require_frozen=True)
-        meta_b = mb.validate_published_cross_chroot(b.parent, require_frozen=True)
+        b = cc.prepare_stage(self.directory('stage-b'), transferred/a.name)
+        meta_b = mb.validate_published_cross_chroot(b.parent)
         self.assertEqual(meta_b['selection'], meta_a['selection'])
         self.assertEqual(meta_b['parent_stage_1a']['sha256'], meta_a['artifact']['sha256'])
         self.assertEqual(len(meta_b['sources']), 16)
@@ -205,7 +206,7 @@ class CollectionIntegrationTests(unittest.TestCase):
             shutil.copy2(p, transferred_b/p.name)
         shutil.rmtree(b.parent.parent)
         plan = prepare_collection(self.directory('stage-c'), transferred_b/b.name,
-                                  self.repository, self.revision, require_frozen=True)
+                                  self.repository, self.revision)
         self.assertEqual(len(plan.selection.operations), 20)
         self.assertEqual(plan.frozen.sha256, meta_a['selection']['sha256'])
         files = materialize_general_selection(plan.frozen, self.repository, self.directory('ordinary'))
@@ -224,19 +225,19 @@ class CollectionIntegrationTests(unittest.TestCase):
 
     def test_compatible_alternate_observation_changes_full_selection(self):
         initial = ct.run_stage(self.directory('initial'), certificates=self.certificates)
-        original = ma.validate_published_handoff(initial.parent, require_frozen=True)['selection']
+        original = ma.validate_published_handoff(initial.parent)['selection']
         self.calls.clear()
         self.observe.return_value = parse_installed_inventory(
             OBSERVATIONS.replace('sed 4.10-2', 'sed 4.11-1').replace('gcc 16.2.1+r23+gd564253eb6c8-1', 'gcc 17.1.3-1'))
         alternate = ct.run_stage(self.directory('alternate'), certificates=self.certificates)
-        revised = ma.validate_published_handoff(alternate.parent, require_frozen=True)['selection']
+        revised = ma.validate_published_handoff(alternate.parent)['selection']
         self.assertNotEqual(original['sha256'], revised['sha256'])
         self.assertEqual(original['payload']['configuration_sha256'], revised['payload']['configuration_sha256'])
         for name, version in [('sed', '4.11'), ('gcc', '17.1.3')]:
             self.assertEqual(revised['payload']['catalog']['sources'][name]['version'], version)
             self.assertNotEqual(original['payload']['catalog']['sources'][name]['checksum'],
                                 revised['payload']['catalog']['sources'][name]['checksum'])
-        rows = ma.validate_published_handoff(alternate.parent, require_frozen=True)['sources']
+        rows = ma.validate_published_handoff(alternate.parent)['sources']
         gcc = [row for row in rows if row['package'] == 'gcc']
         self.assertEqual(len(gcc), 2)
         self.assertEqual({row['version'] for row in gcc}, {'17.1.3'})
