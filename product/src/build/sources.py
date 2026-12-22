@@ -1,11 +1,16 @@
 """Verified archive acquisition and safe extraction for Build."""
 from __future__ import annotations
+import errno
 import hashlib
+from http.client import IncompleteRead
+import socket
+import ssl
 from pathlib import Path
 import tarfile
 import re
 import shutil
 import posixpath
+from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler
 from urllib.parse import urlsplit
 from .selection import Source, SelectionError
@@ -22,22 +27,64 @@ class _HTTPSOnly(HTTPRedirectHandler):
 urlopen = build_opener(_HTTPSOnly()).open
 
 
+def _transient_transport_error(exc: Exception) -> bool:
+    if isinstance(exc, HTTPError):
+        return False
+    if isinstance(exc, URLError):
+        exc = exc.reason
+    if isinstance(exc, ssl.SSLError):
+        return False
+    if isinstance(exc, (TimeoutError, ConnectionError, IncompleteRead)):
+        return True
+    if isinstance(exc, socket.gaierror):
+        return exc.errno == socket.EAI_AGAIN
+    return isinstance(exc, OSError) and exc.errno in {
+        errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN,
+        errno.ETIMEDOUT, errno.ECONNRESET, errno.ECONNREFUSED,
+        errno.ECONNABORTED, errno.EPIPE,
+    }
+
+
 def stream_https(url: str, out, *, limit: int | None = None, deadline: int = 3600):
-    """Common streaming acquisition; caller owns the unpublished output."""
+    """Stream HTTPS into seekable unpublished output; retry transient transport only."""
     https_url(url)
-    sha256, sha512 = hashlib.sha256(), hashlib.sha512()
-    count = 0
+    start = out.tell()
     end = time.monotonic() + deadline
-    with urlopen(url, timeout=60) as response:
-        final = https_url(response.geturl())
-        while piece := response.read(1024 * 1024):
-            count += len(piece)
-            if (limit is not None and count > limit) or time.monotonic() > end:
-                raise SelectionError("source retrieval exceeded bound")
-            sha256.update(piece)
-            sha512.update(piece)
-            out.write(piece)
-    return final, count, sha256.hexdigest(), sha512.hexdigest()
+    for attempt in range(1, 4):
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise SelectionError(f"source retrieval exceeded deadline: {url}")
+        sha256, sha512 = hashlib.sha256(), hashlib.sha512()
+        count = 0
+        try:
+            with urlopen(url, timeout=min(60, remaining)) as response:
+                final = https_url(response.geturl())
+                while True:
+                    if time.monotonic() >= end:
+                        raise SelectionError(f"source retrieval exceeded deadline: {url}")
+                    piece = response.read(1024 * 1024)
+                    if time.monotonic() >= end:
+                        raise SelectionError(f"source retrieval exceeded deadline: {url}")
+                    if not piece:
+                        break
+                    count += len(piece)
+                    if limit is not None and count > limit:
+                        raise SelectionError("source retrieval exceeded bound")
+                    sha256.update(piece)
+                    sha512.update(piece)
+                    out.write(piece)
+            return final, count, sha256.hexdigest(), sha512.hexdigest()
+        except (OSError, IncompleteRead) as exc:
+            if not _transient_transport_error(exc):
+                raise
+            out.seek(start)
+            out.truncate(start)
+            delay = 2 ** (attempt - 1)
+            if attempt == 3 or time.monotonic() + delay >= end:
+                raise SelectionError(
+                    f"source transport failed after {attempt} attempt(s): {url}: {exc}"
+                ) from exc
+            time.sleep(delay)
 
 
 def fetch_verified(source: Source, version: str, destination: Path, checksum: str) -> Path:

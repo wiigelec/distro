@@ -1,6 +1,10 @@
 """Standalone B2 verification fixtures; no network or personal keyring."""
 from dataclasses import replace
 import base64
+import errno
+from http.client import IncompleteRead
+import ssl
+from urllib.error import HTTPError, URLError
 import hashlib
 import io
 import lzma
@@ -112,6 +116,69 @@ class VerificationTests(unittest.TestCase):
             with patch('build.sources.urlopen',return_value=Response(DATA,'http://example.org/archive')):
                 with self.assertRaises(SelectionError): stream_https(ARCHIVE,io.BytesIO())
             with self.assertRaises(SelectionError): _HTTPSOnly().redirect_request(None,None,302,'',{},'http://example.org')
+
+    def test_transport_retry_connection(self):
+        failures = [URLError(OSError(errno.ENETUNREACH, 'unreachable')),
+                    URLError(TimeoutError('timed out'))]
+        out = io.BytesIO()
+        with patch('build.sources.urlopen', side_effect=[
+                *failures, Response(DATA, ARCHIVE)]) as opening, \
+                patch('build.sources.time.sleep') as sleep:
+            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
+        self.assertEqual(out.getvalue(), DATA)
+        self.assertEqual([call.args[0] for call in opening.call_args_list], [ARCHIVE]*3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+    def test_transport_retry_partial_output(self):
+        class BrokenResponse(Response):
+            def read(self, size):
+                if self.tell():
+                    raise IncompleteRead(b'fragment')
+                return super().read(3)
+        out = io.BytesIO(b'prefix')
+        out.seek(0, io.SEEK_END)
+        with patch('build.sources.urlopen', side_effect=[
+                BrokenResponse(DATA, ARCHIVE), Response(DATA, ARCHIVE)]), \
+                patch('build.sources.time.sleep'):
+            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
+        self.assertEqual(out.getvalue(), b'prefix'+DATA)
+        out = io.BytesIO()
+        with patch('build.sources.urlopen', side_effect=[
+                BrokenResponse(DATA, ARCHIVE) for _ in range(3)]) as opening, \
+                patch('build.sources.time.sleep'):
+            with self.assertRaisesRegex(SelectionError, 'transport failed after 3 attempt'):
+                stream_https(ARCHIVE, out)
+        self.assertEqual(opening.call_count, 3)
+        self.assertEqual(out.getvalue(), b'')
+
+    def test_transport_no_retry_policy_or_deadline(self):
+        for exc in (HTTPError(ARCHIVE, 403, 'Forbidden', {}, None),
+                    URLError(ssl.SSLCertVerificationError('bad certificate'))):
+            with self.subTest(exc=exc), patch('build.sources.urlopen', side_effect=exc) as opening, \
+                    patch('build.sources.time.sleep') as sleep:
+                with self.assertRaises(type(exc)):
+                    stream_https(ARCHIVE, io.BytesIO())
+                self.assertEqual(opening.call_count, 1)
+                sleep.assert_not_called()
+        for response, limit in ((Response(DATA, ARCHIVE), 1),
+                                (Response(DATA, 'http://example.org/archive'), None)):
+            with patch('build.sources.urlopen', return_value=response) as opening, \
+                    patch('build.sources.time.sleep') as sleep:
+                with self.assertRaises(SelectionError):
+                    stream_https(ARCHIVE, io.BytesIO(), limit=limit)
+                self.assertEqual(opening.call_count, 1)
+                sleep.assert_not_called()
+        with patch('build.sources.urlopen') as opening:
+            with self.assertRaises(SelectionError):
+                stream_https(ARCHIVE, io.BytesIO(), deadline=0)
+            opening.assert_not_called()
+        with patch('build.sources.urlopen', side_effect=TimeoutError('timeout')) as opening, \
+                patch('build.sources.time.monotonic', return_value=100), \
+                patch('build.sources.time.sleep') as sleep:
+            with self.assertRaisesRegex(SelectionError, 'transport failed after 1 attempt'):
+                stream_https(ARCHIVE, io.BytesIO(), deadline=1)
+            opening.assert_called_once_with(ARCHIVE, timeout=1)
+            sleep.assert_not_called()
 
     def test_unsigned_evidence_authority(self):
         # Matching bytes and valid HTTPS alone must not authenticate unsigned
