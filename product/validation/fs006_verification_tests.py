@@ -189,7 +189,9 @@ class B3Tests(unittest.TestCase):
                 self.assertEqual(resolve_release(source.discovery, inventory).upstream_version, release)
                 self.assertEqual(source.archive_url(release), url)
                 self.assertEqual(source.verification, 'sha256')
-                self.assertEqual(source.discovery.verification.authorization_pending, identity == 'bison')
+                self.assertFalse(source.discovery.verification.authorization_pending)
+                if identity == 'bison':
+                    self.assertIsNone(source.discovery.verification.project_key_url)
                 count += 1
         self.assertEqual(count, 21)
 

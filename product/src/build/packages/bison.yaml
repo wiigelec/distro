@@ -19,8 +19,8 @@ source:
       refresh_urls:
       - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E
       baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
-      project_key_url: https://savannah.gnu.org/project/memberlist-gpgkeys.php?group=bison&download=1
-      authorization_pending: true
+      # Project key export reviewed for authorization; recurring acquisition
+      # uses the GNU baseline and exact-primary refresh endpoint.
 dependencies: []
 native:
   build_tools:
