@@ -7,6 +7,7 @@ restoration are real fixture operations; this is not qualified-host evidence.
 from contextlib import ExitStack
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -255,6 +256,92 @@ class CollectionIntegrationTests(unittest.TestCase):
             ct.run_stage(workspace, certificates=self.certificates)
         self.construct.assert_not_called()
         self.assertFalse((workspace/'artifacts').exists())
+
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux shell recipe fixture")
+class PythonReleaseRecipeTests(unittest.TestCase):
+    """Run the maintained recipes with synthetic compilation and installation."""
+
+    def run_recipe(self, recipe, selected, interpreter, installed_series):
+        with tempfile.TemporaryDirectory(prefix='fs006-python-') as tmp:
+            base = Path(tmp)
+            source, build, root, tools = (base/name for name in
+                                          ('source', 'build', 'root', 'tools'))
+            for directory in (source, build, root, tools):
+                directory.mkdir()
+
+            def executable(path, content):
+                path.write_text(content, encoding='utf-8')
+                path.chmod(0o755)
+
+            executable(source/'configure', "#!/bin/bash\nexit 0\n")
+            executable(tools/'fixture-python', f"#!{sys.executable}\n" + """import os
+import sys
+assert sys.argv[1] == '-c'
+code = sys.argv[2]
+sys.argv = ['-c', *sys.argv[3:]]
+sys.version_info = tuple(map(int, os.environ['FIXTURE_BUILD_VERSION'].split('.')))
+exec(code)
+""")
+            executable(tools/'make', """#!/bin/bash
+set -euo pipefail
+case " $* " in
+  *" python "*)
+    cp "$FIXTURE_INTERPRETER" "$PWD/python"
+    ;;
+  *" install "*)
+    mkdir -p "$DISTRO_ROOT_DIR/usr/bin"
+    touch "$DISTRO_ROOT_DIR/usr/bin/python$FIXTURE_INSTALL_SERIES"
+    chmod +x "$DISTRO_ROOT_DIR/usr/bin/python$FIXTURE_INSTALL_SERIES"
+    ln -s "python$FIXTURE_INSTALL_SERIES" "$DISTRO_ROOT_DIR/usr/bin/python3"
+    ;;
+esac
+""")
+            env = dict(os.environ, PATH=str(tools)+os.pathsep+os.defpath,
+                       DISTRO_SOURCE_DIR=str(source), DISTRO_BUILD_DIR=str(build),
+                       DISTRO_ROOT_DIR=str(root), DISTRO_TARGET='x86_64-distro-linux-gnu',
+                       DISTRO_JOBS='1', FIXTURE_INTERPRETER=str(tools/'fixture-python'),
+                       FIXTURE_BUILD_VERSION=interpreter,
+                       FIXTURE_INSTALL_SERIES=installed_series)
+            env.pop('DISTRO_PACKAGE_VERSION', None)
+            if selected is not None:
+                env['DISTRO_PACKAGE_VERSION'] = selected
+            path = Path(__file__).resolve().parents[1]/'src/build'/recipe
+            result = subprocess.run(['/bin/bash', str(path)], env=env,
+                                    cwd=build, capture_output=True, text=True)
+            return result, (root/'usr/bin/python3').exists()
+
+    recipes = ('bootstrap/cross-chroot/recipes/python.sh', 'recipes/python.sh')
+
+    def test_selected_release_controls_both_recipes(self):
+        for recipe in self.recipes:
+            for release, series in [('3.13.11', '3.13'), ('3.14.10', '3.14'),
+                                    ('3.15.2', '3.15')]:
+                with self.subTest(recipe=recipe, release=release):
+                    result, installed = self.run_recipe(recipe, release, release, series)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(installed)
+
+    def test_cross_recipe_rejects_mismatched_build_interpreter(self):
+        result, installed = self.run_recipe(self.recipes[0], '3.14.10', '3.14.9', '3.14')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('build-side Python does not match selected release', result.stderr)
+        self.assertFalse(installed)
+
+    def test_recipes_reject_wrong_installed_series(self):
+        for recipe in self.recipes:
+            with self.subTest(recipe=recipe):
+                result, _ = self.run_recipe(recipe, '3.14.10', '3.14.10', '3.13')
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_recipes_reject_missing_or_unsupported_release(self):
+        for recipe in self.recipes:
+            for release in (None, '3.14', '3.14.10rc1'):
+                with self.subTest(recipe=recipe, release=release):
+                    result, installed = self.run_recipe(recipe, release, '3.14.10', '3.14')
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(installed)
 
 
 if __name__ == '__main__':

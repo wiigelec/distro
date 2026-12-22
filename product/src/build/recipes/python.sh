@@ -5,6 +5,13 @@ set -euo pipefail
 : "${DISTRO_BUILD_DIR:?missing build directory}"
 : "${DISTRO_ROOT_DIR:?missing independent stage directory}"
 : "${DISTRO_JOBS:?missing bounded parallelism}"
+# Derive the installed executable series from the frozen source release.
+: "${DISTRO_PACKAGE_VERSION:?missing selected Python release}"
+if [[ ! "$DISTRO_PACKAGE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+  echo "Unsupported Python release: $DISTRO_PACKAGE_VERSION" >&2
+  exit 1
+fi
+python_series="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
 cd "$DISTRO_BUILD_DIR"
 # Native construction uses the authenticated selected toolchain; no
 # separately constructed host interpreter or host-userspace mount.
@@ -12,4 +19,4 @@ cd "$DISTRO_BUILD_DIR"
   --disable-test-modules --with-pkg-config=no
 make -j"$DISTRO_JOBS"
 make DESTDIR="$DISTRO_ROOT_DIR" install
-[[ -x "$DISTRO_ROOT_DIR/usr/bin/python3.13" ]]
+[[ -x "$DISTRO_ROOT_DIR/usr/bin/python$python_series" ]]

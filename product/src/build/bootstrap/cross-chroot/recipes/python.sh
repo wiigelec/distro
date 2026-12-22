@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${DISTRO_SOURCE_DIR:?}" "${DISTRO_BUILD_DIR:?}" "${DISTRO_ROOT_DIR:?}" "${DISTRO_TARGET:?}" "${DISTRO_JOBS:?}"
+# Derive the installed executable series from the frozen source release.
+: "${DISTRO_PACKAGE_VERSION:?missing selected Python release}"
+if [[ ! "$DISTRO_PACKAGE_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+  echo "Unsupported Python release: $DISTRO_PACKAGE_VERSION" >&2
+  exit 1
+fi
+python_series="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
 # Build-side Python is compiled from the SAME sha256-verified CPython source,
 # exclusively inside /work. Never install it in the target filesystem.
 mkdir -p "$DISTRO_BUILD_DIR/build-python" "$DISTRO_BUILD_DIR/target-python"
@@ -10,7 +17,11 @@ env CC=/usr/bin/gcc CXX=/usr/bin/g++ AR=/usr/bin/ar RANLIB=/usr/bin/ranlib \
 make -j"$DISTRO_JOBS" python
 [[ -x "$PWD/python" ]]
 build_python="$PWD/python"
-"$build_python" -c 'import sys; assert sys.version_info[:3] == (3,13,11)'
+"$build_python" -c 'import sys
+expected = tuple(map(int, sys.argv[1].split(".")))
+if sys.version_info[:3] != expected:
+    sys.exit("build-side Python does not match selected release: " + sys.version)
+' "$DISTRO_PACKAGE_VERSION"
 cd "$DISTRO_BUILD_DIR/target-python"
 export CC="/toolchain/tools/bin/${DISTRO_TARGET}-gcc --sysroot=/toolchain -fno-link-libatomic"
 export CXX="/toolchain/tools/bin/${DISTRO_TARGET}-g++ --sysroot=/toolchain -fno-link-libatomic"
@@ -26,6 +37,6 @@ export ac_cv_file__dev_ptmx=yes ac_cv_file__dev_ptc=no ac_cv_buggy_getaddrinfo=n
   --without-ensurepip --disable-test-modules
 make -j"$DISTRO_JOBS"
 make DESTDIR="$DISTRO_ROOT_DIR" install
-[[ -x "$DISTRO_ROOT_DIR/usr/bin/python3.13" ]]
+[[ -x "$DISTRO_ROOT_DIR/usr/bin/python$python_series" ]]
 # The target /usr/bin/python3 must be installed.
 [[ -e "$DISTRO_ROOT_DIR/usr/bin/python3" || -L "$DISTRO_ROOT_DIR/usr/bin/python3" ]]
