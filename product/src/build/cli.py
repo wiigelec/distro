@@ -57,10 +57,18 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument('--root', required=True, type=Path, help='existing empty Build workspace')
     package.add_argument('--repo', required=True, type=Path, help='verified input Manage repository')
     package.add_argument('--publish', required=True, type=Path, help='output Manage repository')
+    package.add_argument('--source-catalog', type=Path, help='explicit exact source selection document')
+    package.add_argument('--operations', type=Path, help='explicit general native operations document')
     args = parser.parse_args(argv)
     if args.operation == 'package':
         try:
-            build_package(args.package, args.root, args.repo, args.publish)
+            if (args.source_catalog is None) != (args.operations is None):
+                package.error('--source-catalog and --operations are required together')
+            if args.source_catalog is None:
+                build_package(args.package, args.root, args.repo, args.publish)
+            else:
+                build_package(args.package, args.root, args.repo, args.publish,
+                              source_catalog=args.source_catalog, operations=args.operations)
             return 0
         except (OSError, RuntimeError, ValueError) as exc:
             print(f'FAIL build --package {args.package}: {exc}', file=sys.stderr)

@@ -15,6 +15,7 @@ import tempfile
 from build.bootstrap.cross_toolchain import _validate_candidate_archive
 from build.bootstrap.cross_toolchain_metadata import sha256_file, repository_revision
 from build.selection import SelectionError
+from build.bootstrap.handoff_selection import read_handoff_json, validate_stage_selection
 
 ARCHIVE_NAME = "cross-chroot.tar.xz"
 METADATA_NAME = "cross-chroot.json"
@@ -31,10 +32,14 @@ def _sources(steps):
     } for step in steps]
 
 
-def validate_cross_chroot_handoff(archive: Path, metadata: dict) -> None:
+def validate_cross_chroot_handoff(archive: Path, metadata: dict, *, require_frozen: bool = False) -> None:
     """Reject a partial, foreign, corrupted or nonverified cross-chroot handoff."""
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != (2 if require_frozen else 1):
         raise SelectionError("invalid cross-chroot handoff schema")
+    if require_frozen:
+        validate_stage_selection(metadata, "1B")
+    elif "selection" in metadata:
+        raise SelectionError("unexpected frozen selection in legacy handoff")
     artifact = metadata.get("artifact")
     parent = metadata.get("parent_stage_1a")
     if not isinstance(artifact, dict) or not isinstance(parent, dict):
@@ -94,13 +99,13 @@ def validate_cross_chroot_handoff(archive: Path, metadata: dict) -> None:
     _validate_candidate_archive(archive)
 
 
-def validate_published_cross_chroot(artifacts: Path) -> dict:
+def validate_published_cross_chroot(artifacts: Path, *, require_frozen: bool = False) -> dict:
     artifacts = Path(artifacts)
     path = artifacts / METADATA_NAME
     if path.is_symlink() or not path.is_file():
         raise SelectionError("cross-chroot completion marker missing")
-    metadata = json.loads(path.read_text(encoding="utf-8"))
-    validate_cross_chroot_handoff(artifacts / ARCHIVE_NAME, metadata)
+    metadata = read_handoff_json(path)
+    validate_cross_chroot_handoff(artifacts / ARCHIVE_NAME, metadata, require_frozen=require_frozen)
     return metadata
 
 
@@ -153,8 +158,11 @@ def publish_cross_chroot(
     final_metadata = artifacts / METADATA_NAME
     if any(p.exists() or p.is_symlink() for p in (final_archive, final_metadata)):
         raise SelectionError("cross-chroot handoff already exists; refusing replacement")
+    dynamic = parent_metadata.get("schema_version") == 2
+    if dynamic:
+        validate_stage_selection(parent_metadata, "1A")
     metadata = {
-        "schema_version": 1,
+        "schema_version": 2 if dynamic else 1,
         "artifact": {
             "type": "cross-chroot", "stage": "1B", "filename": ARCHIVE_NAME,
             "format": "tar.xz", "sha256": relocation["archive_sha256"],
@@ -169,18 +177,24 @@ def publish_cross_chroot(
         },
         "build": {"created_utc": datetime.now(timezone.utc).isoformat(), **repository_revision()},
     }
+    if dynamic:
+        metadata["selection"] = parent_metadata["selection"]
+        metadata["parent_stage_1a"]["selection_sha256"] = parent_metadata["selection"]["sha256"]
     # Temporary files are confined to artifact destination for atomic renames.
     # Publish the metadata LAST so no partial handoff is accepted as complete.
     with tempfile.TemporaryDirectory(dir=artifacts, prefix="handoff-") as tempdir:
         temp_archive = Path(tempdir) / ARCHIVE_NAME
         temp_metadata = Path(tempdir) / METADATA_NAME
         shutil.copyfile(source_archive, temp_archive)
-        validate_cross_chroot_handoff(temp_archive, metadata)
+        validate_cross_chroot_handoff(temp_archive, metadata, require_frozen=dynamic)
         temp_metadata.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         try:
             temp_archive.replace(final_archive)
             temp_metadata.replace(final_metadata)
-            validate_published_cross_chroot(artifacts)
+            if dynamic:
+                validate_published_cross_chroot(artifacts, require_frozen=True)
+            else:
+                validate_published_cross_chroot(artifacts)
         except Exception:
             final_metadata.unlink(missing_ok=True)
             final_archive.unlink(missing_ok=True)

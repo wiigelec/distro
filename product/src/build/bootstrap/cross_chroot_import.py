@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-import json
+from build.bootstrap.handoff_selection import read_handoff_json
 import os
 import subprocess
 
@@ -14,7 +14,7 @@ class CrossChrootImportError(RuntimeError):
     """Input handoff is invalid or cannot be restored safely."""
 
 
-def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
+def restore_cross_toolchain(archive: Path, installed: Path, *, require_frozen: bool = False) -> dict:
     """Validate a complete cross-toolchain handoff, then restore into a fresh directory.
 
     The directory must already exist, be empty, and have no symlinked parents.
@@ -27,8 +27,8 @@ def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
     if metadata_path.is_symlink() or not metadata_path.is_file():
         raise CrossChrootImportError("matching cross-toolchain.json is required")
     try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        validate_handoff(archive, metadata)
+        metadata = read_handoff_json(metadata_path)
+        validate_handoff(archive, metadata, require_frozen=require_frozen)
         if metadata["toolchain"]["target"] != TARGET:
             raise ValueError("cross-toolchain target does not match cross-chroot")
         _validate_candidate_archive(archive)

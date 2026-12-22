@@ -13,7 +13,9 @@ from build.selection import SelectionError, load_manifests
 from build.configuration import load_source_catalog, load_operations
 from build.construction import upstream_step
 from build.resolution import PrerequisiteProvider
-from build.native_request import load_native_request, resolve_native_request
+from build.native_request import load_native_request, resolve_native_request, validate_native_request
+from build.bootstrap.handoff_selection import read_handoff_json, validate_stage_selection, source_records
+from build.bootstrap.frozen_selection import FrozenBootstrapSelection
 
 BUILD = Path(__file__).resolve().parent
 CROSS_CHROOT_SELECTION = BUILD / "bootstrap/cross-chroot/lists/construction.yaml"
@@ -40,6 +42,7 @@ class VerifiedCrossChrootProvider:
     archive_sha256: str
     capabilities: tuple[tuple[str, str], ...]
     root: Path
+    frozen: FrozenBootstrapSelection | None = None
 
 
 def _selected_sources(path: Path):
@@ -64,7 +67,8 @@ def _executable_in_root(root: Path, program: str) -> None:
 
 
 def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
-                                  selection_file: Path = CROSS_CHROOT_SELECTION) -> VerifiedCrossChrootProvider:
+                                  selection_file: Path = CROSS_CHROOT_SELECTION,
+                                  require_frozen: bool = False) -> VerifiedCrossChrootProvider:
     """Revalidate archive and provenance, then gate on restored tool binaries.
 
     The caller must first restore the handoff through restore_cross_chroot;
@@ -83,11 +87,18 @@ def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
         raise SelectionError('cross-chroot completion metadata missing')
     import json
     try:
-        metadata = json.loads(marker.read_text(encoding='utf-8'))
+        metadata = read_handoff_json(marker)
     except (OSError,ValueError) as exc:
         raise SelectionError('cross-chroot metadata invalid') from exc
-    validate_cross_chroot_handoff(archive,metadata)
-    expected = _selected_sources(selection_file)
+    validate_cross_chroot_handoff(archive, metadata, require_frozen=require_frozen)
+    frozen = None
+    if require_frozen:
+        if selection_file != CROSS_CHROOT_SELECTION:
+            raise SelectionError('frozen handoff cannot use an alternate source list')
+        frozen = validate_stage_selection(metadata, '1B')
+        expected = source_records(frozen.operations['1B'])
+    else:
+        expected = _selected_sources(selection_file)
     if metadata['sources'] != expected:
         raise SelectionError('cross-chroot handoff differs from selected source pins/order')
     declared = {item['package']: item['version'] for item in expected}
@@ -106,11 +117,11 @@ def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
     # The existing handoff verifier already checks archive bytes, size and ELF
     # evidence. This digest is a traceable identity, not an installed relation.
     return VerifiedCrossChrootProvider(metadata['artifact']['sha256'],
-                                  tuple(sorted((n, declared[n]) for n in _REQUIRED_TOOLS)),root)
+                                  tuple(sorted((n, declared[n]) for n in _REQUIRED_TOOLS)),root, frozen)
 
 
 def plan_native_packages_from_handoff(repository: Path, revision: str, *,
-                                      archive: Path, restored_root: Path):
+                                      archive: Path, restored_root: Path, require_frozen: bool = False):
     """Tie the existing planner to an authenticated bootstrap provider."""
     from build.local_provenance import verify_local_source
     from build.selection import Source
@@ -118,13 +129,21 @@ def plan_native_packages_from_handoff(repository: Path, revision: str, *,
     # The selection used to authenticate this handoff must itself be committed.
     if repository / 'product/src/build' != BUILD:
         raise SelectionError('handoff selection must belong to selected Build repository')
-    verify_local_source(Source('', 'git-tree', 'local', (
-        CROSS_CHROOT_SELECTION.relative_to(repository).as_posix(),
-        (BUILD / 'lists/sources.yaml').relative_to(repository).as_posix(),
-    )), repository, revision)
-    evidence = authenticate_cross_chroot_provider(archive,restored_root)
+    if not require_frozen:
+        verify_local_source(Source('', 'git-tree', 'local', (
+            CROSS_CHROOT_SELECTION.relative_to(repository).as_posix(),
+            (BUILD / 'lists/sources.yaml').relative_to(repository).as_posix(),
+        )), repository, revision)
+    evidence = authenticate_cross_chroot_provider(archive, restored_root, require_frozen=require_frozen)
     providers = tuple(PrerequisiteProvider(n, v, 'imported', evidence.archive_sha256)
                       for n, v in evidence.capabilities)
-    request = load_native_request(repository, revision)
+    if require_frozen:
+        frozen = evidence.frozen
+        if frozen.configuration.revision != revision:
+            raise SelectionError('native frozen selection revision mismatch')
+        request = validate_native_request(repository, revision, frozen.operations['1C'],
+                                          frozen.configuration.manifests)
+    else:
+        request = load_native_request(repository, revision)
     resolved = resolve_native_request(request, providers=providers)
     return evidence, resolved

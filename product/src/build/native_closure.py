@@ -38,7 +38,7 @@ def _real_directory(path: Path, *, empty: bool = False) -> Path:
 
 
 def build_package(package: str, workspace: Path, repository: Path,
-                  publication: Path) -> None:
+                  publication: Path, *, source_catalog: Path | None = None, operations: Path | None = None) -> None:
     """Produce one selected native package through a fresh managed root.
 
     --repo is read-only input; --publish is the output/reuse authority.
@@ -65,7 +65,10 @@ def build_package(package: str, workspace: Path, repository: Path,
     revision = subprocess.check_output(
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
-    request = load_native_request(source, revision)
+    if source_catalog is None and operations is None:
+        request = load_native_request(source, revision)
+    else:
+        request = load_native_request(source, revision, source_catalog=source_catalog, operations=operations)
     selections = repository_selections(request)
     if package not in selections or package == META_NAME:
         raise SelectionError(f'unselected native package: {package}')
