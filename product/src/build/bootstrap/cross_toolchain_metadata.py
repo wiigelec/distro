@@ -8,7 +8,9 @@ from pathlib import Path
 import re
 import subprocess
 
-SCHEMA_VERSION = 1
+from build.bootstrap.handoff_selection import read_handoff_json, validate_stage_selection
+
+SCHEMA_VERSION = 2
 ARCHIVE_NAME = "cross-toolchain.tar.xz"
 METADATA_NAME = "cross-toolchain.json"
 
@@ -37,7 +39,7 @@ def repository_revision() -> dict:
 
 
 def make_metadata(archive: Path, steps, *, target: str, host_triplet: str,
-                  duration_seconds: float) -> dict:
+                  duration_seconds: float, frozen_selection: dict) -> dict:
     """Derive provenance from the validated package selection."""
     if not Path(archive).is_file():
         raise ValueError("candidate archive missing")
@@ -49,7 +51,7 @@ def make_metadata(archive: Path, steps, *, target: str, host_triplet: str,
             for identity, (version, checksum) in sorted(step.supplements.items())
         ],
     } for step in steps]
-    return {
+    metadata = {
         "schema_version": SCHEMA_VERSION,
         "artifact": {
             "type": "cross-toolchain", "stage": "1A", "filename": ARCHIVE_NAME,
@@ -68,12 +70,20 @@ def make_metadata(archive: Path, steps, *, target: str, host_triplet: str,
         "sources": sources,
         "verification": {"functional": "passed", "relocation": "passed"},
     }
+    metadata["selection"] = frozen_selection
+    return metadata
 
 
 def validate_handoff(archive: Path, metadata: dict) -> None:
     """Reject incompatible, incomplete, or corrupt candidate handoffs."""
     if not isinstance(metadata, dict) or metadata.get("schema_version") != SCHEMA_VERSION:
         raise ValueError("unsupported handoff schema")
+    validate_stage_selection(metadata, "1A")
+    _validate_archive_contract(archive, metadata)
+
+
+def _validate_archive_contract(archive: Path, metadata: dict) -> None:
+    """Validate artifact/provenance structure; not a complete handoff gate."""
     a, t = metadata.get("artifact"), metadata.get("toolchain")
     if not isinstance(a, dict) or not isinstance(t, dict):
         raise ValueError("invalid handoff metadata")
@@ -132,6 +142,6 @@ def validate_published_handoff(artifacts: Path) -> dict:
     path = artifacts / METADATA_NAME
     if path.is_symlink() or not path.is_file():
         raise ValueError("handoff metadata missing or invalid")
-    metadata = json.loads(path.read_text(encoding="utf-8"))
+    metadata = read_handoff_json(path)
     validate_handoff(artifacts / ARCHIVE_NAME, metadata)
     return metadata

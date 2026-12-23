@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-import json
+from build.bootstrap.handoff_selection import read_handoff_json
 import os
 import subprocess
 
@@ -27,7 +27,7 @@ def restore_cross_toolchain(archive: Path, installed: Path) -> dict:
     if metadata_path.is_symlink() or not metadata_path.is_file():
         raise CrossChrootImportError("matching cross-toolchain.json is required")
     try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata = read_handoff_json(metadata_path)
         validate_handoff(archive, metadata)
         if metadata["toolchain"]["target"] != TARGET:
             raise ValueError("cross-toolchain target does not match cross-chroot")

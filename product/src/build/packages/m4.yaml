@@ -1,10 +1,34 @@
 name: m4
 source:
-  url: https://ftp.gnu.org/gnu/m4/m4-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/m4/m4-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: m4
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/m4/m4-{version}.tar.xz.sig
+      primary_fingerprint: 71C2CC22B1C4602927D2F3AAA7A16B4A2527436A
+      trust_basis: 'Maintainer release announcement with full fingerprint: https://www.mail-archive.com/m4-announce%40gnu.org/msg00019.html'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x71C2CC22B1C4602927D2F3AAA7A16B4A2527436A
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, xz]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- xz

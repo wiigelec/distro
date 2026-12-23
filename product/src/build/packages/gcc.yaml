@@ -1,20 +1,91 @@
 name: gcc
 source:
-  url: https://ftpmirror.gnu.org/gcc/gcc-{version}/gcc-{version}.tar.xz
+  url: https://gcc.gnu.org/pub/gcc/releases/gcc-{version}/gcc-{version}.tar.xz
   verification: sha256
-dependencies: [binutils]
-host_tools: [make, gcc, gxx, bash, tar, xz]
+  discovery:
+    host_package: gcc
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)\+r[0-9]+\+g[0-9a-f]+
+      release: '{1}.{2}.0'
+    verification:
+      method: sha512-list
+      evidence_url: https://gcc.gnu.org/pub/gcc/releases/gcc-{version}/sha512.sum
+dependencies:
+- binutils
+host_tools:
+- make
+- gcc
+- gxx
+- bash
+- tar
+- xz
 supplements:
   gmp:
     url: https://ftpmirror.gnu.org/gmp/gmp-{version}.tar.xz
     verification: sha256
+    discovery:
+      host_package: gmp
+      normalization:
+      - pattern: ([0-9]+)\.([0-9]+)
+        release: '{1}.{2}'
+      - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+        release: '{1}.{2}.{3}'
+      verification:
+        method: openpgp
+        evidence_url: https://ftpmirror.gnu.org/gmp/gmp-{version}.tar.xz.sig
+        primary_fingerprint: 343C2FF0FBEE5EC2EDBEF399F3599FF828C67298
+        trust_basis: 'Official GMP release signing fingerprint: https://gmplib.org/'
+        refresh_urls:
+        - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x343C2FF0FBEE5EC2EDBEF399F3599FF828C67298
+        baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
   mpfr:
     url: https://ftpmirror.gnu.org/mpfr/mpfr-{version}.tar.xz
     verification: sha256
+    discovery:
+      host_package: mpfr
+      normalization:
+      - pattern: ([0-9]+)\.([0-9]+)
+        release: '{1}.{2}'
+      - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+        release: '{1}.{2}.{3}'
+      verification:
+        method: openpgp
+        evidence_url: https://ftpmirror.gnu.org/mpfr/mpfr-{version}.tar.xz.sig
+        primary_fingerprint: A534BE3F83E241D918280AEB5831D11A0D4DB02A
+        trust_basis: 'Official MPFR release signing fingerprint: https://www.mpfr.org/mpfr-current/'
+        refresh_urls:
+        - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xA534BE3F83E241D918280AEB5831D11A0D4DB02A
+        baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
   mpc:
     url: https://ftpmirror.gnu.org/mpc/mpc-{version}.tar.xz
     verification: sha256
+    discovery:
+      host_package: libmpc
+      normalization:
+      - pattern: ([0-9]+)\.([0-9]+)
+        release: '{1}.{2}'
+      - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+        release: '{1}.{2}.{3}'
+      verification:
+        method: openpgp
+        evidence_url: https://ftpmirror.gnu.org/mpc/mpc-{version}.tar.xz.sig
+        primary_fingerprint: AD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3
+        trust_basis: 'Official MPC release page links Andreas Enge public key: https://www.multiprecision.org/mpc/download.html;
+          https://www.multiprecision.org/downloads/enge.gpg (exact primary must be checked)'
+        refresh_urls:
+        - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xAD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3
+        baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
+        project_key_url: https://www.multiprecision.org/downloads/enge.gpg
 native:
-  build_tools: ["make","binutils","glibc"]
-  build_link_dependencies: ["linux-headers"]
-  runtime_dependencies: ["filesystem","glibc","binutils"]
+  build_tools:
+  - make
+  - binutils
+  - glibc
+  build_link_dependencies:
+  - linux-headers
+  runtime_dependencies:
+  - filesystem
+  - glibc
+  - binutils

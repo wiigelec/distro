@@ -1,26 +1,26 @@
-# Referenced construction selections; recipe paths are Build-root-relative.
+# Bootstrap identity-only operation selections; recipe paths are Build-root-relative.
 schema_version: 1
 operations:
 - id: binutils-pass1
-  source: binutils-2.47
+  source: binutils
   recipe: bootstrap/cross-toolchain/recipes/binutils-pass1.sh
   supplements: []
 - id: gcc-pass1
-  source: gcc-16.2.0
+  source: gcc
   recipe: bootstrap/cross-toolchain/recipes/gcc-pass1.sh
   supplements:
-  - gcc-gmp-6.3.0
-  - gcc-mpfr-4.2.2
-  - gcc-mpc-1.4.1
+  - gcc.gmp
+  - gcc.mpfr
+  - gcc.mpc
 - id: linux-headers
-  source: linux-headers-7.1.8
+  source: linux-headers
   recipe: bootstrap/cross-toolchain/recipes/linux-headers.sh
   supplements: []
 - id: glibc
-  source: glibc-2.44
+  source: glibc
   recipe: bootstrap/cross-toolchain/recipes/glibc.sh
   supplements: []
 - id: gcc-libstdcpp
-  source: gcc-16.2.0
+  source: gcc
   recipe: bootstrap/cross-toolchain/recipes/gcc-libstdcpp.sh
   supplements: []

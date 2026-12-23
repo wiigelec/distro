@@ -1,10 +1,39 @@
 name: bison
 source:
-  url: https://ftp.gnu.org/gnu/bison/bison-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/bison/bison-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: bison
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/bison/bison-{version}.tar.xz.sig
+      primary_fingerprint: 7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E
+      trust_basis: Maintainer release announcement https://lwn.net/Articles/826988/ and GNU Bison project key export https://savannah.gnu.org/project/memberlist-gpgkeys.php?group=bison&download=1;
+        verify exact full primary fingerprint.
+      allow_sha1: true
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
+      # Project key export reviewed for authorization; recurring acquisition
+      # uses the GNU baseline and exact-primary refresh endpoint.
 dependencies: []
 native:
-  build_tools: ["make","gcc","glibc","m4"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
+  - m4
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
-host_tools: [make, bash, tar, xz]
+  runtime_dependencies:
+  - filesystem
+  - glibc
+host_tools:
+- make
+- bash
+- tar
+- xz

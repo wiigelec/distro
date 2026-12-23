@@ -1,70 +1,70 @@
-# Referenced construction selections; recipe paths are Build-root-relative.
+# Bootstrap identity-only operation selections; recipe paths are Build-root-relative.
 schema_version: 1
 operations:
 - id: bash
-  source: bash-5.3
+  source: bash
   recipe: bootstrap/cross-chroot/recipes/bash.sh
   supplements: []
 - id: coreutils
-  source: coreutils-9.10
+  source: coreutils
   recipe: bootstrap/cross-chroot/recipes/coreutils.sh
   supplements: []
 - id: findutils
-  source: findutils-4.10.0
+  source: findutils
   recipe: bootstrap/cross-chroot/recipes/findutils.sh
   supplements: []
 - id: rsync
-  source: rsync-3.5.2
+  source: rsync
   recipe: bootstrap/cross-chroot/recipes/rsync.sh
   supplements: []
 - id: gzip
-  source: gzip-1.15
+  source: gzip
   recipe: bootstrap/cross-chroot/recipes/gzip.sh
   supplements: []
 - id: m4
-  source: m4-1.4.21
+  source: m4
   recipe: bootstrap/cross-chroot/recipes/m4.sh
   supplements: []
 - id: bison
-  source: bison-3.8.2
+  source: bison
   recipe: bootstrap/cross-chroot/recipes/bison.sh
   supplements: []
 - id: python
-  source: python-3.13.11
+  source: python
   recipe: bootstrap/cross-chroot/recipes/python.sh
   supplements: []
 - id: sed
-  source: sed-4.10
+  source: sed
   recipe: bootstrap/cross-chroot/recipes/sed.sh
   supplements: []
 - id: grep
-  source: grep-3.12
+  source: grep
   recipe: bootstrap/cross-chroot/recipes/grep.sh
   supplements: []
 - id: gawk
-  source: gawk-5.4.0
+  source: gawk
   recipe: bootstrap/cross-chroot/recipes/gawk.sh
   supplements: []
 - id: make
-  source: make-4.4.1
+  source: make
   recipe: bootstrap/cross-chroot/recipes/make.sh
   supplements: []
 - id: diffutils
-  source: diffutils-3.12
+  source: diffutils
   recipe: bootstrap/cross-chroot/recipes/diffutils.sh
   supplements: []
 - id: tar
-  source: tar-1.35
+  source: tar
   recipe: bootstrap/cross-chroot/recipes/tar.sh
   supplements: []
 - id: native-binutils
-  source: binutils-2.47
+  source: binutils
   recipe: bootstrap/cross-chroot/recipes/native-binutils.sh
   supplements: []
 - id: native-gcc
-  source: gcc-16.2.0
+  source: gcc
   recipe: bootstrap/cross-chroot/recipes/native-gcc.sh
   supplements:
-  - gcc-gmp-6.3.0
-  - gcc-mpfr-4.2.2
-  - gcc-mpc-1.4.1
+  - gcc.gmp
+  - gcc.mpfr
+  - gcc.mpc

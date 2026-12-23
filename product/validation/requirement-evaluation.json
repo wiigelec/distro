@@ -4,19 +4,7 @@
     {
       "requirement": "FS-001-NR-001",
       "tasks": [
-        "fs001-entrypoint-contract"
-      ]
-    },
-    {
-      "requirement": "FS-001-NR-004",
-      "tasks": [
-        "fs001-selection-contract"
-      ]
-    },
-    {
-      "requirement": "FS-001-NR-005",
-      "tasks": [
-        "fs001-selection-contract"
+        "fs006-cli"
       ]
     },
     {
@@ -28,8 +16,7 @@
     {
       "requirement": "FS-001-NR-015",
       "tasks": [
-        "fs001-entrypoint-contract",
-        "fs001-selection-contract"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -55,12 +42,6 @@
       "requirement": "FS-001-NR-007",
       "tasks": [
         "fs001-workspace-recipe-sandbox"
-      ]
-    },
-    {
-      "requirement": "FS-001-NR-008",
-      "tasks": [
-        "fs001-verified-source"
       ]
     },
     {
@@ -104,6 +85,7 @@
     {
       "requirement": "FS-002-NR-001",
       "tasks": [
+        "fs006-cli",
         "fs002-invocation-selection"
       ]
     },
@@ -121,12 +103,6 @@
     },
     {
       "requirement": "FS-002-NR-004",
-      "tasks": [
-        "fs002-invocation-selection"
-      ]
-    },
-    {
-      "requirement": "FS-002-NR-005",
       "tasks": [
         "fs002-invocation-selection"
       ]
@@ -160,14 +136,16 @@
     {
       "requirement": "FS-002-NR-010",
       "tasks": [
-        "fs002-native-verification"
+        "fs002-native-verification",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
       "requirement": "FS-002-NR-011",
       "tasks": [
         "fs002-native-verification",
-        "fs002-publication-failure"
+        "fs002-publication-failure",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
@@ -179,7 +157,7 @@
     {
       "requirement": "FS-002-NR-014",
       "tasks": [
-        "fs002-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -197,13 +175,15 @@
     {
       "requirement": "FS-003-NR-005",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy"
       ]
     },
     {
       "requirement": "FS-003-NR-006",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy"
       ]
     },
     {
@@ -241,19 +221,16 @@
     {
       "requirement": "FS-003-NR-012",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy",
+        "fs004-qualified-host-evidence",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
       "requirement": "FS-003-NR-013",
       "tasks": [
-        "fs003-traceability"
-      ]
-    },
-    {
-      "requirement": "FS-004-NR-001",
-      "tasks": [
-        "fs004-selection"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -288,7 +265,7 @@
       "requirement": "FS-004-NR-006",
       "tasks": [
         "fs004-manage-install",
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -321,7 +298,7 @@
     {
       "requirement": "FS-004-NR-011",
       "tasks": [
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -344,14 +321,14 @@
         "fs004-bootstrap-input",
         "fs004-manage-install",
         "fs004-payload-policy",
-        "fs004-publication-integrity",
+        "fs003-publication-integrity",
         "fs004-qualified-host-evidence"
       ]
     },
     {
       "requirement": "FS-004-NR-015",
       "tasks": [
-        "fs004-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -366,7 +343,7 @@
       "tasks": [
         "fs004-selection",
         "fs004-production-dispatch",
-        "fs004-publication-integrity",
+        "fs003-publication-integrity",
         "fs004-qualified-host-evidence"
       ]
     },
@@ -380,15 +357,6 @@
         "fs001-selection-contract",
         "fs002-invocation-selection",
         "fs004-selection"
-      ]
-    },
-    {
-      "requirement": "FS-005-NR-002",
-      "tasks": [
-        "fs005-source-configuration",
-        "fs001-verified-source",
-        "fs004-selection",
-        "fs003-package-creation"
       ]
     },
     {
@@ -467,35 +435,94 @@
         "fs002-publication-failure",
         "fs004-payload-policy",
         "fs004-manage-install",
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
       "requirement": "FS-005-NR-011",
       "tasks": [
-        "fs005-qualified-host-evidence",
         "fs005-resolution",
         "fs005-construction-verification",
         "fs004-production-dispatch",
         "fs004-manage-install",
-        "fs004-publication-integrity"
-      ]
-    },
-    {
-      "requirement": "FS-005-NR-013",
-      "tasks": [
-        "fs005-qualified-host-evidence",
-        "fs005-source-configuration",
-        "fs005-host-qualification",
-        "fs005-resolution",
-        "fs005-construction-verification",
-        "fs005-execution-derived"
+        "fs003-publication-integrity"
       ]
     },
     {
       "requirement": "FS-005-NR-014",
       "tasks": [
-        "fs005-traceability"
+        "product-mechanical-coverage"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-001",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-002",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-catalog"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-003",
+      "tasks": [
+        "fs006-verification",
+        "fs006-catalog",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-004",
+      "tasks": [
+        "fs006-selection",
+        "fs006-catalog",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-005",
+      "tasks": [
+        "fs006-handoff",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-006",
+      "tasks": [
+        "fs006-selection",
+        "fs006-handoff",
+        "fs006-cli",
+        "fs006-qualified-host-evidence",
+        "fs004-production-dispatch"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-008",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-verification",
+        "fs006-catalog",
+        "fs006-selection",
+        "fs006-handoff",
+        "fs006-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-009",
+      "tasks": [
+        "product-mechanical-coverage"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-011",
+      "tasks": [
+        "fs006-verification",
+        "fs006-selection"
       ]
     }
   ]

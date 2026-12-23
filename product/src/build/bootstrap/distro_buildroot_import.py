@@ -5,7 +5,7 @@ Manage-installed packages. This module never creates or publishes packages.
 """
 from __future__ import annotations
 
-import json
+from build.bootstrap.handoff_selection import read_handoff_json
 import os
 from pathlib import Path
 import subprocess
@@ -48,7 +48,7 @@ def restore_cross_chroot(archive: Path, destination: Path) -> dict:
     if metadata_path.is_symlink() or not metadata_path.is_file():
         raise BuildrootImportError("matching cross-chroot.json is required")
     try:
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata = read_handoff_json(metadata_path)
         validate_cross_chroot_handoff(archive, metadata)
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SelectionError) as exc:
         raise BuildrootImportError(f"invalid cross-chroot handoff: {exc}") from exc

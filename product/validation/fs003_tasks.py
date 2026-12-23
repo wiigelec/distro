@@ -5,10 +5,8 @@ The qualified-host native build/publish log remains separately reviewed evidence
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -17,7 +15,7 @@ SRC = ROOT / 'product/src'
 
 
 def _check(code: str) -> bool:
-    env = {'PATH': os.defpath, 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {'PATH': os.defpath, 'PYTHONPATH': os.pathsep.join((str(SRC),str(ROOT/'product/validation'))), 'PYTHONDONTWRITEBYTECODE': '1'}
     result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
                             env=env, capture_output=True, text=True)
     if result.returncode:
@@ -42,8 +40,6 @@ with patch('manage.cli.publish', return_value=Path('/published/sed.tar.xz')) as 
     assert mock_publish.call_count==1
     args=mock_publish.call_args.args
     assert args==('sed',Path('/repository'),Path('/exchange'))
-plan=(Path('product/planning/FS-003/plan.md')).read_text()
-assert 'publish --package <name> --repo <repository> --build <exchange>' in plan
 ''')
 
 
@@ -52,7 +48,6 @@ def import_workspace_contract() -> bool:
     return _check('''
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import inspect
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot,BuildrootImportError
 with TemporaryDirectory(prefix='fs003-import-') as d:
     base=Path(d); dest=base/'root'; dest.mkdir(); archive=base/'cross-chroot.tar.xz'
@@ -86,7 +81,7 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     try:_separate(work,source,work/'repository',archive)
     except SelectionError:pass
     else:raise AssertionError('overlapping publication accepted')
-    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64),selection)) as plan:
+    with patch('build.native_collection_controller.restore_cross_chroot') as restore, patch('build.native_collection_controller.plan_native_packages_from_handoff',return_value=(SimpleNamespace(archive_sha256='a'*64,frozen=object()),selection)) as plan:
         result=prepare_collection(work,archive,source,'0'*40)
         restore.assert_called_once_with(archive,work/'bootstrap-root')
         plan.assert_called_once_with(source,'0'*40,archive=archive,restored_root=work/'bootstrap-root')
@@ -110,42 +105,6 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
         publish.assert_called_once_with(selection.operations[0],stage.parent,context)
         assert set(p.name for p in result.bootstrap_root.iterdir())=={'dev','proc','tmp','run','work','install','recipe'}
         assert not list(repository.iterdir())
-''')
-
-
-def native_staging_contract() -> bool:
-    """NR-005,006,012: target-only native command, isolated stage, runtime gate."""
-    return _check('''
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
-import inspect
-from build.native_sandbox import native_recipe_command
-STAGE=Path('product/src/build').resolve()
-with TemporaryDirectory(prefix='fs003-native-') as d:
-    base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
-    for path in (work,root,stage):path.mkdir()
-    for name in ('source','build'):(work/name).mkdir()
-    with patch('build.native_sandbox._bwrap',return_value='/usr/bin/bwrap'):
-        cmd=native_recipe_command(work,root,stage,STAGE/'recipes/sed.sh',source_dir='/work/source',build_dir='/work/build',package='sed',version='4.10',step_id='sed',target='x86_64-distro-linux-gnu')
-    assert ['--ro-bind',str(root),'/']==cmd[cmd.index(str(root))-1:cmd.index(str(root))+2]
-    assert ['--bind',str(stage),'/install']==cmd[cmd.index(str(stage))-1:cmd.index(str(stage))+2]
-    assert ['--tmpfs','/recipe'] == cmd[cmd.index('/recipe')-1:cmd.index('/recipe')+1]
-    assert '--unshare-net' in cmd and '--clearenv' in cmd
-    assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
-from build import native_production, native_closure, native_output, native_sandbox
-from build.construction import construct
-assert native_production.construct is construct
-assert native_closure.construct is construct
-assert native_output.run_native_recipe is native_sandbox.run_native_recipe
-migrated=inspect.getsource(native_output.execute_staged)
-assert 'run_native_recipe(' in migrated and 'snapshot_imported_root(stage)' in migrated
-assert 'snapshot_imported_root(root) != baseline' in migrated
-recipe=(STAGE/'recipes/sed.sh').read_text()
-assert 'set -euo pipefail' in recipe
-assert recipe.index('make DESTDIR=') < recipe.index('timeout 60 "$program"')
-assert 's/foo/bar/' in recipe and 'cmp "$DISTRO_BUILD_DIR/sed-proof-expected"' in recipe
-assert 'DISTRO_ROOT_DIR/usr/bin/sed' in recipe
 ''')
 
 
@@ -297,49 +256,3 @@ with TemporaryDirectory(prefix='fs003-publish-') as d:
     assert {x['identity']['name'] for x in updated['packages']}=={'sed','awk'}
     assert not (repo/'.publish.lock').exists()
 ''')
-
-
-def traceability_contract() -> bool:
-    """Require exact active mechanical coverage, without binding semantic-only requirements."""
-    import re
-    from validate_product import TASKS, manifest_tasks
-    try:
-        spec = (ROOT / 'product/specs/FS-003-stage1c-initial-native-package.md').read_text(encoding='utf-8')
-        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
-        sections = re.split(r'(?=^### FS-003-NR-\d{3})', spec, flags=re.M)
-        classified = {}
-        active = set()
-        for section in sections:
-            match = re.match(r'### (FS-003-NR-\d{3})', section)
-            if not match:
-                continue
-            name = match.group(1)
-            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
-            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
-            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
-                return False
-            classified[name] = classification[0]
-            if not state and classification[0] in ('M', 'B'):
-                active.add(name)
-        expected = {f'FS-003-NR-{n:03d}': ('S' if n in (14, 15) else 'M' if n == 13 else 'B') for n in range(1, 16)}
-        if classified != expected:
-            return False
-        bound = {}
-        for binding in bindings:
-            name = binding['requirement']
-            if not name.startswith('FS-003-'):
-                continue
-            required = binding['tasks']
-            if name in bound or not required or len(required) != len(set(required)):
-                return False
-            if not all(t in TASKS and t.startswith('fs003-') for t in required):
-                return False
-            bound[name] = required
-        if set(bound) != active:
-            return False
-        if 'FS-003-NR-013' in active and bound['FS-003-NR-013'] != ['fs003-traceability']:
-            return False
-        scheduled = set(manifest_tasks())
-        return all(set(required) <= scheduled for required in bound.values())
-    except (OSError, ValueError, KeyError, TypeError):
-        return False

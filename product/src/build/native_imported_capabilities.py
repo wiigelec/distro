@@ -9,14 +9,13 @@ from pathlib import Path
 import stat
 
 from build.bootstrap.cross_chroot_handoff import validate_cross_chroot_handoff
-from build.selection import SelectionError, load_manifests
-from build.configuration import load_source_catalog, load_operations
-from build.construction import upstream_step
+from build.selection import SelectionError
 from build.resolution import PrerequisiteProvider
-from build.native_request import load_native_request, resolve_native_request
+from build.native_request import resolve_native_request, validate_native_request
+from build.bootstrap.handoff_selection import read_handoff_json, validate_stage_selection, source_records
+from build.bootstrap.frozen_selection import FrozenBootstrapSelection
 
 BUILD = Path(__file__).resolve().parent
-CROSS_CHROOT_SELECTION = BUILD / "bootstrap/cross-chroot/lists/construction.yaml"
 
 # Selected tool names, not an invented package version catalog. These tools
 # are present in the cross-chroot handoff and are necessary to break bootstrap
@@ -40,15 +39,7 @@ class VerifiedCrossChrootProvider:
     archive_sha256: str
     capabilities: tuple[tuple[str, str], ...]
     root: Path
-
-
-def _selected_sources(path: Path):
-    """Use the same exact operation selections as the producing stage."""
-    from build.bootstrap.cross_chroot_handoff import _sources
-    manifests = load_manifests(BUILD / 'packages')
-    catalog = load_source_catalog(BUILD / 'lists/sources.yaml', manifests)
-    operations = load_operations(path, catalog, BUILD, publishable=False)
-    return _sources(tuple(upstream_step(op) for op in operations))
+    frozen: FrozenBootstrapSelection
 
 
 def _executable_in_root(root: Path, program: str) -> None:
@@ -63,8 +54,7 @@ def _executable_in_root(root: Path, program: str) -> None:
         raise SelectionError(f'cross-chroot executable unsafe or not executable: {program}')
 
 
-def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
-                                  selection_file: Path = CROSS_CHROOT_SELECTION) -> VerifiedCrossChrootProvider:
+def authenticate_cross_chroot_provider(archive: Path, restored_root: Path) -> VerifiedCrossChrootProvider:
     """Revalidate archive and provenance, then gate on restored tool binaries.
 
     The caller must first restore the handoff through restore_cross_chroot;
@@ -83,11 +73,12 @@ def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
         raise SelectionError('cross-chroot completion metadata missing')
     import json
     try:
-        metadata = json.loads(marker.read_text(encoding='utf-8'))
+        metadata = read_handoff_json(marker)
     except (OSError,ValueError) as exc:
         raise SelectionError('cross-chroot metadata invalid') from exc
-    validate_cross_chroot_handoff(archive,metadata)
-    expected = _selected_sources(selection_file)
+    validate_cross_chroot_handoff(archive, metadata)
+    frozen = validate_stage_selection(metadata, '1B')
+    expected = source_records(frozen.operations['1B'])
     if metadata['sources'] != expected:
         raise SelectionError('cross-chroot handoff differs from selected source pins/order')
     declared = {item['package']: item['version'] for item in expected}
@@ -106,25 +97,23 @@ def authenticate_cross_chroot_provider(archive: Path, restored_root: Path, *,
     # The existing handoff verifier already checks archive bytes, size and ELF
     # evidence. This digest is a traceable identity, not an installed relation.
     return VerifiedCrossChrootProvider(metadata['artifact']['sha256'],
-                                  tuple(sorted((n, declared[n]) for n in _REQUIRED_TOOLS)),root)
+                                  tuple(sorted((n, declared[n]) for n in _REQUIRED_TOOLS)),root, frozen)
 
 
 def plan_native_packages_from_handoff(repository: Path, revision: str, *,
                                       archive: Path, restored_root: Path):
     """Tie the existing planner to an authenticated bootstrap provider."""
-    from build.local_provenance import verify_local_source
-    from build.selection import Source
     repository = Path(repository).absolute()
     # The selection used to authenticate this handoff must itself be committed.
     if repository / 'product/src/build' != BUILD:
         raise SelectionError('handoff selection must belong to selected Build repository')
-    verify_local_source(Source('', 'git-tree', 'local', (
-        CROSS_CHROOT_SELECTION.relative_to(repository).as_posix(),
-        (BUILD / 'lists/sources.yaml').relative_to(repository).as_posix(),
-    )), repository, revision)
-    evidence = authenticate_cross_chroot_provider(archive,restored_root)
+    evidence = authenticate_cross_chroot_provider(archive, restored_root)
     providers = tuple(PrerequisiteProvider(n, v, 'imported', evidence.archive_sha256)
                       for n, v in evidence.capabilities)
-    request = load_native_request(repository, revision)
+    frozen = evidence.frozen
+    if frozen.configuration.revision != revision:
+        raise SelectionError('native frozen selection revision mismatch')
+    request = validate_native_request(repository, revision, frozen.operations['1C'],
+                                      frozen.configuration.manifests)
     resolved = resolve_native_request(request, providers=providers)
     return evidence, resolved

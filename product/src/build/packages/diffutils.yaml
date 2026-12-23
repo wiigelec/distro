@@ -1,10 +1,33 @@
 name: diffutils
 source:
-  url: https://ftp.gnu.org/gnu/diffutils/diffutils-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/diffutils/diffutils-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: diffutils
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/diffutils/diffutils-{version}.tar.xz.sig
+      primary_fingerprint: 155D3FC500C834486D1EEA677FD9FCCB000BEEEE
+      trust_basis: 'Maintainer release announcement with full fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03399.html'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
-host_tools: [make, bash, tar]
+host_tools:
+- make
+- bash
+- tar
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
+  runtime_dependencies:
+  - filesystem
+  - glibc

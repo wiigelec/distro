@@ -1,0 +1,2502 @@
+{
+  "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+  "git_status": "",
+  "stage1a": {
+    "artifact": {
+      "filename": "cross-toolchain.tar.xz",
+      "format": "tar.xz",
+      "sha256": "b42803d74b2e9f0b4e219952dfaf39ee393b8a9606357bc56d9819b6d078313b",
+      "size_bytes": 469840124,
+      "stage": "1A",
+      "type": "cross-toolchain"
+    },
+    "build": {
+      "created_utc": "2026-12-23T14:13:37.030595+00:00",
+      "duration_seconds": 1392.265,
+      "host_triplet": "x86_64-pc-linux-gnu",
+      "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+      "working_tree_clean": true
+    },
+    "schema_version": 2,
+    "selection": {
+      "payload": {
+        "catalog": {
+          "schema_version": 1,
+          "sources": {
+            "bash": {
+              "checksum": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba",
+              "package": "bash",
+              "version": "5.3"
+            },
+            "binutils": {
+              "checksum": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+              "package": "binutils",
+              "version": "2.47"
+            },
+            "bison": {
+              "checksum": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+              "package": "bison",
+              "version": "3.8.2"
+            },
+            "coreutils": {
+              "checksum": "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210",
+              "package": "coreutils",
+              "version": "9.12"
+            },
+            "diffutils": {
+              "checksum": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd",
+              "package": "diffutils",
+              "version": "3.12"
+            },
+            "distro-buildroot": {
+              "package": "distro-buildroot",
+              "version": "1"
+            },
+            "filesystem": {
+              "package": "filesystem",
+              "version": "1"
+            },
+            "findutils": {
+              "checksum": "bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd",
+              "package": "findutils",
+              "version": "4.11.0"
+            },
+            "gawk": {
+              "checksum": "07f6f7342b7febe4313fc2c2542ad93d64fe20ad8717200109f105a826f5fd37",
+              "package": "gawk",
+              "version": "5.4.1"
+            },
+            "gcc": {
+              "checksum": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+              "package": "gcc",
+              "version": "16.2.0"
+            },
+            "glibc": {
+              "checksum": "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667",
+              "package": "glibc",
+              "version": "2.44"
+            },
+            "grep": {
+              "checksum": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9",
+              "package": "grep",
+              "version": "3.12"
+            },
+            "gzip": {
+              "checksum": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48",
+              "package": "gzip",
+              "version": "1.15"
+            },
+            "linux-headers": {
+              "checksum": "87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953",
+              "package": "linux-headers",
+              "version": "7.3"
+            },
+            "m4": {
+              "checksum": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+              "package": "m4",
+              "version": "1.4.21"
+            },
+            "make": {
+              "checksum": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+              "package": "make",
+              "version": "4.4.1"
+            },
+            "python": {
+              "checksum": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
+              "package": "python",
+              "version": "3.14.10"
+            },
+            "rsync": {
+              "checksum": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+              "package": "rsync",
+              "version": "3.5.2"
+            },
+            "sed": {
+              "checksum": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7",
+              "package": "sed",
+              "version": "4.10"
+            },
+            "tar": {
+              "checksum": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+              "package": "tar",
+              "version": "1.35"
+            }
+          },
+          "supplements": {
+            "gcc.gmp": {
+              "checksum": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+              "name": "gmp",
+              "package": "gcc",
+              "version": "6.3.0"
+            },
+            "gcc.mpc": {
+              "checksum": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+              "name": "mpc",
+              "package": "gcc",
+              "version": "1.4.1"
+            },
+            "gcc.mpfr": {
+              "checksum": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+              "name": "mpfr",
+              "package": "gcc",
+              "version": "4.2.2"
+            }
+          }
+        },
+        "configuration_sha256": {
+          "product/src/build/bootstrap/cross-chroot/lists/dynamic-construction.yaml": "af3aaa76194c86aa09203d8f089daf9e585f7b433d50bbcea7b08aab26085c0e",
+          "product/src/build/bootstrap/cross-chroot/recipes/bash.sh": "8063c37c84a296c982da4cbcf9a3173576bfb688d0f0fc15a4766e0ae88fd790",
+          "product/src/build/bootstrap/cross-chroot/recipes/bison.sh": "fe5e1e19318014565b9c1fd20093ebb12aa4663235645e29b8262b0657fad235",
+          "product/src/build/bootstrap/cross-chroot/recipes/coreutils.sh": "41573ec30711a51104465ff7a661f2282280cdf3e5b9fedbdd73ef851106d35d",
+          "product/src/build/bootstrap/cross-chroot/recipes/diffutils.sh": "05c8c9eab9177435c1a91234f0f8b32e776e0cdb67c602f03236e6508d59ca88",
+          "product/src/build/bootstrap/cross-chroot/recipes/findutils.sh": "24babb9a27b07a3c765542b3387252838cd9e5c7e4d18669b2d10aa8866d4c67",
+          "product/src/build/bootstrap/cross-chroot/recipes/gawk.sh": "47ac50785e05f0ac385e3a98ad6d13ebdcabe8f5711ad0805a4ac5feaf7bb6ba",
+          "product/src/build/bootstrap/cross-chroot/recipes/grep.sh": "1436f1002eea7a8fe8d1d688db5e9ed21225ad476f633a514a66d6cab3903bf9",
+          "product/src/build/bootstrap/cross-chroot/recipes/gzip.sh": "a396d177375459ad8a0f6cc7f18ccaeced781bfeb8609eddf1973f50c5b2bf63",
+          "product/src/build/bootstrap/cross-chroot/recipes/m4.sh": "95e595e5ee9dc4c434c00bcb1ce2f872f6b9adde5569dbe9032eaa17ce58f6bc",
+          "product/src/build/bootstrap/cross-chroot/recipes/make.sh": "1436f1002eea7a8fe8d1d688db5e9ed21225ad476f633a514a66d6cab3903bf9",
+          "product/src/build/bootstrap/cross-chroot/recipes/native-binutils.sh": "f82e832c70ce0cd17e1653b298984ff74b18ef8432f0a1cdf4de2807c7b39cae",
+          "product/src/build/bootstrap/cross-chroot/recipes/native-gcc.sh": "eb8515ddd6072b4d70533c8d349558a9fd9f0c5152f703eecf063fd4269a778e",
+          "product/src/build/bootstrap/cross-chroot/recipes/python.sh": "bb5ee9c57793c8162f25540dd8149276345377f723aa746f5e1e6d1dd6a58107",
+          "product/src/build/bootstrap/cross-chroot/recipes/rsync.sh": "788dfb4b3fbc4f1a3ce99456f903f801307472970c61806a9d0fe4e654d313de",
+          "product/src/build/bootstrap/cross-chroot/recipes/sed.sh": "1436f1002eea7a8fe8d1d688db5e9ed21225ad476f633a514a66d6cab3903bf9",
+          "product/src/build/bootstrap/cross-chroot/recipes/tar.sh": "1436f1002eea7a8fe8d1d688db5e9ed21225ad476f633a514a66d6cab3903bf9",
+          "product/src/build/bootstrap/cross-toolchain/lists/dynamic-construction.yaml": "039f29390b38fd1e277ccc19374dc296486bf043486918b99c04bcbba405b526",
+          "product/src/build/bootstrap/cross-toolchain/recipes/binutils-pass1.sh": "bd6ef4905e1f26113e1f05f4ff10599f32d2a75f1592817cc538b1a4c5deab28",
+          "product/src/build/bootstrap/cross-toolchain/recipes/gcc-libstdcpp.sh": "83059bd5b5c78cb1a833952f432ea080d5b9712575d28a5c2aad45aeb326ab68",
+          "product/src/build/bootstrap/cross-toolchain/recipes/gcc-pass1.sh": "76a799a07ee6c4add92be34b33aa29a3d526e92d010f1f10a3e7a9987273dcbf",
+          "product/src/build/bootstrap/cross-toolchain/recipes/glibc.sh": "d0b6f110cc4c5f0078ba12d149a52cfcb4caffaab08cfe9b0cd4bc75dd8541d6",
+          "product/src/build/bootstrap/cross-toolchain/recipes/linux-headers.sh": "719ff0d7c43a333f196837fb73e0b2212c0f1581acb048b1634b3342f9074b5c",
+          "product/src/build/lists/bootstrap-local.yaml": "22217fadb1f3cd09aa5b4e439c601f7325a6e0c0b8f528eb192088a228651faf",
+          "product/src/build/lists/bootstrap-native.yaml": "fb87a59191c2bcdb8808215558a279275cc575920261570e23af4b60e9f1b40d",
+          "product/src/build/packages/bash.yaml": "1e45be4e955b10507268a82393e4340ca71c20203fc23da4becebd376217c462",
+          "product/src/build/packages/binutils.yaml": "8acf11f838e2181ecce3dd7b49a6a6dbd4f234164957f5e291cd350734e3d697",
+          "product/src/build/packages/bison.yaml": "0a76391f61938501a88ba7e363dc6afcb171c38b9b360c15570f8c63fa26f09f",
+          "product/src/build/packages/coreutils.yaml": "71b3654cad5223d1f17847c4c44d737e44e029db84565597d7d7d20461488777",
+          "product/src/build/packages/diffutils.yaml": "d9a229042478d2ba3b6223541e94e42a000a14d30960e1f9a9834cd4cdf865ff",
+          "product/src/build/packages/distro-buildroot.yaml": "aecac0f2c421a9f2cf7c0f90fccc3fa1c956b2497a5bfc83b631646b98a900f6",
+          "product/src/build/packages/filesystem.yaml": "2adfa22581dcb69a5fb679c93559759ced1d70249a7a5ed5375ec06c9adeb311",
+          "product/src/build/packages/findutils.yaml": "2a910d5cb0ad4a55a9761f0181640ba5847abd457aebf91e58c4a78c29410eb9",
+          "product/src/build/packages/gawk.yaml": "b825fd15505e28ac50ad470fc123bc8080d602ee09bf5375c54d7358b22440d9",
+          "product/src/build/packages/gcc.yaml": "8947ed393e69d20f40737b8a8367d5a4448a953419b5699fed9e38d4dd0f2645",
+          "product/src/build/packages/glibc.yaml": "6133bc6d4f73c7a4e8b99a7e0eeeb424c5ff152a844505731d5b117eb0597bdd",
+          "product/src/build/packages/grep.yaml": "4d739fa1aca81939c08190f1c8ac6024353e5169104e7d86ef26dec955725440",
+          "product/src/build/packages/gzip.yaml": "f50b07b9a97e1f010bd7a31c6a4b916b123bbe5203b67f59a05624af4ab3cfd3",
+          "product/src/build/packages/linux-headers.yaml": "b1fad594f2a32660bbae4e2883d8feb6baa3cc0b4f8bb637048a80f0ea5e515b",
+          "product/src/build/packages/m4.yaml": "cec5da0ae6c44187fef9ad9ebc84a293f37b8b883eb51f43fc1d8d3272403036",
+          "product/src/build/packages/make.yaml": "64567da3236f217e30a6cad91958de2a85cbe004e38e746c1d8bb039d72f8006",
+          "product/src/build/packages/python.yaml": "bb9df8b50a5db8ec622c73cb134fccb38caa86a07621bb112bdf0e63e508caf8",
+          "product/src/build/packages/rsync.yaml": "6a519fec7603bf81fe89effd6ccb7854b912e161acbe1e789c20e7ae668f53f0",
+          "product/src/build/packages/sed.yaml": "6465963964435ceedb31fdb237201af9272de5926657ae184f7c67289167cb92",
+          "product/src/build/packages/tar.yaml": "421ac5930dd4f6626a484d051f94fedef902ca32071fdb96ba0322349b267671",
+          "product/src/build/recipes/bash.sh": "b605c0f94b5bf9d523301be0b198a8be27b403ddb0da5a5e929725d24634ffea",
+          "product/src/build/recipes/binutils.sh": "5e1f2acef51fcef6358c430e8f5b2ede371490fc9ed4f4268664ba78da0b76b8",
+          "product/src/build/recipes/bison.sh": "64fe78cb82f43e74e88c1a5e3ee2be4659540af6f7faad85d78f6a2d62162af3",
+          "product/src/build/recipes/coreutils.sh": "c89dfb2361570b8e495b83ef1907dd3ada693e699f0a23fc2eb455329d449619",
+          "product/src/build/recipes/diffutils.sh": "c89dfb2361570b8e495b83ef1907dd3ada693e699f0a23fc2eb455329d449619",
+          "product/src/build/recipes/distro-buildroot.sh": "625c8b15addda3f962e2281112e60d3978382a594f33ca508aafc5fe18c3327f",
+          "product/src/build/recipes/filesystem.sh": "90e85969ff663cc1471f3caf3881e83a7467637836ef7d1e4a01cc925561f38d",
+          "product/src/build/recipes/findutils.sh": "64fe78cb82f43e74e88c1a5e3ee2be4659540af6f7faad85d78f6a2d62162af3",
+          "product/src/build/recipes/gawk.sh": "855f29abcb05a0013feab2a804fa13fd79776215b715ab548c0613b8c22020a0",
+          "product/src/build/recipes/gcc.sh": "9d1f15d69e5f11c76b5dd0b61ffcb6305de6db4733092f3dc0bcea5cbfcdcce1",
+          "product/src/build/recipes/glibc.sh": "23b77a52c36fa9c391042a674ad2d99723bb059c73fd24ecb700b09368c0f476",
+          "product/src/build/recipes/grep.sh": "c89dfb2361570b8e495b83ef1907dd3ada693e699f0a23fc2eb455329d449619",
+          "product/src/build/recipes/gzip.sh": "64fe78cb82f43e74e88c1a5e3ee2be4659540af6f7faad85d78f6a2d62162af3",
+          "product/src/build/recipes/linux-headers.sh": "fe3a8f3eadef93cd44ba6cf5ee100cf42b5d4d4a3eb8b2634d624e43603db0eb",
+          "product/src/build/recipes/m4.sh": "64fe78cb82f43e74e88c1a5e3ee2be4659540af6f7faad85d78f6a2d62162af3",
+          "product/src/build/recipes/make.sh": "0a47845d3d0421f4e5072d79a39a6b97d447fa4ce924023f2ae5ffaeca5aa3b6",
+          "product/src/build/recipes/python.sh": "9be879773113f2fcbf977156de84127c2d370a7c5885852b74543de6b9dd72a4",
+          "product/src/build/recipes/rsync.sh": "02c7d5f192602143b951c525d5ef56334febea16af21f846894ff85776aec17b",
+          "product/src/build/recipes/sed.sh": "8f56a2a1a9ea68fbd14a97fb4b7c3b8172c4af0f744b3cdf19d4149f6b723108",
+          "product/src/build/recipes/tar.sh": "c89dfb2361570b8e495b83ef1907dd3ada693e699f0a23fc2eb455329d449619"
+        },
+        "frozen_at": 1798034086,
+        "local": {
+          "distro-buildroot": {
+            "paths": [
+              [
+                "product/src/build/lists/native-production.yaml",
+                "b316823c15c4edd632f220b77fb6b185415b2d851a840e8632f1d1d846587a0b"
+              ],
+              [
+                "product/src/build/packages/distro-buildroot.yaml",
+                "aecac0f2c421a9f2cf7c0f90fccc3fa1c956b2497a5bfc83b631646b98a900f6"
+              ],
+              [
+                "product/src/build/recipes/distro-buildroot.sh",
+                "625c8b15addda3f962e2281112e60d3978382a594f33ca508aafc5fe18c3327f"
+              ]
+            ],
+            "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+            "version": "1"
+          },
+          "filesystem": {
+            "paths": [
+              [
+                "product/src/build/packages/filesystem.yaml",
+                "2adfa22581dcb69a5fb679c93559759ced1d70249a7a5ed5375ec06c9adeb311"
+              ],
+              [
+                "product/src/build/recipes/filesystem.sh",
+                "90e85969ff663cc1471f3caf3881e83a7467637836ef7d1e4a01cc925561f38d"
+              ]
+            ],
+            "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+            "version": "1"
+          }
+        },
+        "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+        "upstream": {
+          "bash": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://tiswww.case.edu/php/chet/gpgkey.asc",
+                "https://tiswww.case.edu/php/chet/gpgkey.asc",
+                1321,
+                "74bd667b436e50bfbf32ff51ca63ed4ba883cc356cec6a6ad0898139a6028296"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7C0135FB088AAF6C66C650B9BB5869F064EA74AB",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7C0135FB088AAF6C66C650B9BB5869F064EA74AB",
+                4942,
+                "ad617cbd373c19d495cc6aa147b90438c65883c39f553d9f3c614bad18cfe8bc"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "5.3.20-1",
+                "name": "bash",
+                "pkgrel": "1",
+                "pkgver": "5.3.20"
+              },
+              "upstream_version": "5.3"
+            },
+            "verification": {
+              "archive_bytes": 11355854,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//bash/bash-5.3.tar.gz",
+              "archive_url": "https://ftpmirror.gnu.org/bash/bash-5.3.tar.gz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//bash/bash-5.3.tar.gz.sig",
+              "evidence_sha256": "bd32023612c9554182393b10d9db909fc5e35e2f07b38e327ff65e500288a9ad",
+              "evidence_url": "https://ftpmirror.gnu.org/bash/bash-5.3.tar.gz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba",
+              "signature": {
+                "asserted_time": 1753883263,
+                "digest": "sha1",
+                "exceptions": [
+                  "legacy-sha1"
+                ],
+                "key_sha256": "79dde296063f80d2e84130319bc7b8564a912381a045feb42f0ca434302ce50f",
+                "primary": "7C0135FB088AAF6C66C650B9BB5869F064EA74AB",
+                "primary_created": 1091481708,
+                "primary_expires": null,
+                "signer": "7C0135FB088AAF6C66C650B9BB5869F064EA74AB",
+                "signer_created": 1091481708,
+                "signer_expires": null,
+                "trust_basis": "Maintainer Chet Ramey publishes public key at https://tiswww.case.edu/php/chet/gpgkey.asc; verify exact full primary fingerprint."
+              },
+              "version": "5.3"
+            }
+          },
+          "binutils": {
+            "certificate_acquisition": [],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "2.47-4",
+                "name": "binutils",
+                "pkgrel": "4",
+                "pkgver": "2.47"
+              },
+              "upstream_version": "2.47"
+            },
+            "verification": {
+              "archive_bytes": 29034716,
+              "archive_final_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+              "archive_url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+              "evidence_final_url": "https://sourceware.org/pub/binutils/releases/sha512.sum",
+              "evidence_sha256": "bc35760ac7af673a464d27b6fb4d9bec6b3e24c20c7dce1871bd55773ba09866",
+              "evidence_url": "https://sourceware.org/pub/binutils/releases/sha512.sum",
+              "expected_digest": "3126a1064374d8da40d4d70630c204ed1e75d542c447d53fca9778c7ceff095c28e9b445e15a313fef9729082d7966471ee6b5b715d479aa6d568528743e1d98",
+              "lookup_evidence": [],
+              "method": "sha512-list",
+              "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+              "signature": null,
+              "version": "2.47"
+            }
+          },
+          "bison": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E",
+                12993,
+                "d36e3dcf0f337a949e6ba9b8a1730c17248502c007ca6f76f1a9f65abbaed77d"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "3.8.2-8",
+                "name": "bison",
+                "pkgrel": "8",
+                "pkgver": "3.8.2"
+              },
+              "upstream_version": "3.8.2"
+            },
+            "verification": {
+              "archive_bytes": 2817324,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//bison/bison-3.8.2.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/bison/bison-3.8.2.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//bison/bison-3.8.2.tar.xz.sig",
+              "evidence_sha256": "aeff6fd7d7d7cad905ba3bc5228a2ccb95500c0f51fb4483e229c47c7c50f835",
+              "evidence_url": "https://ftpmirror.gnu.org/bison/bison-3.8.2.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+              "signature": {
+                "asserted_time": 1632562233,
+                "digest": "sha1",
+                "exceptions": [
+                  "legacy-sha1"
+                ],
+                "key_sha256": "584ef698a848e203cfb43a150a0586e9d9eca76e9c91e22c3dd3a20e4183ba76",
+                "primary": "7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E",
+                "primary_created": 951490242,
+                "primary_expires": null,
+                "signer": "7DF84374B1EE1F9764BBE25D0DDCAA3278D5264E",
+                "signer_created": 951490242,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement https://lwn.net/Articles/826988/ and GNU Bison project key export https://savannah.gnu.org/project/memberlist-gpgkeys.php?group=bison&download=1; verify exact full primary fingerprint."
+              },
+              "version": "3.8.2"
+            }
+          },
+          "coreutils": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6C37DC12121A5006BC1DB804DF6FD971306037D9",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6C37DC12121A5006BC1DB804DF6FD971306037D9",
+                26217,
+                "58d7a51e2ec052efd5e0c4a967489c9e05ab250d9d01e90e95529d000e590f38"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "9.12-3",
+                "name": "coreutils",
+                "pkgrel": "3",
+                "pkgver": "9.12"
+              },
+              "upstream_version": "9.12"
+            },
+            "verification": {
+              "archive_bytes": 6704996,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//coreutils/coreutils-9.12.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//coreutils/coreutils-9.12.tar.xz.sig",
+              "evidence_sha256": "e28e1ee5d29f88bd88bedf64bbbf033106eb28eb2efc9ffc4a0c3c92a80ac353",
+              "evidence_url": "https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210",
+              "signature": {
+                "asserted_time": 1789400270,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "b7e1d0f6e6b626b6eecd62a2b085f18d8af6b3cee6089f26d07aeb64f3e0d3d8",
+                "primary": "6C37DC12121A5006BC1DB804DF6FD971306037D9",
+                "primary_created": 1316781134,
+                "primary_expires": null,
+                "signer": "6C37DC12121A5006BC1DB804DF6FD971306037D9",
+                "signer_created": 1316781134,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with full fingerprint: https://www.mail-archive.com/coreutils%40gnu.org/msg13795.html"
+              },
+              "version": "9.12"
+            }
+          },
+          "diffutils": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                240404,
+                "0a59092bbfd92d25e1a01b541c39862646b71be646bd7550ad92f58e0484438f"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "3.12-2",
+                "name": "diffutils",
+                "pkgrel": "2",
+                "pkgver": "3.12"
+              },
+              "upstream_version": "3.12"
+            },
+            "verification": {
+              "archive_bytes": 1938800,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//diffutils/diffutils-3.12.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/diffutils/diffutils-3.12.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//diffutils/diffutils-3.12.tar.xz.sig",
+              "evidence_sha256": "ad05b321b2f23441275af68072123a5907b05ad989335a9f1f6e3781cb0846a6",
+              "evidence_url": "https://ftpmirror.gnu.org/diffutils/diffutils-3.12.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd",
+              "signature": {
+                "asserted_time": 1744167217,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "50f11cbc32561dd8fc1a146fae132808883626e67e5c1ae6d84d2485defaea3e",
+                "primary": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "primary_created": 1276558809,
+                "primary_expires": null,
+                "signer": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "signer_created": 1276558809,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with full fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03399.html"
+              },
+              "version": "3.12"
+            }
+          },
+          "findutils": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x0CF4E8D871593224842832B888DD9E08C5DDACB9",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x0CF4E8D871593224842832B888DD9E08C5DDACB9",
+                5141,
+                "d3fa83ba266f47ee3ddb64b6c9d0b0756fa169f79051e32c42cf6c08ec06ad51"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "4.11.0-1",
+                "name": "findutils",
+                "pkgrel": "1",
+                "pkgver": "4.11.0"
+              },
+              "upstream_version": "4.11.0"
+            },
+            "verification": {
+              "archive_bytes": 2451424,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//findutils/findutils-4.11.0.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/findutils/findutils-4.11.0.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//findutils/findutils-4.11.0.tar.xz.sig",
+              "evidence_sha256": "532caaa3173e1bd500db929cd7bc1c9a8769e4607d97a754d57c274fc00f7c5c",
+              "evidence_url": "https://ftpmirror.gnu.org/findutils/findutils-4.11.0.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd",
+              "signature": {
+                "asserted_time": 1783761839,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "635b9e206d1df9faacbcf47006245367b3ee0ca88768927a81f25bbb4b83a89b",
+                "primary": "0CF4E8D871593224842832B888DD9E08C5DDACB9",
+                "primary_created": 1450951706,
+                "primary_expires": null,
+                "signer": "0CF4E8D871593224842832B888DD9E08C5DDACB9",
+                "signer_created": 1450951706,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with full fingerprint: https://www.mail-archive.com/bug-findutils%40gnu.org/msg07537.html"
+              },
+              "version": "4.11.0"
+            }
+          },
+          "gawk": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xD1967C63788713177D861ED7DF597815937EC0D2",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xD1967C63788713177D861ED7DF597815937EC0D2",
+                1728,
+                "8f6c200c6eb66b630d96917165c0aecc6e8d78ca5ca2fa17183a3ff27c5b5b14"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "5.4.1-1",
+                "name": "gawk",
+                "pkgrel": "1",
+                "pkgver": "5.4.1"
+              },
+              "upstream_version": "5.4.1"
+            },
+            "verification": {
+              "archive_bytes": 3838416,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//gawk/gawk-5.4.1.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/gawk/gawk-5.4.1.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//gawk/gawk-5.4.1.tar.xz.sig",
+              "evidence_sha256": "99a66097305eece1df90f2926a27ac73e908b0944cf371764e93e66abf47d3d5",
+              "evidence_url": "https://ftpmirror.gnu.org/gawk/gawk-5.4.1.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "07f6f7342b7febe4313fc2c2542ad93d64fe20ad8717200109f105a826f5fd37",
+              "signature": {
+                "asserted_time": 1783616188,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "f3e17adb8c80d594b5d03958488d794cbd6548a3460a56cd8a216a0cc11bc7be",
+                "primary": "D1967C63788713177D861ED7DF597815937EC0D2",
+                "primary_created": 1308812340,
+                "primary_expires": null,
+                "signer": "D1967C63788713177D861ED7DF597815937EC0D2",
+                "signer_created": 1308812340,
+                "signer_expires": null,
+                "trust_basis": "Maintainer Arnold Robbins publishes full software signing fingerprint: https://www.skeeve.com/"
+              },
+              "version": "5.4.1"
+            }
+          },
+          "gcc": {
+            "certificate_acquisition": [],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "16.2.1+r23+gd564253eb6c8-1",
+                "name": "gcc",
+                "pkgrel": "1",
+                "pkgver": "16.2.1+r23+gd564253eb6c8"
+              },
+              "upstream_version": "16.2.0"
+            },
+            "verification": {
+              "archive_bytes": 107200820,
+              "archive_final_url": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz",
+              "archive_url": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz",
+              "evidence_final_url": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/sha512.sum",
+              "evidence_sha256": "89200b76ee76c9fb3daf87675befb5f175187761a3a5edcfaedc62da07f0bf76",
+              "evidence_url": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/sha512.sum",
+              "expected_digest": "c51c30ca7422d0cbecf504b2e0f33c3aca31e0f90a76b65217f465163fa6fa17b3f5de39e145c47e5bab90ac0ce7fff3b03c8d553ae36e01faaea5a50f8648d1",
+              "lookup_evidence": [],
+              "method": "sha512-list",
+              "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+              "signature": null,
+              "version": "16.2.0"
+            }
+          },
+          "gcc.gmp": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x343C2FF0FBEE5EC2EDBEF399F3599FF828C67298",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x343C2FF0FBEE5EC2EDBEF399F3599FF828C67298",
+                33420,
+                "6b8bff9c50e8fad60fd5da888210ff2b89595f580f16ff3fe68dc0d227ede496"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "6.3.0-3",
+                "name": "gmp",
+                "pkgrel": "3",
+                "pkgver": "6.3.0"
+              },
+              "upstream_version": "6.3.0"
+            },
+            "verification": {
+              "archive_bytes": 2094196,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//gmp/gmp-6.3.0.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//gmp/gmp-6.3.0.tar.xz.sig",
+              "evidence_sha256": "94def8c1a731854de684689126046ec93589147abd4cd0025f12d741d323aa82",
+              "evidence_url": "https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+              "signature": {
+                "asserted_time": 1690719513,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "f6b2d0261af5b63e729293366031c7a59e89ac717d7cebd6813adc6b04cd4f52",
+                "primary": "343C2FF0FBEE5EC2EDBEF399F3599FF828C67298",
+                "primary_created": 1357586787,
+                "primary_expires": 1908643153,
+                "signer": "343C2FF0FBEE5EC2EDBEF399F3599FF828C67298",
+                "signer_created": 1357586787,
+                "signer_expires": 1908643153,
+                "trust_basis": "Official GMP release signing fingerprint: https://gmplib.org/"
+              },
+              "version": "6.3.0"
+            }
+          },
+          "gcc.mpc": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://www.multiprecision.org/downloads/enge.gpg",
+                "https://www.multiprecision.org/downloads/enge.gpg",
+                124014,
+                "dae0bf8d40b5e3cbb64b3c98fbcf48857f983b8bf811f761a206ebae75f040a8"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xAD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xAD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3",
+                127901,
+                "f63be1b909e6a49acce99ba2dfa8dbe062c6f0188762f4113d6016c6f8f2b957"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "1.4.1-1",
+                "name": "libmpc",
+                "pkgrel": "1",
+                "pkgver": "1.4.1"
+              },
+              "upstream_version": "1.4.1"
+            },
+            "verification": {
+              "archive_bytes": 531992,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//mpc/mpc-1.4.1.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//mpc/mpc-1.4.1.tar.xz.sig",
+              "evidence_sha256": "3752a19777570c8c23db295c0b36c447f013338815dc7aec9c38cb6403ddd5bd",
+              "evidence_url": "https://ftpmirror.gnu.org/mpc/mpc-1.4.1.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+              "signature": {
+                "asserted_time": 1776343261,
+                "digest": "sha256",
+                "exceptions": [],
+                "key_sha256": "224340ae00c11f8d2c3f21c3c41ae4a5197c556376fcfcdcdd4cad5248b3441f",
+                "primary": "AD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3",
+                "primary_created": 1273830426,
+                "primary_expires": 1814716387,
+                "signer": "AD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3",
+                "signer_created": 1273830426,
+                "signer_expires": 1814716387,
+                "trust_basis": "Official MPC release page links Andreas Enge public key: https://www.multiprecision.org/mpc/download.html; https://www.multiprecision.org/downloads/enge.gpg (exact primary must be checked)"
+              },
+              "version": "1.4.1"
+            }
+          },
+          "gcc.mpfr": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xA534BE3F83E241D918280AEB5831D11A0D4DB02A",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xA534BE3F83E241D918280AEB5831D11A0D4DB02A",
+                1598,
+                "1afcf50ca708330eb307adea201921141eb72f5df97475e2f22dfb858db25895"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "4.2.2-1",
+                "name": "mpfr",
+                "pkgrel": "1",
+                "pkgver": "4.2.2"
+              },
+              "upstream_version": "4.2.2"
+            },
+            "verification": {
+              "archive_bytes": 1505596,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//mpfr/mpfr-4.2.2.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//mpfr/mpfr-4.2.2.tar.xz.sig",
+              "evidence_sha256": "c63aa4c8a9e678b235e6bdeba3d79f0c0d35c355129ef478a5050655e636bfaa",
+              "evidence_url": "https://ftpmirror.gnu.org/mpfr/mpfr-4.2.2.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+              "signature": {
+                "asserted_time": 1742477884,
+                "digest": "sha256",
+                "exceptions": [],
+                "key_sha256": "8d342ce1048e4169a957505be1d62a942ba23329be936e5058f89b7beff131cd",
+                "primary": "A534BE3F83E241D918280AEB5831D11A0D4DB02A",
+                "primary_created": 1661440504,
+                "primary_expires": null,
+                "signer": "A534BE3F83E241D918280AEB5831D11A0D4DB02A",
+                "signer_created": 1661440504,
+                "signer_expires": null,
+                "trust_basis": "Official MPFR release signing fingerprint: https://www.mpfr.org/mpfr-current/"
+              },
+              "version": "4.2.2"
+            }
+          },
+          "glibc": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x35B17DF5752577CA0C541CEB94BFDF4484AD142F",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x35B17DF5752577CA0C541CEB94BFDF4484AD142F",
+                476114,
+                "5e493f27f8c6b65059add3bb7a9838f4d221858de5fe09ecd86d156ff3bfbfe4"
+              ],
+              [
+                "https://keys.openpgp.org/vks/v1/by-fingerprint/35B17DF5752577CA0C541CEB94BFDF4484AD142F",
+                "https://keys.openpgp.org/vks/v1/by-fingerprint/35B17DF5752577CA0C541CEB94BFDF4484AD142F",
+                165709,
+                "d7e68060504a40a55f0f60bc5ee9e5721955aaae2787987c5cbc15a05737b207"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "2.44+r95+ga19add984c22-1",
+                "name": "glibc",
+                "pkgrel": "1",
+                "pkgver": "2.44+r95+ga19add984c22"
+              },
+              "upstream_version": "2.44"
+            },
+            "verification": {
+              "archive_bytes": 20620544,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//glibc/glibc-2.44.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/glibc/glibc-2.44.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//glibc/glibc-2.44.tar.xz.sig",
+              "evidence_sha256": "44aabe605a02a56959bab51b92d985945db66dbd0117debe3d741252b2133ec6",
+              "evidence_url": "https://ftpmirror.gnu.org/glibc/glibc-2.44.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667",
+              "signature": {
+                "asserted_time": 1784937664,
+                "digest": "sha256",
+                "exceptions": [],
+                "key_sha256": "e8b0a9e7ed5b8716b193ba4d85c0decf179a124a3cf9973fbe73deac45b2d2f4",
+                "primary": "35B17DF5752577CA0C541CEB94BFDF4484AD142F",
+                "primary_created": 1365278452,
+                "primary_expires": 1857855447,
+                "signer": "FD19E6D31B192EE4DC63EAD3DC2B16215ED5412A",
+                "signer_created": 1662836206,
+                "signer_expires": 1857855612,
+                "trust_basis": "Official glibc release announcement by Andreas K. Huettel: https://sourceware.org/pipermail/libc-announce/2026/000058.html; maintainer public fingerprint and validity: https://www.akhuettel.de/private/pgp_key.php"
+              },
+              "version": "2.44"
+            }
+          },
+          "grep": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                240404,
+                "0a59092bbfd92d25e1a01b541c39862646b71be646bd7550ad92f58e0484438f"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "3.12-2",
+                "name": "grep",
+                "pkgrel": "2",
+                "pkgver": "3.12"
+              },
+              "upstream_version": "3.12"
+            },
+            "verification": {
+              "archive_bytes": 1918448,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//grep/grep-3.12.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/grep/grep-3.12.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//grep/grep-3.12.tar.xz.sig",
+              "evidence_sha256": "62d4867d7cfff57a364b745866d798958a90286551fdf45d08df515fa8c79c25",
+              "evidence_url": "https://ftpmirror.gnu.org/grep/grep-3.12.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9",
+              "signature": {
+                "asserted_time": 1744301157,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "50f11cbc32561dd8fc1a146fae132808883626e67e5c1ae6d84d2485defaea3e",
+                "primary": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "primary_created": 1276558809,
+                "primary_expires": null,
+                "signer": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "signer_created": 1276558809,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement and corroborating full fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03180.html; https://news.tuxmachines.org/n/2025/04/11/GNU_grep_3_12_released.shtml"
+              },
+              "version": "3.12"
+            }
+          },
+          "gzip": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                240404,
+                "0a59092bbfd92d25e1a01b541c39862646b71be646bd7550ad92f58e0484438f"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "1.15-1",
+                "name": "gzip",
+                "pkgrel": "1",
+                "pkgver": "1.15"
+              },
+              "upstream_version": "1.15"
+            },
+            "verification": {
+              "archive_bytes": 808900,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//gzip/gzip-1.15.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/gzip/gzip-1.15.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//gzip/gzip-1.15.tar.xz.sig",
+              "evidence_sha256": "50ead97fe85a1101b1da9053bfceb159f701730ab5225b720633d7995dd1b0a3",
+              "evidence_url": "https://ftpmirror.gnu.org/gzip/gzip-1.15.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48",
+              "signature": {
+                "asserted_time": 1789890570,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "50f11cbc32561dd8fc1a146fae132808883626e67e5c1ae6d84d2485defaea3e",
+                "primary": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "primary_created": 1276558809,
+                "primary_expires": null,
+                "signer": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "signer_created": 1276558809,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with full fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03570.html"
+              },
+              "version": "1.15"
+            }
+          },
+          "linux-headers": {
+            "certificate_acquisition": [
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x647F28654894E3BD457199BE38DBBDC86092693E",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x647F28654894E3BD457199BE38DBBDC86092693E",
+                137217,
+                "b612b2de84938241824f0842c0910bbcba5c3c9342a3e7faecef9fc75470c255"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "7.3-1",
+                "name": "linux-api-headers",
+                "pkgrel": "1",
+                "pkgver": "7.3"
+              },
+              "upstream_version": "7.3"
+            },
+            "verification": {
+              "archive_bytes": 162399360,
+              "archive_final_url": "https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz",
+              "archive_url": "https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz",
+              "evidence_final_url": "https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.sign",
+              "evidence_sha256": "7ca69d907bbfbd44aad6e0e90c75ac593ab4e6e5cfb68184abb724e2402918dd",
+              "evidence_url": "https://www.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.sign",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953",
+              "signature": {
+                "asserted_time": 1792388726,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "582f5003e3181c38bd9f3484e87ede792ef8ea650dd85920c23d366158a97a66",
+                "primary": "647F28654894E3BD457199BE38DBBDC86092693E",
+                "primary_created": 1316795861,
+                "primary_expires": null,
+                "signer": "647F28654894E3BD457199BE38DBBDC86092693E",
+                "signer_created": 1316795861,
+                "signer_expires": null,
+                "trust_basis": "Official kernel release signing fingerprint: https://www.kernel.org/signature.html"
+              },
+              "version": "7.3"
+            }
+          },
+          "m4": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x71C2CC22B1C4602927D2F3AAA7A16B4A2527436A",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x71C2CC22B1C4602927D2F3AAA7A16B4A2527436A",
+                73464,
+                "45f0fd482b6402e3904df30b0e464e9c31d163cba8db0c20c07e71b6afcbb5b6"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "1.4.21-2",
+                "name": "m4",
+                "pkgrel": "2",
+                "pkgver": "1.4.21"
+              },
+              "upstream_version": "1.4.21"
+            },
+            "verification": {
+              "archive_bytes": 2080016,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//m4/m4-1.4.21.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//m4/m4-1.4.21.tar.xz.sig",
+              "evidence_sha256": "e8c5fb8a54f98c9f9504423ce99279a4e4365e30010a67e13e099a3e8242b8f2",
+              "evidence_url": "https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+              "signature": {
+                "asserted_time": 1770408837,
+                "digest": "sha256",
+                "exceptions": [],
+                "key_sha256": "250a1a680bc9a4e3d7716eb6bd4217e956ca9576e3c46fff463e950c10a882c7",
+                "primary": "71C2CC22B1C4602927D2F3AAA7A16B4A2527436A",
+                "primary_created": 1271384428,
+                "primary_expires": null,
+                "signer": "71C2CC22B1C4602927D2F3AAA7A16B4A2527436A",
+                "signer_created": 1271384428,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with full fingerprint: https://www.mail-archive.com/m4-announce%40gnu.org/msg00019.html"
+              },
+              "version": "1.4.21"
+            }
+          },
+          "make": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6D4EEB02AD834703510B117680CB727A20C79BB2",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6D4EEB02AD834703510B117680CB727A20C79BB2",
+                7903,
+                "706d3f042dbf818af994b3ce0e6c41c5dd30191415ad6ff5b26ed065f7e18c95"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "4.4.1-3",
+                "name": "make",
+                "pkgrel": "3",
+                "pkgver": "4.4.1"
+              },
+              "upstream_version": "4.4.1"
+            },
+            "verification": {
+              "archive_bytes": 2348200,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//make/make-4.4.1.tar.gz",
+              "archive_url": "https://ftpmirror.gnu.org/make/make-4.4.1.tar.gz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//make/make-4.4.1.tar.gz.sig",
+              "evidence_sha256": "b0085e6c3f9a7461e739786a8d28dec9aeb090335bb8818e42b497fdeb73b929",
+              "evidence_url": "https://ftpmirror.gnu.org/make/make-4.4.1.tar.gz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+              "signature": {
+                "asserted_time": 1677441979,
+                "digest": "sha512",
+                "exceptions": [
+                  "expired-credential-asserted-time"
+                ],
+                "key_sha256": "a776be6629b489727dea3361ba65371b1981c31fa5b33aa921daf72d469dad6b",
+                "primary": "6D4EEB02AD834703510B117680CB727A20C79BB2",
+                "primary_created": 1477170443,
+                "primary_expires": null,
+                "signer": "B2508A90102F8AE3B12A0090DEACCAAEDB78137A",
+                "signer_created": 1477172175,
+                "signer_expires": 1792532175,
+                "trust_basis": "Maintainer signing-key announcement with full fingerprint: https://www.mail-archive.com/make-w32%40gnu.org/msg02591.html"
+              },
+              "version": "4.4.1"
+            }
+          },
+          "python": {
+            "certificate_acquisition": [],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "3.14.10-1",
+                "name": "python",
+                "pkgrel": "1",
+                "pkgver": "3.14.10"
+              },
+              "upstream_version": "3.14.10"
+            },
+            "verification": {
+              "archive_bytes": 24240392,
+              "archive_final_url": "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz",
+              "archive_url": "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz",
+              "evidence_final_url": "https://www.python.org/downloads/release/python-31410/",
+              "evidence_sha256": "83486714b550673338106c826c497119594077d6e42e9d969a5fda95c4abf581",
+              "evidence_url": "https://www.python.org/downloads/release/python-31410/",
+              "expected_digest": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
+              "lookup_evidence": [],
+              "method": "sha256-html-table",
+              "sha256": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
+              "signature": null,
+              "version": "3.14.10"
+            }
+          },
+          "rsync": {
+            "certificate_acquisition": [
+              [
+                "https://keys.openpgp.org/vks/v1/by-fingerprint/C0E1054505704F757D925AB26A64E8AA2EFBCF5D",
+                "https://keys.openpgp.org/vks/v1/by-fingerprint/C0E1054505704F757D925AB26A64E8AA2EFBCF5D",
+                1251,
+                "c84f50520c8ea7b6502305424a7086af8b397384dc5248347f2f97d54b96c8a7"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "3.5.2-3",
+                "name": "rsync",
+                "pkgrel": "3",
+                "pkgver": "3.5.2"
+              },
+              "upstream_version": "3.5.2"
+            },
+            "verification": {
+              "archive_bytes": 1977884,
+              "archive_final_url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
+              "archive_url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
+              "evidence_final_url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz.asc",
+              "evidence_sha256": "2979e876bd8b75c1fe36da470a7ec6c50672c2e3787a0bdc48ebf52e99e07044",
+              "evidence_url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz.asc",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+              "signature": {
+                "asserted_time": 1793740402,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "9711df487a1af30779295e5e677e736e84012e1a481890f8b0029664503fbd5b",
+                "primary": "C0E1054505704F757D925AB26A64E8AA2EFBCF5D",
+                "primary_created": 1775621024,
+                "primary_expires": null,
+                "signer": "8EDF88F4731A1E8B45D67FBE6909546B2C52EC2D",
+                "signer_created": 1775621068,
+                "signer_expires": null,
+                "trust_basis": "Official release signing fingerprint for releases from 3.5.1 onward: https://rsync.samba.org/download.html"
+              },
+              "version": "3.5.2"
+            }
+          },
+          "sed": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                240404,
+                "0a59092bbfd92d25e1a01b541c39862646b71be646bd7550ad92f58e0484438f"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "4.10-2",
+                "name": "sed",
+                "pkgrel": "2",
+                "pkgver": "4.10"
+              },
+              "upstream_version": "4.10"
+            },
+            "verification": {
+              "archive_bytes": 1732800,
+              "archive_final_url": "https://mirror.team-cymru.com/gnu//sed/sed-4.10.tar.xz",
+              "archive_url": "https://ftpmirror.gnu.org/sed/sed-4.10.tar.xz",
+              "evidence_final_url": "https://mirror.team-cymru.com/gnu//sed/sed-4.10.tar.xz.sig",
+              "evidence_sha256": "b43d0dae9cba8cc2adb268cc37e974d5811475ffd569d66c8963cfd5ae2e224e",
+              "evidence_url": "https://ftpmirror.gnu.org/sed/sed-4.10.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7",
+              "signature": {
+                "asserted_time": 1776822357,
+                "digest": "sha512",
+                "exceptions": [],
+                "key_sha256": "50f11cbc32561dd8fc1a146fae132808883626e67e5c1ae6d84d2485defaea3e",
+                "primary": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "primary_created": 1276558809,
+                "primary_expires": null,
+                "signer": "155D3FC500C834486D1EEA677FD9FCCB000BEEEE",
+                "signer_created": 1276558809,
+                "signer_expires": null,
+                "trust_basis": "Maintainer release announcement with fingerprint: https://www.mail-archive.com/info-gnu%40gnu.org/msg03524.html"
+              },
+              "version": "4.10"
+            }
+          },
+          "tar": {
+            "certificate_acquisition": [
+              [
+                "https://ftpmirror.gnu.org/gnu-keyring.gpg",
+                "https://mirror.team-cymru.com/gnu//gnu-keyring.gpg",
+                3894664,
+                "4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82"
+              ],
+              [
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x325F650C4C2B6AD58807327A3602B07F55D0C732",
+                "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x325F650C4C2B6AD58807327A3602B07F55D0C732",
+                28102,
+                "0106237912bc65e0a541696fa7a73001739ee1c84ff6f8b314364466d7dc324a"
+              ]
+            ],
+            "observation": {
+              "installed": {
+                "epoch": null,
+                "full_version": "1.35-5",
+                "name": "tar",
+                "pkgrel": "5",
+                "pkgver": "1.35"
+              },
+              "upstream_version": "1.35"
+            },
+            "verification": {
+              "archive_bytes": 2317208,
+              "archive_final_url": "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz",
+              "archive_url": "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz",
+              "evidence_final_url": "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz.sig",
+              "evidence_sha256": "c4932271b3c79e303cc0fa92b8345c04e236f35499a45b1c4e6793713c497298",
+              "evidence_url": "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz.sig",
+              "expected_digest": null,
+              "lookup_evidence": [],
+              "method": "openpgp",
+              "sha256": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+              "signature": {
+                "asserted_time": 1689664619,
+                "digest": "sha1",
+                "exceptions": [
+                  "legacy-sha1"
+                ],
+                "key_sha256": "77528019c542621d4379f43b58e29378508555e4c61a9ccd9ae49005ac55529b",
+                "primary": "325F650C4C2B6AD58807327A3602B07F55D0C732",
+                "primary_created": 1013006457,
+                "primary_expires": null,
+                "signer": "325F650C4C2B6AD58807327A3602B07F55D0C732",
+                "signer_created": 1013006457,
+                "signer_expires": null,
+                "trust_basis": "GNU project keyring and maintainer Tar 1.30 and 1.33 release announcements https://www.mail-archive.com/info-gnu%40gnu.org/msg02381.html and https://www.mail-archive.com/info-gnu%40gnu.org/msg02831.html identifying signing key 3602B07F55D0C732; verify exact full primary fingerprint."
+              },
+              "version": "1.35"
+            }
+          }
+        }
+      },
+      "schema_version": 1,
+      "sha256": "436d0e0d57333f64c97eb17c3149135ed2b0d37090325ba1b9b8fe06dc93f5b7"
+    },
+    "sources": [
+      {
+        "package": "binutils",
+        "recipe": "binutils-pass1.sh",
+        "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+        "step": "binutils-pass1",
+        "supplements": [],
+        "version": "2.47"
+      },
+      {
+        "package": "gcc",
+        "recipe": "gcc-pass1.sh",
+        "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+        "step": "gcc-pass1",
+        "supplements": [
+          {
+            "package": "gmp",
+            "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+            "version": "6.3.0"
+          },
+          {
+            "package": "mpc",
+            "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+            "version": "1.4.1"
+          },
+          {
+            "package": "mpfr",
+            "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+            "version": "4.2.2"
+          }
+        ],
+        "version": "16.2.0"
+      },
+      {
+        "package": "linux-headers",
+        "recipe": "linux-headers.sh",
+        "sha256": "87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953",
+        "step": "linux-headers",
+        "supplements": [],
+        "version": "7.3"
+      },
+      {
+        "package": "glibc",
+        "recipe": "glibc.sh",
+        "sha256": "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667",
+        "step": "glibc",
+        "supplements": [],
+        "version": "2.44"
+      },
+      {
+        "package": "gcc",
+        "recipe": "gcc-libstdcpp.sh",
+        "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+        "step": "gcc-libstdcpp",
+        "supplements": [],
+        "version": "16.2.0"
+      }
+    ],
+    "toolchain": {
+      "sysroot": "/toolchain",
+      "target": "x86_64-distro-linux-gnu",
+      "tools_prefix": "/toolchain/tools"
+    },
+    "verification": {
+      "functional": "passed",
+      "relocation": "passed"
+    }
+  },
+  "stage1b": {
+    "artifact": {
+      "filename": "cross-chroot.tar.xz",
+      "format": "tar.xz",
+      "sha256": "f4f70b112a8012b68d46bf0ff03fd12fa5f0087e3912b6520d5baccce3f83af7",
+      "size_bytes": 602886440,
+      "stage": "1B",
+      "type": "cross-chroot"
+    },
+    "build": {
+      "created_utc": "2026-12-23T14:44:19.709510+00:00",
+      "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+      "working_tree_clean": true
+    },
+    "parent_stage_1a": {
+      "filename": "cross-toolchain.tar.xz",
+      "selection_sha256": "436d0e0d57333f64c97eb17c3149135ed2b0d37090325ba1b9b8fe06dc93f5b7",
+      "sha256": "b42803d74b2e9f0b4e219952dfaf39ee393b8a9606357bc56d9819b6d078313b"
+    },
+    "schema_version": 2,
+    "sources": [
+      {
+        "package": "bash",
+        "recipe": "bash.sh",
+        "sha256": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba",
+        "step": "bash",
+        "supplements": [],
+        "version": "5.3"
+      },
+      {
+        "package": "coreutils",
+        "recipe": "coreutils.sh",
+        "sha256": "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210",
+        "step": "coreutils",
+        "supplements": [],
+        "version": "9.12"
+      },
+      {
+        "package": "findutils",
+        "recipe": "findutils.sh",
+        "sha256": "bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd",
+        "step": "findutils",
+        "supplements": [],
+        "version": "4.11.0"
+      },
+      {
+        "package": "rsync",
+        "recipe": "rsync.sh",
+        "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+        "step": "rsync",
+        "supplements": [],
+        "version": "3.5.2"
+      },
+      {
+        "package": "gzip",
+        "recipe": "gzip.sh",
+        "sha256": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48",
+        "step": "gzip",
+        "supplements": [],
+        "version": "1.15"
+      },
+      {
+        "package": "m4",
+        "recipe": "m4.sh",
+        "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+        "step": "m4",
+        "supplements": [],
+        "version": "1.4.21"
+      },
+      {
+        "package": "bison",
+        "recipe": "bison.sh",
+        "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+        "step": "bison",
+        "supplements": [],
+        "version": "3.8.2"
+      },
+      {
+        "package": "python",
+        "recipe": "python.sh",
+        "sha256": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
+        "step": "python",
+        "supplements": [],
+        "version": "3.14.10"
+      },
+      {
+        "package": "sed",
+        "recipe": "sed.sh",
+        "sha256": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7",
+        "step": "sed",
+        "supplements": [],
+        "version": "4.10"
+      },
+      {
+        "package": "grep",
+        "recipe": "grep.sh",
+        "sha256": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9",
+        "step": "grep",
+        "supplements": [],
+        "version": "3.12"
+      },
+      {
+        "package": "gawk",
+        "recipe": "gawk.sh",
+        "sha256": "07f6f7342b7febe4313fc2c2542ad93d64fe20ad8717200109f105a826f5fd37",
+        "step": "gawk",
+        "supplements": [],
+        "version": "5.4.1"
+      },
+      {
+        "package": "make",
+        "recipe": "make.sh",
+        "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+        "step": "make",
+        "supplements": [],
+        "version": "4.4.1"
+      },
+      {
+        "package": "diffutils",
+        "recipe": "diffutils.sh",
+        "sha256": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd",
+        "step": "diffutils",
+        "supplements": [],
+        "version": "3.12"
+      },
+      {
+        "package": "tar",
+        "recipe": "tar.sh",
+        "sha256": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+        "step": "tar",
+        "supplements": [],
+        "version": "1.35"
+      },
+      {
+        "package": "binutils",
+        "recipe": "native-binutils.sh",
+        "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff",
+        "step": "native-binutils",
+        "supplements": [],
+        "version": "2.47"
+      },
+      {
+        "package": "gcc",
+        "recipe": "native-gcc.sh",
+        "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+        "step": "native-gcc",
+        "supplements": [
+          {
+            "package": "gmp",
+            "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+            "version": "6.3.0"
+          },
+          {
+            "package": "mpc",
+            "sha256": "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931",
+            "version": "1.4.1"
+          },
+          {
+            "package": "mpfr",
+            "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01",
+            "version": "4.2.2"
+          }
+        ],
+        "version": "16.2.0"
+      }
+    ],
+    "toolchain": {
+      "runtime_root": "/",
+      "target": "x86_64-distro-linux-gnu"
+    },
+    "verification": {
+      "dependency_graph_sha256": "94daf8f85730535fea559d90cab927419b647ab9817be97d95c986f4a1efbe72",
+      "elf_dependencies": "passed",
+      "functional": "passed",
+      "relocation": "passed"
+    }
+  },
+  "frozen_selection_identical": true,
+  "native_repository": {
+    "index_sha256": "88c6e3a1c40b23406f0181112b6edd464e58d74058ce29ed99ae1af2a4732c18",
+    "packages": [
+      {
+        "artifact": {
+          "filename": "bash-5.3-x86_64-r1.tar.xz",
+          "sha256": "75b2d48eb7504c9802d5d1438654df7a8314aea2a57c487743cc8624ddf06281",
+          "size_bytes": 3124716
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "bash",
+          "revision": 1,
+          "version": "5.3"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "binutils-2.47-x86_64-r1.tar.xz",
+          "sha256": "5c325783a0e30e5bf74b4b932b25faaaff1f83168fc4d49ff8097fbca37c9b84",
+          "size_bytes": 15563660
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "binutils",
+          "revision": 1,
+          "version": "2.47"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "bison-3.8.2-x86_64-r1.tar.xz",
+          "sha256": "7577f901e953b76c056aa3fc97c4ddce74073b18a53da35ba5512fc51080fd88",
+          "size_bytes": 1233080
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "bison",
+          "revision": 1,
+          "version": "3.8.2"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "coreutils-9.12-x86_64-r1.tar.xz",
+          "sha256": "c602e1adf0891ad8572f744ef7c5ed5ed153152427e531fa00d9b4805b1f9284",
+          "size_bytes": 6508016
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "coreutils",
+          "revision": 1,
+          "version": "9.12"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "diffutils-3.12-x86_64-r1.tar.xz",
+          "sha256": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+          "size_bytes": 595464
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "diffutils",
+          "revision": 1,
+          "version": "3.12"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "distro-buildroot-1-x86_64-r1.tar.xz",
+          "sha256": "7a07245ffbbc5048a158d1936c80e52758e218b28801be72f6aa270f9bee2787",
+          "size_bytes": 476
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "distro-buildroot",
+          "revision": 1,
+          "version": "1"
+        },
+        "relationships": [
+          {
+            "name": "bash",
+            "version": "5.3"
+          },
+          {
+            "name": "binutils",
+            "version": "2.47"
+          },
+          {
+            "name": "bison",
+            "version": "3.8.2"
+          },
+          {
+            "name": "coreutils",
+            "version": "9.12"
+          },
+          {
+            "name": "diffutils",
+            "version": "3.12"
+          },
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "findutils",
+            "version": "4.11.0"
+          },
+          {
+            "name": "gawk",
+            "version": "5.4.1"
+          },
+          {
+            "name": "gcc",
+            "version": "16.2.0"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          },
+          {
+            "name": "grep",
+            "version": "3.12"
+          },
+          {
+            "name": "gzip",
+            "version": "1.15"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.3"
+          },
+          {
+            "name": "m4",
+            "version": "1.4.21"
+          },
+          {
+            "name": "make",
+            "version": "4.4.1"
+          },
+          {
+            "name": "python",
+            "version": "3.14.10"
+          },
+          {
+            "name": "rsync",
+            "version": "3.5.2"
+          },
+          {
+            "name": "sed",
+            "version": "4.10"
+          },
+          {
+            "name": "tar",
+            "version": "1.35"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "filesystem-1-x86_64-r1.tar.xz",
+          "sha256": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+          "size_bytes": 728
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "filesystem",
+          "revision": 1,
+          "version": "1"
+        },
+        "relationships": []
+      },
+      {
+        "artifact": {
+          "filename": "findutils-4.11.0-x86_64-r1.tar.xz",
+          "sha256": "e18aa345fa76fc599c60bfdadc50ff47f00e1f1d637a6b7428eff1d54a9da12e",
+          "size_bytes": 608760
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "findutils",
+          "revision": 1,
+          "version": "4.11.0"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "gawk-5.4.1-x86_64-r1.tar.xz",
+          "sha256": "7f10d217fd2f5c88efb3f1e85c9eafb62f9d2e6d71441b788a2f4c89f18b12be",
+          "size_bytes": 2199988
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gawk",
+          "revision": 1,
+          "version": "5.4.1"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "gcc-16.2.0-x86_64-r1.tar.xz",
+          "sha256": "650eba4f0ba11429eaa6c717afb9e377b432a321ec48f491db5051318b81752f",
+          "size_bytes": 482177072
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gcc",
+          "revision": 1,
+          "version": "16.2.0"
+        },
+        "relationships": [
+          {
+            "name": "binutils",
+            "version": "2.47"
+          },
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.3"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "glibc-2.44-x86_64-r1.tar.xz",
+          "sha256": "b3c808c999efd07e2652b3448b64e9c723f9243c5ce09a71ebb41eee5f803971",
+          "size_bytes": 24782596
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "glibc",
+          "revision": 1,
+          "version": "2.44"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "linux-headers",
+            "version": "7.3"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "grep-3.12-x86_64-r1.tar.xz",
+          "sha256": "97fea1c43061c980972f3ea1534fac905b6540194231664600a07672b7a2707c",
+          "size_bytes": 432612
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "grep",
+          "revision": 1,
+          "version": "3.12"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "gzip-1.15-x86_64-r1.tar.xz",
+          "sha256": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c",
+          "size_bytes": 203756
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "gzip",
+          "revision": 1,
+          "version": "1.15"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "linux-headers-7.3-x86_64-r1.tar.xz",
+          "sha256": "43653ac8ba982a92d38df485fee7d3a876706ea0405a120830953c6316741fd7",
+          "size_bytes": 1539480
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "linux-headers",
+          "revision": 1,
+          "version": "7.3"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "m4-1.4.21-x86_64-r1.tar.xz",
+          "sha256": "6d012da3adefeb02c964ef10e56254d71d4dffebe61ee61807ea09f1778f1a47",
+          "size_bytes": 444692
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "m4",
+          "revision": 1,
+          "version": "1.4.21"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "make-4.4.1-x86_64-r1.tar.xz",
+          "sha256": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+          "size_bytes": 685856
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "make",
+          "revision": 1,
+          "version": "4.4.1"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "python-3.14.10-x86_64-r1.tar.xz",
+          "sha256": "12866d5255c129218f4c893ecc3833d99804736f3714ac6918b310674eaad5b0",
+          "size_bytes": 57302084
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "python",
+          "revision": 1,
+          "version": "3.14.10"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "rsync-3.5.2-x86_64-r1.tar.xz",
+          "sha256": "376273048e9bc84131a685ad11bd8b94ad66c8c1c4acd8a109fcc87c54ae52af",
+          "size_bytes": 952752
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "rsync",
+          "revision": 1,
+          "version": "3.5.2"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "sed-4.10-x86_64-r1.tar.xz",
+          "sha256": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+          "size_bytes": 345996
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "sed",
+          "revision": 1,
+          "version": "4.10"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      },
+      {
+        "artifact": {
+          "filename": "tar-1.35-x86_64-r1.tar.xz",
+          "sha256": "90189629a14bf23f32d18c44c6082297ec1ae8925836c13e46157acd4c1fc069",
+          "size_bytes": 1237124
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "tar",
+          "revision": 1,
+          "version": "1.35"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      }
+    ]
+  },
+  "independent_sed_repository": {
+    "index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+    "packages": [
+      {
+        "artifact": {
+          "filename": "sed-4.10-x86_64-r1.tar.xz",
+          "sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+          "size_bytes": 346084
+        },
+        "identity": {
+          "architecture": "x86_64",
+          "name": "sed",
+          "revision": 1,
+          "version": "4.10"
+        },
+        "relationships": [
+          {
+            "name": "filesystem",
+            "version": "1"
+          },
+          {
+            "name": "glibc",
+            "version": "2.44"
+          }
+        ]
+      }
+    ]
+  },
+  "installed_state_sha256": "d65e837e4216e4137a1e09ae912e9ebb52642c3e6fe4a7e337b91b439af9476b",
+  "general_selection": {
+    "sources.yaml": "schema_version: 1\nsources:\n  bash:\n    package: bash\n    version: '5.3'\n    checksum: 0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba\n  binutils:\n    package: binutils\n    version: '2.47'\n    checksum: 154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff\n  bison:\n    package: bison\n    version: 3.8.2\n    checksum: 9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2\n  coreutils:\n    package: coreutils\n    version: '9.12'\n    checksum: a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210\n  diffutils:\n    package: diffutils\n    version: '3.12'\n    checksum: 7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd\n  distro-buildroot:\n    package: distro-buildroot\n    version: '1'\n  filesystem:\n    package: filesystem\n    version: '1'\n  findutils:\n    package: findutils\n    version: 4.11.0\n    checksum: bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd\n  gawk:\n    package: gawk\n    version: 5.4.1\n    checksum: 07f6f7342b7febe4313fc2c2542ad93d64fe20ad8717200109f105a826f5fd37\n  gcc:\n    package: gcc\n    version: 16.2.0\n    checksum: e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e\n  glibc:\n    package: glibc\n    version: '2.44'\n    checksum: 37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667\n  grep:\n    package: grep\n    version: '3.12'\n    checksum: 2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9\n  gzip:\n    package: gzip\n    version: '1.15'\n    checksum: 9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48\n  linux-headers:\n    package: linux-headers\n    version: '7.3'\n    checksum: 87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953\n  m4:\n    package: m4\n    version: 1.4.21\n    checksum: f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66\n  make:\n    package: make\n    version: 4.4.1\n    checksum: dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3\n  python:\n    package: python\n    version: 3.14.10\n    checksum: de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032\n  rsync:\n    package: rsync\n    version: 3.5.2\n    checksum: a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8\n  sed:\n    package: sed\n    version: '4.10'\n    checksum: b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7\n  tar:\n    package: tar\n    version: '1.35'\n    checksum: 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16\nsupplements:\n  gcc.gmp:\n    package: gcc\n    name: gmp\n    version: 6.3.0\n    checksum: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898\n  gcc.mpc:\n    package: gcc\n    name: mpc\n    version: 1.4.1\n    checksum: 91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931\n  gcc.mpfr:\n    package: gcc\n    name: mpfr\n    version: 4.2.2\n    checksum: b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01\n",
+    "operations.yaml": "schema_version: 1\noperations:\n- id: filesystem\n  source: filesystem\n  recipe: recipes/filesystem.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: bash\n  source: bash\n  recipe: recipes/bash.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: coreutils\n  source: coreutils\n  recipe: recipes/coreutils.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: sed\n  source: sed\n  recipe: recipes/sed.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: grep\n  source: grep\n  recipe: recipes/grep.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: gawk\n  source: gawk\n  recipe: recipes/gawk.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: make\n  source: make\n  recipe: recipes/make.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: diffutils\n  source: diffutils\n  recipe: recipes/diffutils.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: tar\n  source: tar\n  recipe: recipes/tar.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: findutils\n  source: findutils\n  recipe: recipes/findutils.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: rsync\n  source: rsync\n  recipe: recipes/rsync.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: gzip\n  source: gzip\n  recipe: recipes/gzip.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: m4\n  source: m4\n  recipe: recipes/m4.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: bison\n  source: bison\n  recipe: recipes/bison.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: python\n  source: python\n  recipe: recipes/python.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: binutils\n  source: binutils\n  recipe: recipes/binutils.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: gcc\n  source: gcc\n  recipe: recipes/gcc.sh\n  supplements:\n  - gcc.gmp\n  - gcc.mpfr\n  - gcc.mpc\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: linux-headers\n  source: linux-headers\n  recipe: recipes/linux-headers.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: glibc\n  source: glibc\n  recipe: recipes/glibc.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: required\n- id: distro-buildroot\n  source: distro-buildroot\n  recipe: recipes/distro-buildroot.sh\n  supplements: []\n  identity:\n    architecture: x86_64\n    revision: 1\n  payload_policy: empty\n"
+  },
+  "logs": {
+    "stage1a": {
+      "sha256": "4c622268822e273ecaa1042c33481f28a024681feae74789c502e6a9c161c3df",
+      "messages": [
+        "[cross-toolchain] Selecting package definitions",
+        "[cross-toolchain] Host qualification",
+        "[cross-toolchain] Sandbox preflight",
+        "[cross-toolchain] Preflight complete",
+        "[cross-toolchain] Parallel compilation: nproc=32 (make -j32)",
+        "[build] [1/5] binutils-pass1 (binutils 2.47): Preparing verified sources",
+        "[build] [1/5] binutils-pass1 (binutils 2.47): Source ready; Starting recipe",
+        "[build] [1/5] binutils-pass1 (binutils 2.47): Operation complete (91.9s)",
+        "[build] [2/5] gcc-pass1 (gcc 16.2.0): Preparing verified sources",
+        "[build] [2/5] gcc-pass1 (gcc 16.2.0): Source ready; Starting recipe",
+        "[build] [2/5] gcc-pass1 (gcc 16.2.0): Operation complete (508.8s)",
+        "[build] [3/5] linux-headers (linux-headers 7.3): Preparing verified sources",
+        "[build] [3/5] linux-headers (linux-headers 7.3): Source ready; Starting recipe",
+        "[build] [3/5] linux-headers (linux-headers 7.3): Operation complete (80.8s)",
+        "[build] [4/5] glibc (glibc 2.44): Preparing verified sources",
+        "[build] [4/5] glibc (glibc 2.44): Source ready; Starting recipe",
+        "[build] [4/5] glibc (glibc 2.44): Operation complete (205.5s)",
+        "[build] [5/5] gcc-libstdcpp (gcc 16.2.0): Preparing verified sources",
+        "[build] [5/5] gcc-libstdcpp (gcc 16.2.0): Source ready; Starting recipe",
+        "[build] [5/5] gcc-libstdcpp (gcc 16.2.0): Operation complete (162.1s)",
+        "[cross-toolchain] Functional verification",
+        "[cross-toolchain] Verification complete (1315.0s total)",
+        "[cross-toolchain] Archiving and relocation verification",
+        "[cross-toolchain] Candidate archive created; verifying relocation",
+        "[cross-toolchain] Published /mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC/stage1a/artifacts/cross-toolchain.tar.xz",
+        "[cross-toolchain] Construction complete (1399.7s): /mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC/stage1a/artifacts/cross-toolchain.tar.xz"
+      ]
+    },
+    "stage1b": {
+      "sha256": "eaec6e343cf2aca2bc31987170707195239c40a87a2aa3f00b2101fd6b3ef022",
+      "messages": [
+        "[cross-chroot] Starting verified cross-chroot construction and handoff",
+        "[cross-chroot] Qualifying host tools",
+        "[cross-chroot] Checking Bubblewrap isolation",
+        "[cross-chroot] Verifying and restoring cross-toolchain handoff",
+        "[cross-chroot] Verifying imported prerequisites",
+        "[cross-chroot] Resolving cross-chroot package selection",
+        "[cross-chroot] Selected 16 steps",
+        "[cross-chroot] Recipe runner ready: 16 steps, make -j32",
+        "[build] [1/16] bash (bash 5.3): Preparing verified sources",
+        "[build] [1/16] bash (bash 5.3): Source ready; Starting recipe",
+        "[build] [1/16] bash (bash 5.3): Operation complete (50.2s)",
+        "[build] [2/16] coreutils (coreutils 9.12): Preparing verified sources",
+        "[build] [2/16] coreutils (coreutils 9.12): Source ready; Starting recipe",
+        "[build] [2/16] coreutils (coreutils 9.12): Operation complete (83.8s)",
+        "[build] [3/16] findutils (findutils 4.11.0): Preparing verified sources",
+        "[build] [3/16] findutils (findutils 4.11.0): Source ready; Starting recipe",
+        "[build] [3/16] findutils (findutils 4.11.0): Operation complete (54.5s)",
+        "[build] [4/16] rsync (rsync 3.5.2): Preparing verified sources",
+        "[build] [4/16] rsync (rsync 3.5.2): Source ready; Starting recipe",
+        "[build] [4/16] rsync (rsync 3.5.2): Operation complete (28.0s)",
+        "[build] [5/16] gzip (gzip 1.15): Preparing verified sources",
+        "[build] [5/16] gzip (gzip 1.15): Source ready; Starting recipe",
+        "[build] [5/16] gzip (gzip 1.15): Operation complete (19.9s)",
+        "[build] [6/16] m4 (m4 1.4.21): Preparing verified sources",
+        "[build] [6/16] m4 (m4 1.4.21): Source ready; Starting recipe",
+        "[build] [6/16] m4 (m4 1.4.21): Operation complete (44.8s)",
+        "[build] [7/16] bison (bison 3.8.2): Preparing verified sources",
+        "[build] [7/16] bison (bison 3.8.2): Source ready; Starting recipe",
+        "[build] [7/16] bison (bison 3.8.2): Operation complete (41.4s)",
+        "[build] [8/16] python (python 3.14.10): Preparing verified sources",
+        "[build] [8/16] python (python 3.14.10): Source ready; Starting recipe",
+        "[build] [8/16] python (python 3.14.10): Operation complete (159.2s)",
+        "[build] [9/16] sed (sed 4.10): Preparing verified sources",
+        "[build] [9/16] sed (sed 4.10): Source ready; Starting recipe",
+        "[build] [9/16] sed (sed 4.10): Operation complete (36.5s)",
+        "[build] [10/16] grep (grep 3.12): Preparing verified sources",
+        "[build] [10/16] grep (grep 3.12): Source ready; Starting recipe",
+        "[build] [10/16] grep (grep 3.12): Operation complete (37.5s)",
+        "[build] [11/16] gawk (gawk 5.4.1): Preparing verified sources",
+        "[build] [11/16] gawk (gawk 5.4.1): Source ready; Starting recipe",
+        "[build] [11/16] gawk (gawk 5.4.1): Operation complete (37.4s)",
+        "[build] [12/16] make (make 4.4.1): Preparing verified sources",
+        "[build] [12/16] make (make 4.4.1): Source ready; Starting recipe",
+        "[build] [12/16] make (make 4.4.1): Operation complete (13.1s)",
+        "[build] [13/16] diffutils (diffutils 3.12): Preparing verified sources",
+        "[build] [13/16] diffutils (diffutils 3.12): Source ready; Starting recipe",
+        "[build] [13/16] diffutils (diffutils 3.12): Operation complete (39.0s)",
+        "[build] [14/16] tar (tar 1.35): Preparing verified sources",
+        "[build] [14/16] tar (tar 1.35): Source ready; Starting recipe",
+        "[build] [14/16] tar (tar 1.35): Operation complete (38.8s)",
+        "[build] [15/16] native-binutils (binutils 2.47): Preparing verified sources",
+        "[build] [15/16] native-binutils (binutils 2.47): Source ready; Starting recipe",
+        "[build] [15/16] native-binutils (binutils 2.47): Operation complete (98.2s)",
+        "[build] [16/16] native-gcc (gcc 16.2.0): Preparing verified sources",
+        "[build] [16/16] native-gcc (gcc 16.2.0): Source ready; Starting recipe",
+        "[build] [16/16] native-gcc (gcc 16.2.0): Operation complete (764.8s)",
+        "[cross-chroot] Verifying completed native tools",
+        "[cross-chroot] Verifying independent archive restoration",
+        "[cross-chroot] Verified handoff published: /mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC/stage1b/artifacts/cross-chroot.tar.xz"
+      ]
+    },
+    "stage1c": {
+      "sha256": "06a277908c53b12a66ab079fcfe2682ef7b936ac2e6d9f1a99654bcfc9f5e3ec",
+      "messages": [
+        "[distro-buildroot] START Manage repository initial full verification",
+        "[distro-buildroot] END Manage repository initial full verification: 0.0s",
+        "[distro-buildroot] START cross-chroot verify and restore / native selection",
+        "[distro-buildroot] END cross-chroot verify and restore / native selection: 82.0s",
+        "[distro-buildroot] START snapshot verified cross-chroot construction root",
+        "[distro-buildroot] END snapshot verified cross-chroot construction root: 11.8s",
+        "[distro-buildroot] START common native construction",
+        "[build] [1/20] filesystem (filesystem 1): Preparing verified sources",
+        "[build] [1/20] filesystem (filesystem 1): Source ready; Starting recipe",
+        "[build] [1/20] filesystem (filesystem 1): Operation complete (58.2s)",
+        "[build] [2/20] linux-headers (linux-headers 7.3): Preparing verified sources",
+        "[build] [2/20] linux-headers (linux-headers 7.3): Source ready; Starting recipe",
+        "[build] [2/20] linux-headers (linux-headers 7.3): Operation complete (156.9s)",
+        "[build] [3/20] glibc (glibc 2.44): Preparing verified sources",
+        "[build] [3/20] glibc (glibc 2.44): Source ready; Starting recipe",
+        "[build] [3/20] glibc (glibc 2.44): Operation complete (295.3s)",
+        "[build] [4/20] bash (bash 5.3): Preparing verified sources",
+        "[build] [4/20] bash (bash 5.3): Source ready; Starting recipe",
+        "[build] [4/20] bash (bash 5.3): Operation complete (124.9s)",
+        "[build] [5/20] binutils (binutils 2.47): Preparing verified sources",
+        "[build] [5/20] binutils (binutils 2.47): Source ready; Starting recipe",
+        "[build] [5/20] binutils (binutils 2.47): Operation complete (197.0s)",
+        "[build] [6/20] coreutils (coreutils 9.12): Preparing verified sources",
+        "[build] [6/20] coreutils (coreutils 9.12): Source ready; Starting recipe",
+        "[build] [6/20] coreutils (coreutils 9.12): Operation complete (187.9s)",
+        "[build] [7/20] diffutils (diffutils 3.12): Preparing verified sources",
+        "[build] [7/20] diffutils (diffutils 3.12): Source ready; Starting recipe",
+        "[build] [7/20] diffutils (diffutils 3.12): Operation complete (121.6s)",
+        "[build] [8/20] findutils (findutils 4.11.0): Preparing verified sources",
+        "[build] [8/20] findutils (findutils 4.11.0): Source ready; Starting recipe",
+        "[build] [8/20] findutils (findutils 4.11.0): Operation complete (134.5s)",
+        "[build] [9/20] gawk (gawk 5.4.1): Preparing verified sources",
+        "[build] [9/20] gawk (gawk 5.4.1): Source ready; Starting recipe",
+        "[build] [9/20] gawk (gawk 5.4.1): Operation complete (106.6s)",
+        "[build] [10/20] gcc (gcc 16.2.0): Preparing verified sources",
+        "[build] [10/20] gcc (gcc 16.2.0): Source ready; Starting recipe",
+        "[build] [10/20] gcc (gcc 16.2.0): Operation complete (1858.5s)",
+        "[build] [11/20] grep (grep 3.12): Preparing verified sources",
+        "[build] [11/20] grep (grep 3.12): Source ready; Starting recipe",
+        "[build] [11/20] grep (grep 3.12): Operation complete (196.2s)",
+        "[build] [12/20] gzip (gzip 1.15): Preparing verified sources",
+        "[build] [12/20] gzip (gzip 1.15): Source ready; Starting recipe",
+        "[build] [12/20] gzip (gzip 1.15): Operation complete (166.7s)",
+        "[build] [13/20] m4 (m4 1.4.21): Preparing verified sources",
+        "[build] [13/20] m4 (m4 1.4.21): Source ready; Starting recipe",
+        "[build] [13/20] m4 (m4 1.4.21): Operation complete (204.9s)",
+        "[build] [14/20] make (make 4.4.1): Preparing verified sources",
+        "[build] [14/20] make (make 4.4.1): Source ready; Starting recipe",
+        "[build] [14/20] make (make 4.4.1): Operation complete (164.5s)",
+        "[build] [15/20] python (python 3.14.10): Preparing verified sources",
+        "[build] [15/20] python (python 3.14.10): Source ready; Starting recipe",
+        "[build] [15/20] python (python 3.14.10): Operation complete (345.3s)",
+        "[build] [16/20] rsync (rsync 3.5.2): Preparing verified sources",
+        "[build] [16/20] rsync (rsync 3.5.2): Source ready; Starting recipe",
+        "[build] [16/20] rsync (rsync 3.5.2): Operation complete (177.5s)",
+        "[build] [17/20] sed (sed 4.10): Preparing verified sources",
+        "[build] [17/20] sed (sed 4.10): Source ready; Starting recipe",
+        "[build] [17/20] sed (sed 4.10): Operation complete (202.9s)",
+        "[build] [18/20] tar (tar 1.35): Preparing verified sources",
+        "[build] [18/20] tar (tar 1.35): Source ready; Starting recipe",
+        "[build] [18/20] tar (tar 1.35): Operation complete (209.0s)",
+        "[build] [19/20] bison (bison 3.8.2): Preparing verified sources",
+        "[build] [19/20] bison (bison 3.8.2): Source ready; Starting recipe",
+        "[build] [19/20] bison (bison 3.8.2): Operation complete (202.1s)",
+        "[build] [20/20] distro-buildroot (distro-buildroot 1): Preparing verified sources",
+        "[build] [20/20] distro-buildroot (distro-buildroot 1): Source ready; Starting recipe",
+        "[build] [20/20] distro-buildroot (distro-buildroot 1): Operation complete (201.1s)",
+        "[distro-buildroot] END common native construction: 5312.0s",
+        "[distro-buildroot] START Manage repository final full verification",
+        "[distro-buildroot] END Manage repository final full verification: 48.4s",
+        "[distro-buildroot] START independent Manage-installed Sed r1 rebuild",
+        "[manage] Installed distro-buildroot and dependencies into /mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC/stage1c/fs004-proof-work-8xg_mpf4/managed-root",
+        "[build] [1/1] sed (sed 4.10): Preparing verified sources",
+        "[build] [1/1] sed (sed 4.10): Source ready; Starting recipe",
+        "[build] [1/1] sed (sed 4.10): Operation complete (247.8s)",
+        "[build] Published independently produced sed 4.10 r1",
+        "[build] Native package publication verified; repository Acceptance remains separate",
+        "[distro-buildroot] END independent Manage-installed Sed r1 rebuild: 573.3s",
+        "[distro-buildroot] PASS: selected ordinary packages verified; fresh Manage-installed native Sed r1 rebuild published and verified.",
+        "[distro-buildroot] Independent proof repository: /mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC/stage1c/fs004-proof-publish-75wufyiz"
+      ]
+    }
+  },
+  "evidence_kind": "recorded-qualified-host-clean-publication-and-independent-production",
+  "functional_set": "FS-006",
+  "design_revision": "c5eb249b3a38a4ec6b2ab34fa244575f29f05e53",
+  "date": "2026-12-23",
+  "host": {
+    "name": "wiig-server",
+    "distribution": "Arch Linux",
+    "architecture": "x86_64",
+    "parallel_jobs": 32,
+    "prior_host_qualification_observations": {
+      "kernel": "7.3.7-arch1-1",
+      "memory_gib": 94,
+      "gnupg": "2.4.9",
+      "storage_mount": "/mnt/storage",
+      "available_gib": 622
+    },
+    "installed_observations": "Exact pacman observations are retained per upstream source in stage1a.selection.payload.upstream."
+  },
+  "workspace": "/mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC",
+  "artifact_digests": {
+    "stage1c/fs004-proof-work-8xg_mpf4/managed-root/.distro/installed.json": "d65e837e4216e4137a1e09ae912e9ebb52642c3e6fe4a7e337b91b439af9476b",
+    "stage1a.log": "4c622268822e273ecaa1042c33481f28a024681feae74789c502e6a9c161c3df",
+    "stage1b.log": "eaec6e343cf2aca2bc31987170707195239c40a87a2aa3f00b2101fd6b3ef022",
+    "stage1c.log": "06a277908c53b12a66ab079fcfe2682ef7b936ac2e6d9f1a99654bcfc9f5e3ec",
+    "stage1a/artifacts/cross-toolchain.json": "b0f6556e834f89865215f8cfdd516302e516ad47af3c60eab6fe8059464b1344",
+    "stage1a/artifacts/cross-toolchain.tar.xz": "b42803d74b2e9f0b4e219952dfaf39ee393b8a9606357bc56d9819b6d078313b",
+    "stage1b/artifacts/cross-chroot.json": "2290699b9226123cee40158bd0d995f897be75ec186ea7f776523e3e3dd9b394",
+    "stage1b/artifacts/cross-chroot.tar.xz": "f4f70b112a8012b68d46bf0ff03fd12fa5f0087e3912b6520d5baccce3f83af7",
+    "repository/index.json": "88c6e3a1c40b23406f0181112b6edd464e58d74058ce29ed99ae1af2a4732c18",
+    "repository/artifacts/bash-5.3-x86_64-r1.tar.xz": "75b2d48eb7504c9802d5d1438654df7a8314aea2a57c487743cc8624ddf06281",
+    "repository/artifacts/binutils-2.47-x86_64-r1.tar.xz": "5c325783a0e30e5bf74b4b932b25faaaff1f83168fc4d49ff8097fbca37c9b84",
+    "repository/artifacts/bison-3.8.2-x86_64-r1.tar.xz": "7577f901e953b76c056aa3fc97c4ddce74073b18a53da35ba5512fc51080fd88",
+    "repository/artifacts/coreutils-9.12-x86_64-r1.tar.xz": "c602e1adf0891ad8572f744ef7c5ed5ed153152427e531fa00d9b4805b1f9284",
+    "repository/artifacts/diffutils-3.12-x86_64-r1.tar.xz": "ad99a819f22bd113891744ca0c72e05974f549396919c4ac60b886fb752da6b1",
+    "repository/artifacts/distro-buildroot-1-x86_64-r1.tar.xz": "7a07245ffbbc5048a158d1936c80e52758e218b28801be72f6aa270f9bee2787",
+    "repository/artifacts/filesystem-1-x86_64-r1.tar.xz": "4c5f1ace64e7bd6f88c17065c86dce86e686bb420bc0414386876ceff498811d",
+    "repository/artifacts/findutils-4.11.0-x86_64-r1.tar.xz": "e18aa345fa76fc599c60bfdadc50ff47f00e1f1d637a6b7428eff1d54a9da12e",
+    "repository/artifacts/gawk-5.4.1-x86_64-r1.tar.xz": "7f10d217fd2f5c88efb3f1e85c9eafb62f9d2e6d71441b788a2f4c89f18b12be",
+    "repository/artifacts/gcc-16.2.0-x86_64-r1.tar.xz": "650eba4f0ba11429eaa6c717afb9e377b432a321ec48f491db5051318b81752f",
+    "repository/artifacts/glibc-2.44-x86_64-r1.tar.xz": "b3c808c999efd07e2652b3448b64e9c723f9243c5ce09a71ebb41eee5f803971",
+    "repository/artifacts/grep-3.12-x86_64-r1.tar.xz": "97fea1c43061c980972f3ea1534fac905b6540194231664600a07672b7a2707c",
+    "repository/artifacts/gzip-1.15-x86_64-r1.tar.xz": "f1844ec8136c90ab7b1632f94b7df19dfa07f9cb657597f9a7e2963d0c94b05c",
+    "repository/artifacts/linux-headers-7.3-x86_64-r1.tar.xz": "43653ac8ba982a92d38df485fee7d3a876706ea0405a120830953c6316741fd7",
+    "repository/artifacts/m4-1.4.21-x86_64-r1.tar.xz": "6d012da3adefeb02c964ef10e56254d71d4dffebe61ee61807ea09f1778f1a47",
+    "repository/artifacts/make-4.4.1-x86_64-r1.tar.xz": "0b53d980a0917eb8ca9c82f88a217c9f67534e70b90d0cd12fc8bc29819f7569",
+    "repository/artifacts/python-3.14.10-x86_64-r1.tar.xz": "12866d5255c129218f4c893ecc3833d99804736f3714ac6918b310674eaad5b0",
+    "repository/artifacts/rsync-3.5.2-x86_64-r1.tar.xz": "376273048e9bc84131a685ad11bd8b94ad66c8c1c4acd8a109fcc87c54ae52af",
+    "repository/artifacts/sed-4.10-x86_64-r1.tar.xz": "d76f05bd9ca55ec70a3273edc749ffc6699bda805d2bbebe07a66ff26f3b4d3c",
+    "repository/artifacts/tar-1.35-x86_64-r1.tar.xz": "90189629a14bf23f32d18c44c6082297ec1ae8925836c13e46157acd4c1fc069",
+    "stage1c/fs004-proof-publish-75wufyiz/index.json": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+    "stage1c/fs004-proof-publish-75wufyiz/artifacts/sed-4.10-x86_64-r1.tar.xz": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e"
+  },
+  "commands": {
+    "stage_commands_reconstructed_from_recorded_workspaces_and_maintained_entrypoints": [
+      "product/scripts/build cross-toolchain --root \"$run/stage1a\"",
+      "product/scripts/build cross-chroot --root \"$run/stage1b\" --cross-toolchain \"$run/stage1a/artifacts/cross-toolchain.tar.xz\"",
+      "product/scripts/build distro-buildroot --root \"$run/stage1c\" --cross-chroot \"$run/stage1b/artifacts/cross-chroot.tar.xz\" --publish \"$run/repository\""
+    ],
+    "standalone_shell_transcript": "set -euo pipefail\n\n  export PYTHONDONTWRITEBYTECODE=1\n\n  run=/mnt/storage/distro/build/fs006-b6-gawk.ZIF4OlYC\n  held=\"${run}.withheld\"\n  revision=3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b\n\n  standalone=$(mktemp -d /mnt/storage/distro/build/fs006-standalone.XXXXXXXX)\n\n  echo \"Standalone workspace: $standalone\"\n\n  mkdir -p \"$standalone\"/{work,selection}\n\n  cp -a --reflink=auto \\\n    \"$run/repository\" \"$standalone/input-repo\"\n\n  cp \"$run\"/stage1c/fs006-proof-selection-*/*.yaml \\\n    \"$standalone/selection/\"\n\n  git clone --no-hardlinks --no-checkout \\\n    \"$HOME/git/distro\" \"$standalone/source\"\n\n  git -C \"$standalone/source\" sparse-checkout set --no-cone \\\n    '/*' \\\n    '!/product/src/build/bootstrap/' \\\n    '!/product/src/build/lists/bootstrap-native.yaml' \\\n    '!/product/src/build/lists/bootstrap-local.yaml'\n\n  git -C \"$standalone/source\" checkout --detach \"$revision\"\n\n  test -z \"$(git -C \"$standalone/source\" status --porcelain)\"\n  test ! -e \"$standalone/source/product/src/build/bootstrap\"\n  test ! -e \"$held\"\n\n  before=$(sha256sum \"$standalone/input-repo/index.json\" | cut -d' ' -f1)\n\n  restore_original() {\n    if [[ -d \"$held\" && ! -e \"$run\" ]]; then\n      mv -- \"$held\" \"$run\"\n    fi\n  }\n\n  trap restore_original EXIT\n  trap 'exit 130' INT\n  trap 'exit 143' TERM\n\n  mv -- \"$run\" \"$held\"\n  test ! -e \"$run\"\n\n  \"$standalone/source/product/scripts/build\" package \\\n    --package sed \\\n    --root \"$standalone/work\" \\\n    --repo \"$standalone/input-repo\" \\\n    --publish \"$standalone/output-repo\" \\\n    --source-catalog \"$standalone/selection/sources.yaml\" \\\n    --operations \"$standalone/selection/operations.yaml\" \\\n    2>&1 | tee \"$standalone/build.log\"\n\n  after=$(sha256sum \"$standalone/input-repo/index.json\" | cut -d' ' -f1)\n  test \"$before\" = \"$after\"\n\n  restore_original\n\n  echo \"PASS: Standalone production\"\n  echo \"Source revision: $revision\"\n  echo \"Input index unchanged: $after\"\n  echo \"Original workspace restored: $run\"\n\n  sha256sum \"$standalone/output-repo/index.json\"\n  sha256sum \"$standalone/output-repo/artifacts/\"*\n  sha256sum \"$standalone/build.log\"\n\n  echo \"Evidence directory: $standalone\"\n)",
+    "representative_output_checks": [
+      "tar -xOf \"$artifact\" payload/usr/bin/sed > \"$published\"",
+      "chmod 755 \"$published\"",
+      "cmp \"$staged\" \"$published\"",
+      "sha256sum \"$staged\" \"$published\"",
+      "readelf -h -l -d \"$published\"",
+      "bwrap --die-with-parent --unshare-user --unshare-pid --unshare-net --clearenv --ro-bind \"$root\" / --dev /dev --proc /proc --tmpfs /tmp --ro-bind \"$staged\" /tmp/staged-sed --ro-bind \"$published\" /tmp/published-sed --setenv PATH /usr/bin:/bin --setenv LC_ALL C -- /bin/bash -euc 'for executable in /tmp/staged-sed /tmp/published-sed; do /lib64/ld-linux-x86-64.so.2 --list \"$executable\"; test \"$(printf \"bootstrap\\n\" | \"$executable\" \"s/bootstrap/distro/\")\" = distro; echo \"PASS: $executable\"; done'",
+      "\"$s/source/product/scripts/manage\" verify-installed --package distro-buildroot --repo \"$s/input-repo\" --root \"$root\""
+    ]
+  },
+  "standalone_production": {
+    "workspace": "/mnt/storage/distro/build/fs006-standalone.dtvMD5Lc",
+    "revision": "3a136a0f32e8b88a9f239db7a0e8d2c0c0fc333b",
+    "clean_sparse_checkout": true,
+    "bootstrap_configuration_excluded": true,
+    "original_workspace_withheld": true,
+    "original_workspace_restored": true,
+    "input_index_before_sha256": "88c6e3a1c40b23406f0181112b6edd464e58d74058ce29ed99ae1af2a4732c18",
+    "input_index_after_sha256": "88c6e3a1c40b23406f0181112b6edd464e58d74058ce29ed99ae1af2a4732c18",
+    "output_index_sha256": "e1c13489f3fd2201ec32603201281b4b720b9b20d76f177d5c8a47b6b558ea43",
+    "artifact_sha256": "0593d95829132126b10d4862689a81dcfad838ce000ceb6b76cce542a7709d2e",
+    "build_log_sha256": "36224743fec648d3da20ecfcc9cc2cde8693cddac5c1a1a388fcd30a64d9941d",
+    "operation_seconds": 254.0,
+    "controller_pass_marker": "PASS: Standalone production",
+    "verified_installed_packages": 20
+  },
+  "representative_output": {
+    "artifact": "sed-4.10-x86_64-r1.tar.xz",
+    "staged_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "published_sha256": "478297a1a58871d65b958131e531bd8c15ad787f345863d93043305cc67f646e",
+    "cmp_passed": true,
+    "elf_class": "ELF64",
+    "byte_order": "little-endian",
+    "type": "EXEC",
+    "machine": "x86-64",
+    "interpreter": "/lib64/ld-linux-x86-64.so.2",
+    "needed": [
+      "libc.so.6"
+    ],
+    "resolved_libc": "/lib64/libc.so.6",
+    "isolated_readonly_root": true,
+    "staged_functional_passed": true,
+    "published_functional_passed": true,
+    "functional_input": "bootstrap",
+    "functional_output": "distro",
+    "verified_installed_packages": 20
+  },
+  "fixture_review": {
+    "kind": "controlled fixtures, not qualified-host builds",
+    "scope": "scratch candidate-file snapshot, not a full clean checkout of the tested source revision",
+    "command": "PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s product/validation -p 'fs006_*_tests.py' -v",
+    "tests_run": 48,
+    "passed": 47,
+    "skipped": 1,
+    "skip_reason": "real GnuPG fixture requires host tools",
+    "results": [
+      "test_changed_recipe_and_bad_identity_before_discovery (fs006_bootstrap_selection_tests.BootstrapSelectionTests.test_changed_recipe_and_bad_identity_before_discovery) ... ok",
+      "test_freeze_restore_without_discovery_or_cache (fs006_bootstrap_selection_tests.BootstrapSelectionTests.test_freeze_restore_without_discovery_or_cache) ... ok",
+      "test_frozen_tampering_and_policy_mismatches (fs006_bootstrap_selection_tests.BootstrapSelectionTests.test_frozen_tampering_and_policy_mismatches) ... ok",
+      "test_incomplete_and_conflicting_catalog_rejected (fs006_bootstrap_selection_tests.BootstrapSelectionTests.test_incomplete_and_conflicting_catalog_rejected) ... ok",
+      "test_union_and_rebind_without_observation (fs006_bootstrap_selection_tests.BootstrapSelectionTests.test_union_and_rebind_without_observation) ... ok",
+      "test_frozen_legacy_signature_consistency (fs006_bootstrap_selection_tests.MaintainedListTests.test_frozen_legacy_signature_consistency) ... ok",
+      "test_identity_only_lists_preserve_legacy_operations (fs006_bootstrap_selection_tests.MaintainedListTests.test_identity_only_lists_preserve_legacy_operations) ... ok",
+      "test_alternate_observation_changes_pin_without_code_change (fs006_catalog_tests.CatalogTests.test_alternate_observation_changes_pin_without_code_change) ... ok",
+      "test_complete_deduplicated_catalog_and_shared_operations (fs006_catalog_tests.CatalogTests.test_complete_deduplicated_catalog_and_shared_operations) ... ok",
+      "test_conflict_does_not_return_catalog (fs006_catalog_tests.CatalogTests.test_conflict_does_not_return_catalog) ... ok",
+      "test_preflight_rejects_incomplete_or_pending_inputs (fs006_catalog_tests.CatalogTests.test_preflight_rejects_incomplete_or_pending_inputs) ... ok",
+      "test_retained_certificate_survives_verification_failure (fs006_catalog_tests.CatalogTests.test_retained_certificate_survives_verification_failure) ... ok",
+      "test_bootstrap_cli_dispatch (fs006_cli_tests.CLITests.test_bootstrap_cli_dispatch) ... [cross-chroot] Starting verified cross-chroot construction and handoff",
+      "ok",
+      "test_ordinary_pair (fs006_cli_tests.CLITests.test_ordinary_pair) ... usage: build package [-h] --package PACKAGE --root ROOT --repo REPO --publish",
+      "                     PUBLISH [--source-catalog SOURCE_CATALOG]",
+      "                     [--operations OPERATIONS]",
+      "build package: error: --source-catalog and --operations are required together",
+      "ok",
+      "test_readonly_host_preflight_dispatch (fs006_cli_tests.CLITests.test_readonly_host_preflight_dispatch) ... ok",
+      "test_compatible_alternate_observation_changes_full_selection (fs006_collection_integration_tests.CollectionIntegrationTests.test_compatible_alternate_observation_changes_full_selection) ... Cross-toolchain host preflight: PASS",
+      "[cross-toolchain] Selecting package definitions",
+      "[cross-toolchain] Host qualification",
+      "[cross-toolchain] Sandbox preflight",
+      "[cross-toolchain] Preflight complete",
+      "[cross-toolchain] Parallel compilation: nproc=9 (make -j9)",
+      "[cross-toolchain] Functional verification",
+      "[cross-toolchain] Verification complete (1.0s total)",
+      "[cross-toolchain] Archiving and relocation verification",
+      "[cross-toolchain] Candidate archive created; verifying relocation",
+      "[cross-toolchain] Published /tmp/fs006-collection-qnvpz32n/initial/artifacts/cross-toolchain.tar.xz",
+      "[cross-toolchain] Construction complete (1.7s): /tmp/fs006-collection-qnvpz32n/initial/artifacts/cross-toolchain.tar.xz",
+      "[cross-toolchain] Selecting package definitions",
+      "[cross-toolchain] Host qualification",
+      "[cross-toolchain] Sandbox preflight",
+      "[cross-toolchain] Preflight complete",
+      "[cross-toolchain] Parallel compilation: nproc=9 (make -j9)",
+      "[cross-toolchain] Functional verification",
+      "[cross-toolchain] Verification complete (0.9s total)",
+      "[cross-toolchain] Archiving and relocation verification",
+      "[cross-toolchain] Candidate archive created; verifying relocation",
+      "[cross-toolchain] Published /tmp/fs006-collection-qnvpz32n/alternate/artifacts/cross-toolchain.tar.xz",
+      "[cross-toolchain] Construction complete (1.6s): /tmp/fs006-collection-qnvpz32n/alternate/artifacts/cross-toolchain.tar.xz",
+      "ok",
+      "test_complete_selection_and_handoff_chain (fs006_collection_integration_tests.CollectionIntegrationTests.test_complete_selection_and_handoff_chain) ... [cross-toolchain] Selecting package definitions",
+      "[cross-toolchain] Host qualification",
+      "[cross-toolchain] Sandbox preflight",
+      "[cross-toolchain] Preflight complete",
+      "[cross-toolchain] Parallel compilation: nproc=9 (make -j9)",
+      "[cross-toolchain] Functional verification",
+      "[cross-toolchain] Verification complete (1.0s total)",
+      "[cross-toolchain] Archiving and relocation verification",
+      "[cross-toolchain] Candidate archive created; verifying relocation",
+      "[cross-toolchain] Published /tmp/fs006-collection-xd5e0vz2/stage-a/artifacts/cross-toolchain.tar.xz",
+      "[cross-toolchain] Construction complete (1.8s): /tmp/fs006-collection-xd5e0vz2/stage-a/artifacts/cross-toolchain.tar.xz",
+      "[cross-chroot] Qualifying host tools",
+      "[cross-chroot] Checking Bubblewrap isolation",
+      "[cross-chroot] Verifying and restoring cross-toolchain handoff",
+      "[cross-chroot] Verifying imported prerequisites",
+      "[cross-chroot] Resolving cross-chroot package selection",
+      "[cross-chroot] Selected 16 steps",
+      "ok",
+      "test_failed_complete_resolution_does_not_construct_or_publish (fs006_collection_integration_tests.CollectionIntegrationTests.test_failed_complete_resolution_does_not_construct_or_publish) ... [cross-toolchain] Selecting package definitions",
+      "[cross-toolchain] Host qualification",
+      "[cross-toolchain] Sandbox preflight",
+      "[cross-toolchain] Preflight complete",
+      "[cross-toolchain] Parallel compilation: nproc=9 (make -j9)",
+      "ok",
+      "test_cross_recipe_rejects_mismatched_build_interpreter (fs006_collection_integration_tests.PythonReleaseRecipeTests.test_cross_recipe_rejects_mismatched_build_interpreter) ... ok",
+      "test_recipes_reject_missing_or_unsupported_release (fs006_collection_integration_tests.PythonReleaseRecipeTests.test_recipes_reject_missing_or_unsupported_release) ... ok",
+      "test_recipes_reject_wrong_installed_series (fs006_collection_integration_tests.PythonReleaseRecipeTests.test_recipes_reject_wrong_installed_series) ... ok",
+      "test_selected_release_controls_both_recipes (fs006_collection_integration_tests.PythonReleaseRecipeTests.test_selected_release_controls_both_recipes) ... ok",
+      "test_bad_inventory (fs006_discovery_tests.DiscoveryTests.test_bad_inventory) ... ok",
+      "test_closed_policy (fs006_discovery_tests.DiscoveryTests.test_closed_policy) ... ok",
+      "test_configured_correspondence (fs006_discovery_tests.DiscoveryTests.test_configured_correspondence) ... ok",
+      "test_controlled_discovery_tool_qualification (fs006_discovery_tests.DiscoveryTests.test_controlled_discovery_tool_qualification) ... ok",
+      "test_controlled_pacman (fs006_discovery_tests.DiscoveryTests.test_controlled_pacman) ... ok",
+      "test_installed_inventory (fs006_discovery_tests.DiscoveryTests.test_installed_inventory) ... ok",
+      "test_manifest_primary_supplement_and_legacy (fs006_discovery_tests.DiscoveryTests.test_manifest_primary_supplement_and_legacy) ... ok",
+      "test_missing_unsupported_ambiguous (fs006_discovery_tests.DiscoveryTests.test_missing_unsupported_ambiguous) ... ok",
+      "test_duplicate_and_nonfinite_metadata_rejected (fs006_handoff_tests.HandoffTests.test_duplicate_and_nonfinite_metadata_rejected) ... ok",
+      "test_general_selection_roundtrip_without_bootstrap_resolution (fs006_handoff_tests.HandoffTests.test_general_selection_roundtrip_without_bootstrap_resolution) ... ok",
+      "test_schema2_stage_a_requires_frozen_provenance (fs006_handoff_tests.HandoffTests.test_schema2_stage_a_requires_frozen_provenance) ... ok",
+      "test_schema2_stage_b_parent_binding_and_archive_gate (fs006_handoff_tests.HandoffTests.test_schema2_stage_b_parent_binding_and_archive_gate) ... ok",
+      "test_announcement_lookup_and_pending_gate (fs006_verification_tests.B3Tests.test_announcement_lookup_and_pending_gate) ... ok",
+      "test_colspan_and_ambiguity (fs006_verification_tests.B3Tests.test_colspan_and_ambiguity) ... ok",
+      "test_manifest_matrix (fs006_verification_tests.B3Tests.test_manifest_matrix) ... ok",
+      "test_announcement (fs006_verification_tests.VerificationTests.test_announcement) ... ok",
+      "test_checksum_lists (fs006_verification_tests.VerificationTests.test_checksum_lists) ... ok",
+      "test_html_column (fs006_verification_tests.VerificationTests.test_html_column) ... ok",
+      "test_policy_closed (fs006_verification_tests.VerificationTests.test_policy_closed) ... ok",
+      "test_real_signature (fs006_verification_tests.VerificationTests.test_real_signature) ... skipped 'real GnuPG fixture requires host tools'",
+      "test_signature_policy (fs006_verification_tests.VerificationTests.test_signature_policy) ... ok",
+      "test_transport_and_transaction (fs006_verification_tests.VerificationTests.test_transport_and_transaction) ... ok",
+      "test_transport_no_retry_policy_or_deadline (fs006_verification_tests.VerificationTests.test_transport_no_retry_policy_or_deadline) ... ok",
+      "test_transport_retry_connection (fs006_verification_tests.VerificationTests.test_transport_retry_connection) ... ok",
+      "test_transport_retry_partial_output (fs006_verification_tests.VerificationTests.test_transport_retry_partial_output) ... ok",
+      "test_unsigned_evidence_authority (fs006_verification_tests.VerificationTests.test_unsigned_evidence_authority) ... ok",
+      "",
+      "----------------------------------------------------------------------",
+      "Ran 48 tests in 12.954s",
+      "",
+      "OK (skipped=1)"
+    ]
+  },
+  "limitations": [
+    "Qualified-host evidence transcribed from operator shell output; artifact bytes and full logs remain on the host, not in this repository.",
+    "Stage command lines are reconstructed; the standalone script and its recorded results are retained.",
+    "The host environment observations outside the frozen payload were reported earlier in the same development session.",
+    "The fixture review substitutes synthetic source and compilation boundaries; actual upstream verification and construction are evidenced separately.",
+    "Reduced-assurance upstream methods and authorized signature exceptions are retained in the frozen selection; the record does not claim all releases have modern signatures."
+  ]
+}

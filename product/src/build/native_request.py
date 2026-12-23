@@ -18,7 +18,7 @@ class NativeRequest:
     revision: str
 
 
-def load_native_request(repository: Path, revision: str) -> NativeRequest:
+def load_native_request(repository: Path, revision: str, *, source_catalog: Path | None = None, operations: Path | None = None) -> NativeRequest:
     """Authenticate selected configuration, manifests and recipes against Git HEAD."""
     repository = Path(repository).absolute()
     build = repository / 'product/src/build'
@@ -28,10 +28,30 @@ def load_native_request(repository: Path, revision: str) -> NativeRequest:
     def verify(paths):
         return verify_local_source(Source('', 'git-tree', 'local', tuple(
             p.relative_to(repository).as_posix() for p in paths)), repository, revision)
-    verify((source_file, operation_file, *manifest_files))
+    if (source_catalog is None) != (operations is None):
+        raise SelectionError('explicit source catalog and operations must be supplied together')
+    if source_catalog is None:
+        verify((source_file, operation_file, *manifest_files))
+    else:
+        source_file, operation_file = (Path(p).absolute() for p in (source_catalog, operations))
+        if source_file == operation_file or any(
+                p.is_symlink() or not p.is_file() or p.resolve() != p
+                for p in (source_file, operation_file)):
+            raise SelectionError('explicit selections must be distinct regular canonical files')
+        verify(manifest_files)
     manifests = load_manifests(build / 'packages')
     catalog = load_source_catalog(source_file, manifests)
     operations = load_operations(operation_file, catalog, build, publishable=True)
+    return validate_native_request(repository, revision, operations, manifests)
+
+
+def validate_native_request(repository: Path, revision: str, operations, manifests) -> NativeRequest:
+    """Apply identical native recipe, identity and dependency gates to exact selections."""
+    repository = Path(repository).absolute()
+    build = repository / 'product/src/build'
+    def verify(paths):
+        return verify_local_source(Source('', 'git-tree', 'local', tuple(
+            p.relative_to(repository).as_posix() for p in paths)), repository, revision)
     identities = []
     names = set()
     for op in operations:

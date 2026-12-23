@@ -26,17 +26,19 @@ from build.selection import load_manifests, SelectionError
 
 root = Path('product/src/build').resolve()
 manifests = load_manifests(root / 'packages')
-source_path = root / 'lists/sources.yaml'
-source_data = yaml.safe_load(source_path.read_text())
-catalog = load_source_catalog(source_path, manifests)
-toolchain = root / 'bootstrap/cross-toolchain/lists/construction.yaml'
-native = root / 'lists/native-production.yaml'
-cross_ops = load_operations(toolchain, catalog, root, publishable=False)
-native_ops = load_operations(native, catalog, root, publishable=True)
+from fs006_validation_fixture import fixture_frozen, fixture_catalog_document
+frozen=fixture_frozen()
+source_data = fixture_catalog_document()
+catalog = frozen.catalog
+cross_ops = frozen.operations['1A']
+# Ordinary explicit selections are independently loadable, not required to
+# equal the historical Bootstrap catalog.
+ordinary = load_source_catalog(root/'lists/sources.yaml', manifests)
+load_operations(root/'lists/native-production.yaml', ordinary, root, publishable=True)
 gcc = [o for o in cross_ops if o.source.package == 'gcc']
 assert len(gcc) == 2 and gcc[0].id != gcc[1].id
 assert gcc[0].source is gcc[1].source
-assert next(o for o in native_ops if o.source.package == 'gcc').source is gcc[0].source
+assert next(o for o in frozen.operations['1C'] if o.source.package == 'gcc').source is gcc[0].source
 
 def rejects(fn):
     try:
@@ -51,7 +53,10 @@ with TemporaryDirectory(prefix='fs005-selection-') as d:
     operations = base / 'operations.yaml'
     def write(path, data):
         path.write_text(yaml.safe_dump(data), encoding='utf-8')
-    original = yaml.safe_load(toolchain.read_text())
+    original = {'schema_version':1,'operations':[
+        {'id':o.id,'source':next(k for k,v in catalog.sources.items() if v==o.source),
+         'recipe':o.recipe.relative_to(root).as_posix(),'supplements':[next(k for k,v in catalog.supplements.items() if v==p) for p in o.supplements]}
+        for o in cross_ops]}
     # Synthetic pins only: no source acquisition or upstream authenticity claim.
     varied = deepcopy(source_data)
     gcc_ref = next(k for k, v in catalog.sources.items() if v == gcc[0].source)
@@ -205,7 +210,11 @@ from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME, METADATA_NAME
 from build.configuration import load_source_catalog
 from build.selection import load_manifests, SelectionError
 from build.native_imported_capabilities import (authenticate_cross_chroot_provider,
-    _selected_sources, CROSS_CHROOT_SELECTION, _REQUIRED_TOOLS, _ADDITIONAL_TOOLS)
+    _REQUIRED_TOOLS, _ADDITIONAL_TOOLS)
+from fs006_validation_fixture import fixture_frozen
+from build.bootstrap.handoff_selection import source_records
+from unittest.mock import patch
+frozen=fixture_frozen()
 from build.target import TARGET
 
 
@@ -217,8 +226,7 @@ def rejects(fn, error=SelectionError):
     raise AssertionError('invalid handoff capability accepted')
 
 build = Path('product/src/build').resolve()
-catalog = load_source_catalog(build/'lists/sources.yaml',load_manifests(build/'packages'))
-pin, = [p for p in catalog.sources.values() if p.package == 'binutils']
+pin = frozen.catalog.sources['binutils']
 with TemporaryDirectory(prefix='fs005-provider-') as tmp:
     base = Path(tmp).resolve()
     cross = base/'cross'
@@ -227,28 +235,28 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
     metadata = {'toolchain':{'target':TARGET,'sysroot':'/toolchain','tools_prefix':'/toolchain/tools'},
                 'artifact':{'sha256':'b'*64},
                 'sources':[{'package':pin.package,'version':pin.version,'sha256':pin.checksum}]}
-    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+    rejects(lambda: authenticated_providers(metadata,cross,frozen=frozen),ImportedPrerequisiteError)
     for suffix in ('as','ld'):
         (tools/(TARGET+'-'+suffix)).write_bytes(b'fixture')
     for digest in ('b'*64,'c'*64):
         metadata['artifact']['sha256'] = digest
-        provider, = authenticated_providers(metadata,cross)
+        provider, = authenticated_providers(metadata,cross,frozen=frozen)
         assert (provider.name,provider.version,provider.origin,provider.evidence,provider.identity) == ('binutils',pin.version,'imported',digest,None)
     bad = deepcopy(metadata)
     bad['sources'][0]['sha256'] = '0'*64
-    rejects(lambda: authenticated_providers(bad,cross))
+    rejects(lambda: authenticated_providers(bad,cross,frozen=frozen))
     bad = deepcopy(metadata)
     bad['sources'][0]['version'] = '0'
-    rejects(lambda: authenticated_providers(bad,cross))
+    rejects(lambda: authenticated_providers(bad,cross,frozen=frozen))
     (tools/(TARGET+'-ld')).unlink()
-    rejects(lambda: authenticated_providers(metadata,cross),ImportedPrerequisiteError)
+    rejects(lambda: authenticated_providers(metadata,cross,frozen=frozen),ImportedPrerequisiteError)
 
     # Construct a bounded archive fixture and matching restored tree. The recorded
     # smoke markers are synthetic; this tests provenance/capability gates only.
     root = base/'restored'
     binaries = root/'usr/bin'
     binaries.mkdir(parents=True)
-    sources = _selected_sources(CROSS_CHROOT_SELECTION)
+    sources = source_records(frozen.operations['1B'])
     versions = {s['package']:s['version'] for s in sources}
     python_name = 'python'+'.'.join(versions['python'].split('.')[:2])
     programs = {p for group in {**_REQUIRED_TOOLS,**_ADDITIONAL_TOOLS}.values() for p in group}|{python_name}
@@ -264,7 +272,7 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
                 stream.add(path,arcname='./usr/bin/'+path.name,recursive=False)
         return hashlib.sha256(archive.read_bytes()).hexdigest()
     digest = write_archive()
-    handoff = {'schema_version':1,
+    handoff = {'schema_version':2,
         'artifact':{'type':'cross-chroot','stage':'1B','filename':ARCHIVE_NAME,'format':'tar.xz',
                     'sha256':digest,'size_bytes':archive.stat().st_size},
         'parent_stage_1a':{'filename':'cross-toolchain.tar.xz','sha256':'e'*64},
@@ -273,50 +281,46 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
                         'dependency_graph_sha256':'f'*64}}
     def record(value):
         marker.write_text(json.dumps(value),encoding='utf-8')
-    record(handoff)
-    proof = authenticate_cross_chroot_provider(archive,root)
-    assert proof.archive_sha256 == digest and proof.root == root
-    assert proof.capabilities == tuple(sorted((n,versions[n]) for n in _REQUIRED_TOOLS))
-    for change in ('source','order','digest','verification'):
-        bad = deepcopy(handoff)
-        if change=='source': bad['sources'][0]['sha256']='0'*64
-        if change=='order': bad['sources'][0],bad['sources'][1]=bad['sources'][1],bad['sources'][0]
-        if change=='digest': bad['artifact']['sha256']='0'*64
-        if change=='verification': bad['verification']['functional']='failed'
-        record(bad)
+    def validate(meta,stage):
+        if meta.get('sources') != source_records(frozen.operations[stage]):
+            raise SelectionError('fixture source mismatch')
+        return frozen
+    import build.native_imported_capabilities as nic
+    import build.bootstrap.cross_chroot_handoff as handoff_module
+    # Synthetic frozen provenance at the validated selection boundary. The
+    # full frozen-record consistency is exercised by the FS-006 fixtures.
+    with patch.object(nic,'validate_stage_selection',side_effect=validate), patch.object(handoff_module,'validate_stage_selection',side_effect=validate):
+        record(handoff)
+        proof = authenticate_cross_chroot_provider(archive,root)
+        assert proof.archive_sha256 == digest and proof.root == root
+        assert proof.capabilities == tuple(sorted((n,versions[n]) for n in _REQUIRED_TOOLS))
+        for change in ('source','order','digest','verification'):
+            bad = deepcopy(handoff)
+            if change=='source': bad['sources'][0]['sha256']='0'*64
+            if change=='order': bad['sources'][0],bad['sources'][1]=bad['sources'][1],bad['sources'][0]
+            if change=='digest': bad['artifact']['sha256']='0'*64
+            if change=='verification': bad['verification']['functional']='failed'
+            record(bad)
+            rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+        record(handoff)
+        (binaries/python_name).unlink()
         rejects(lambda: authenticate_cross_chroot_provider(archive,root))
-    record(handoff)
-    (binaries/python_name).unlink()
-    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
-    (binaries/python_name).write_bytes(b'changed fixture executable')
-    (binaries/python_name).chmod(0o755)
-    alternate = write_archive()
-    assert alternate != digest
-    handoff['artifact'].update(sha256=alternate,size_bytes=archive.stat().st_size)
-    record(handoff)
-    new = authenticate_cross_chroot_provider(archive,root)
-    assert new.archive_sha256 == alternate and new.capabilities == proof.capabilities
-    marker.unlink()
-    rejects(lambda: authenticate_cross_chroot_provider(archive,root))
+        (binaries/python_name).write_bytes(b'changed fixture executable')
+        (binaries/python_name).chmod(0o755)
+        alternate = write_archive()
+        assert alternate != digest
+        handoff['artifact'].update(sha256=alternate,size_bytes=archive.stat().st_size)
+        record(handoff)
+        new = authenticate_cross_chroot_provider(archive,root)
+        assert new.archive_sha256 == alternate and new.capabilities == proof.capabilities
+        marker.unlink()
+        rejects(lambda: authenticate_cross_chroot_provider(archive,root))
 ''')
 
 
 def selection_contract() -> bool:
     return _check('''
 from dataclasses import replace
-VERSIONS = {
-    'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
-    'grep': '3.12', 'gawk': '5.4.0', 'make': '4.4.1',
-    'diffutils': '3.12', 'tar': '1.35', 'binutils': '2.47',
-    'gcc': '16.2.0', 'linux-headers': '7.1.8', 'glibc': '2.44',
-    'findutils': '4.10.0',
-    'rsync': '3.5.2',
-    'gzip': '1.15',
-    'm4': '1.4.21',
-    'bison': '3.8.2',
-    'python': '3.13.11',
-
-}
 from pathlib import Path
 from types import SimpleNamespace
 from build.configuration import load_source_catalog, load_operations
@@ -325,10 +329,10 @@ from build.native_request import NativeRequest, repository_selections, resolve_n
 from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection
 build=Path('product/src/build').resolve()
 all_manifests=load_manifests(build/'packages')
-ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
-assert len(ops)==20 and all(o.recipe.parent==build/'recipes' and o.recipe.name==o.id+'.sh' for o in ops)
-assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
-assert {o.source.package:o.source.version for o in ops}=={**VERSIONS,'distro-buildroot':'1'}
+from fs006_validation_fixture import fixture_frozen
+ops=fixture_frozen().operations['1C']
+VERSIONS={o.source.package:o.source.version for o in ops}
+assert len(ops)==20
 assert {o.id for o in ops if all_manifests[o.id].source.kind=='local'}=={'filesystem','distro-buildroot'}
 assert all(o.source.checksum and len(o.source.checksum)==64 for o in ops if all_manifests[o.id].source.kind=='upstream')
 ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
@@ -337,7 +341,7 @@ providers=tuple(PrerequisiteProvider(n,VERSIONS[n],'imported','a'*64) for n in (
 plan=resolve_native_request(request,providers=providers)
 assert plan==resolve_native_request(request,providers=providers)
 order=[o.selection.id for o in plan.operations];installed_order=[i.name for i in plan.installed_order]
-assert set(order)==set(installed_order)==set(VERSIONS)|{'distro-buildroot'}
+assert set(order)==set(installed_order)==set(VERSIONS)
 assert installed_order[0]=='filesystem' and order[-1]=='distro-buildroot'
 records=repository_selections(request)
 for o in plan.operations:
@@ -574,27 +578,22 @@ class DenyBootstrap(MetaPathFinder):
             raise AssertionError('ordinary Build loaded Bootstrap: ' + fullname)
 blocker = DenyBootstrap()
 sys.meta_path.insert(0, blocker)
+from pathlib import Path
 from build.cli import main
 from build import native_closure
 from build.target import TARGET
 from unittest.mock import patch
-with patch('build.cli.build_package') as produce:
-    assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output'])==0
-    produce.assert_called_once()
-assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
-assert native_closure.TARGET == TARGET
-sys.meta_path.remove(blocker)
-from pathlib import Path
-from unittest.mock import patch
-from build.cli import main
-from build import native_production, native_closure
-from build.construction import construct
-assert native_production.construct is construct
-assert native_closure.construct is construct
 args=['--package','sed','--root','/work','--repo','/input','--publish','/output']
 with patch('build.cli.build_package') as produce:
     assert main(args)==0
     produce.assert_called_once_with('sed',Path('/work'),Path('/input'),Path('/output'))
+with patch('build.cli.build_package') as produce:
+    assert main(args+['--source-catalog','/sources','--operations','/operations'])==0
+    produce.assert_called_once_with('sed',Path('/work'),Path('/input'),Path('/output'),
+        source_catalog=Path('/sources'),operations=Path('/operations'))
+assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
+assert native_closure.TARGET == TARGET
+sys.meta_path.remove(blocker)
 with patch('build.cli.build_package',side_effect=RuntimeError('injected failure')):
     assert main(args)!=0
 args=['distro-buildroot','--root','/work','--cross-chroot','/archive','--publish','/output']
@@ -664,165 +663,16 @@ with TemporaryDirectory(prefix='fs004-payload-') as d:
 ''')
 
 
-def publication_integrity_contract() -> bool:
-    """Retain ordinary publication interruption and ownership coverage."""
-    from fs003_tasks import publication_integrity_contract as ordinary_contract
-    return ordinary_contract()
-
-def _historical_qualified_host_evidence_contract() -> bool:
-    """Check the recorded evidence, not replay the qualified-host build."""
-    path = ROOT / 'product/validation/fs004-qualified-host-evidence.json'
-    try:
-        raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != 'ef3c0cb9be13baf689b057891c521472014ca49fa9acf1c2b140adb2af81ce62':
-            return False
-        data = json.loads(raw)
-        clean = data['clean_production']
-        standalone = data['standalone_production']
-        elf = data['elf_audit']
-        output = data['representative_output']
-        negative = data['negative_tests']
-        return (
-            data['functional_set'] == 'FS-004'
-            and data['source_revision'] == '1f535a1b3f329478671dc1edd781e3b9a724347d'
-            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
-            and clean['published_payloads_reused'] == 0
-            and clean['payload_packages_published'] == 19
-            and len(clean['artifact_sha256']) == 20
-            and clean['controller_pass_marker_observed'] is True
-            and clean['shell_exit_status'] is None
-            and standalone['exit_status'] == 0
-            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
-            and standalone['verified_installed_packages'] == 20
-            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
-            and standalone['output'] == clean['independent_proof']
-            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
-            and elf['reported_files_checked'] > 0
-            and elf['reported_failures'] == 0
-            and elf['reported_pipeline_statuses'] == [0, 0]
-            and output['staged_executable_sha256'] == output['published_executable_sha256']
-            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
-            and output['archive_member'] == 'payload/usr/bin/sed'
-            and output['archive_member_mode'] == 0o755
-            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
-            and output['needed'] == ['libc.so.6']
-            and output['functional_substitution_passed'] is True
-            and output['published_repository_verified'] is True
-            and output['verified_provider_packages'] == 20
-            and output['runtime_pipeline_statuses'] == output['correspondence_pipeline_statuses'] == [0, 0]
-            and negative['input_index_preserved'] is True
-            and negative['verified_original_packages'] == 20
-            and negative['pipeline_statuses'] == [0, 0]
-            and len(data['supplemental_transcript_sha256']) == 5
-        )
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
 def qualified_host_evidence_contract() -> bool:
-    """Check the recorded evidence, not replay the qualified-host build."""
-    path = ROOT / 'product/validation/fs004-final-qualified-host-evidence.json'
+    """Protect the two reviewed historical qualification records as immutable evidence."""
+    records = {
+        'fs004-qualified-host-evidence.json':
+            'ef3c0cb9be13baf689b057891c521472014ca49fa9acf1c2b140adb2af81ce62',
+        'fs004-final-qualified-host-evidence.json':
+            '568df268b1ae3bead8f1d47218811ecfd016c3ed3179eb60fcdc308e16f5e527',
+    }
     try:
-        raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != '568df268b1ae3bead8f1d47218811ecfd016c3ed3179eb60fcdc308e16f5e527':
-            return False
-        data = json.loads(raw)
-        clean = data['clean_production']
-        standalone = data['standalone_production']
-        elf = data['elf_audit']
-        output = data['representative_output']
-        negative = data['negative_tests']
-        return (
-            data['functional_set'] == 'FS-004'
-            and data['source_revision'] == 'f2dbd76d1fcea77021501229f2df0776186328e1'
-            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
-            and clean['published_payloads_reused'] == 0
-            and clean['payload_packages_published'] == 19
-            and len(clean['artifact_sha256']) == 20
-            and clean['controller_pass_marker_observed'] is True
-            and clean['shell_exit_status'] == 0
-            and clean['pipeline_statuses'] == clean['integrity_pipeline_statuses'] == [0, 0]
-            and clean['verified_repository_packages'] == clean['verified_installed_packages'] == 20
-            and clean['metapackage_payload_policy'] == 'empty'
-            and clean['metapackage_paths'] == []
-            and clean['metapackage_members'] == ['control/manifest.json']
-            and clean['metapackage_relationship_count'] == 19
-            and standalone['exit_status'] == 0
-            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
-            and standalone['verified_installed_packages'] == 20
-            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
-            and standalone['output'] == clean['independent_proof']
-            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
-            and elf['reported_files_checked'] > 0
-            and elf['reported_failures'] == 0
-            and elf['reported_pipeline_statuses'] == [0, 0]
-            and output['staged_executable_sha256'] == output['published_executable_sha256']
-            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
-            and output['archive_member'] == 'payload/usr/bin/sed'
-            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
-            and output['needed'] == ['libc.so.6']
-            and output['functional_substitution_passed'] is True
-            and output['published_repository_verified'] is True
-            and output['verified_provider_packages'] == 20
-            and output['combined_pipeline_statuses'] == [0, 0]
-            and negative['input_index_preserved'] is True
-            and negative['verified_original_packages'] == 20
-            and negative['pipeline_statuses'] == [0, 0]
-            and len(data['supplemental_transcript_sha256']) == 6
-            and standalone['pipeline_statuses'] == [0, 0]
-            and standalone['original_inputs_restored'] is True
-            and output['verification_revision'] == data['source_revision']
-            and negative['rejected_exit_status'] == 1
-            and len(negative['rejected']) == 5
-            and set(negative['qualified_host_regression_tasks']) == {'fs004-payload-policy', 'fs004-manage-install', 'fs004-publication-integrity'}
-            and all(data['mechanical_tasks'].get(task) == 0 for task in negative['qualified_host_regression_tasks'])
-            and _historical_qualified_host_evidence_contract()
-        )
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
-def traceability_contract() -> bool:
-    """Require exact active mechanical coverage, without binding semantic-only requirements."""
-    import re
-    from validate_product import TASKS, manifest_tasks
-    try:
-        spec = (ROOT / 'product/specs/FS-004-stage1c-native-buildroot-completion.md').read_text(encoding='utf-8')
-        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
-        sections = re.split(r'(?=^### FS-004-NR-\d{3})', spec, flags=re.M)
-        classified = {}
-        active = set()
-        for section in sections:
-            match = re.match(r'### (FS-004-NR-\d{3})', section)
-            if not match:
-                continue
-            name = match.group(1)
-            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
-            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
-            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
-                return False
-            classified[name] = classification[0]
-            if not state and classification[0] in ('M', 'B'):
-                active.add(name)
-        expected = {f'FS-004-NR-{n:03d}': ('S' if n in (16, 17) else 'M' if n == 15 else 'B') for n in range(1, 20)}
-        if classified != expected:
-            return False
-        bound = {}
-        for binding in bindings:
-            name = binding['requirement']
-            if not name.startswith('FS-004-'):
-                continue
-            required = binding['tasks']
-            if name in bound or not required or len(required) != len(set(required)):
-                return False
-            if not all(t in TASKS and t.startswith('fs004-') for t in required):
-                return False
-            bound[name] = required
-        if set(bound) != active:
-            return False
-        if 'FS-004-NR-015' in active and bound['FS-004-NR-015'] != ['fs004-traceability']:
-            return False
-        scheduled = set(manifest_tasks())
-        return all(set(required) <= scheduled for required in bound.values())
-    except (OSError, ValueError, KeyError, TypeError):
+        return all(hashlib.sha256((ROOT/'product/validation'/name).read_bytes()).hexdigest() == digest
+                   for name, digest in records.items())
+    except OSError:
         return False

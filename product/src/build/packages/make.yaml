@@ -1,10 +1,33 @@
 name: make
 source:
-  url: https://ftp.gnu.org/gnu/make/make-{version}.tar.gz
+  url: https://ftpmirror.gnu.org/make/make-{version}.tar.gz
   verification: sha256
+  discovery:
+    host_package: make
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/make/make-{version}.tar.gz.sig
+      primary_fingerprint: 6D4EEB02AD834703510B117680CB727A20C79BB2
+      trust_basis: 'Maintainer signing-key announcement with full fingerprint: https://www.mail-archive.com/make-w32%40gnu.org/msg02591.html'
+      allow_expired_credential: true
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6D4EEB02AD834703510B117680CB727A20C79BB2
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
-host_tools: [make, bash, tar]
+host_tools:
+- make
+- bash
+- tar
 native:
-  build_tools: ["gcc","glibc"]
+  build_tools:
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
+  runtime_dependencies:
+  - filesystem
+  - glibc

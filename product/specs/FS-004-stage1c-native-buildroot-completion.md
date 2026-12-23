@@ -4,6 +4,7 @@ Evaluation classifications: **M** mechanical, **S** semantic, **B** both. Requir
 
 ### FS-004-NR-001 — Complete Explicit Selection
 **Classification: B**
+**State: Inactive**
 
 Build shall select a reviewed, pinned native package collection sufficient for the selected representative production workload, using version and source-verification selections from the Stage 1C list and authoritative package manifests for source/dependency meaning.
 

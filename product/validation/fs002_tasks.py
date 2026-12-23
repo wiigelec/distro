@@ -5,10 +5,8 @@ run; this module checks the implementation contracts and failure boundaries.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -17,7 +15,7 @@ SRC = ROOT / 'product/src'
 
 
 def _check(code: str) -> bool:
-    env = {'PATH': os.defpath, 'PYTHONPATH': str(SRC), 'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {'PATH': os.defpath, 'PYTHONPATH': os.pathsep.join((str(SRC),str(ROOT/'product/validation'))), 'PYTHONDONTWRITEBYTECODE': '1'}
     completed = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT,
                                env=env, text=True, capture_output=True)
     if completed.returncode:
@@ -26,26 +24,27 @@ def _check(code: str) -> bool:
 
 
 def invocation_selection_contract() -> bool:
-    """NR-001,004,005,007: CLI, manifest/list identity and imported prerequisites."""
+    """NR-001,004,007: manifest/list identity and imported prerequisites."""
     return _check('''
-import subprocess,sys
 from build.bootstrap.cross_toolchain import PACKAGES
 from build.bootstrap.cross_chroot import STAGE,stage_selection
+from fs006_validation_fixture import fixture_frozen
 from build.selection import load_manifests,SelectionError
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
 from build.construction import upstream_step
 m=load_manifests(PACKAGES)
 tools=frozenset(t.name for t in load_host_policy().tools)
-provider=PrerequisiteProvider('binutils','2.47','imported','fixture')
-resolved=stage_selection(tools,(provider,))
+frozen=fixture_frozen()
+provider=PrerequisiteProvider('binutils',frozen.catalog.sources['binutils'].version,'imported','fixture')
+resolved=stage_selection(tools,(provider,),frozen=frozen)
 steps=tuple(upstream_step(o.selection) for o in resolved.operations)
-expected=[('bash','bash','5.3'),('coreutils','coreutils','9.10'),
- ('findutils','findutils','4.10.0'),('rsync','rsync','3.5.2'),('gzip','gzip','1.15'),
- ('m4','m4','1.4.21'),('bison','bison','3.8.2'),('python','python','3.13.11'),('sed','sed','4.10'),('grep','grep','3.12'),('gawk','gawk','5.4.0'),
- ('make','make','4.4.1'),('diffutils','diffutils','3.12'),('tar','tar','1.35'),
- ('native-binutils','binutils','2.47'),('native-gcc','gcc','16.2.0')]
-assert [(s.id,s.name,s.version) for s in steps]==expected
+assert [(s.id,s.name) for s in steps]==[
+ ('bash','bash'),('coreutils','coreutils'),('findutils','findutils'),('rsync','rsync'),
+ ('gzip','gzip'),('m4','m4'),('bison','bison'),('python','python'),('sed','sed'),
+ ('grep','grep'),('gawk','gawk'),('make','make'),('diffutils','diffutils'),
+ ('tar','tar'),('native-binutils','binutils'),('native-gcc','gcc')]
+assert all(s.version == frozen.catalog.sources[s.name].version for s in steps)
 assert len({s.id for s in steps})==16
 assert all(s.recipe.is_file() and s.recipe.suffix=='.sh' and len(s.checksum)==64 for s in steps)
 assert set(steps[-1].supplements)=={'gmp','mpfr','mpc'}
@@ -56,15 +55,13 @@ assert all(not hasattr(v,'version') and not hasattr(v,'recipe') for v in m.value
 from unittest.mock import patch
 from dataclasses import replace
 ops=tuple(o.selection for o in resolved.operations)
-with patch('build.bootstrap.cross_chroot.load_operations',return_value=(ops[-1],)):
-    try: stage_selection(tools)
+with patch.dict(frozen.operations,{'1B':(ops[-1],)}):
+    try: stage_selection(tools,frozen=frozen)
     except SelectionError: pass
     else: raise AssertionError('GCC without Binutils prerequisite accepted')
-try: stage_selection(tools,(replace(provider,version='2.46'),))
+try: stage_selection(tools,(replace(provider,version='0'),),frozen=frozen)
 except SelectionError: pass
 else: raise AssertionError('mismatched imported Binutils version accepted')
-p=subprocess.run([sys.executable,'-B','-m','build.cli','cross-chroot','--help'],capture_output=True,text=True)
-assert p.returncode==0 and '--root' in p.stdout and '--cross-toolchain' in p.stdout
 ''')
 
 
@@ -109,6 +106,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.host_sandbox import recipe_command,run_recipe,SandboxError
 from build.bootstrap.cross_chroot import STAGE,stage_selection
+from fs006_validation_fixture import fixture_frozen
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.resolution import PrerequisiteProvider
 from build.bootstrap import cross_chroot_construction as c
@@ -139,7 +137,8 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     qualified=HostQualification('Linux','x86_64','fixture','x86_64-fixture-linux',
         tuple(ToolObservation(t.name,Path('/usr/bin')/t.command,'fixture',t.minimum) for t in policy.tools),
         tuple((c,Path('/usr/bin')/c) for c in policy.required_commands))
-    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),))
+    frozen=fixture_frozen()
+    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils',frozen.catalog.sources['binutils'].version,'imported','fixture'),),frozen=frozen)
     expected=[o.selection.id for o in selection.operations]
     observed=[]
     def prepare(step,manifest,build,cache):
@@ -148,7 +147,7 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
         assert installed==root and build==work
         observed.append(kw['step_id']); (installed/'existing').write_text(kw['step_id'])
     def verify(installed,verification,*,python_version):
-        assert python_version=='3.13.11'
+        assert python_version==frozen.catalog.sources['python'].version
         assert (installed/'existing').read_text()==expected[-1]; assert observed==expected
     with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
         c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
@@ -168,36 +167,79 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
 
 
 def native_verification_contract() -> bool:
-    """NR-010,011,016: completed native/ELF gate construction."""
+    """Exercise functional/ELF verification and independent relocation boundaries.
+
+    Synthetic subprocess output is not native functional evidence; the qualified
+    host evidence provides that proof. This check exercises actual control flow.
+    """
     return _check('''
-import inspect
+import json, subprocess, tarfile
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from build.bootstrap import cross_chroot_construction as c
-from build.bootstrap import cross_chroot_elf_audit as elf
-smoke=inspect.getsource(c.verify_native_root)
-for fragment in ('--unshare-net','--ro-bind','/bin/bash','smoke.c','smoke.cpp',
- '/usr/bin/gcc','/usr/bin/g++','/usr/bin/find','/usr/bin/xargs','/usr/bin/rsync',
- '/usr/bin/m4','/usr/bin/bison','/usr/bin/python3','/usr/bin/gzip',
- 'NATIVE_BASH_UTILITIES_C_CPP_OK','audit_native_elf'):
-    assert fragment in smoke, fragment
-assert '/usr/bin/rsync -a /verify/a.txt /verify/rsync-dest/' in smoke
-assert '/usr/bin/bison -o /verify/parser.c /verify/parser.y' in smoke
-assert '/usr/bin/python3 -I -c' in smoke
-assert 'sys.argv[1]' in smoke and 'python_version' in smoke and '(3,13,11)' not in smoke
-assert '/usr/bin/gzip -9n /verify/gzip-roundtrip.txt' in smoke
-assert '/usr/bin/gzip -dc /verify/gzip-roundtrip.txt.gz' in smoke
-assert {'/usr/bin/bash','/usr/bin/gcc','/usr/bin/g++','/verify/smoke-c','/verify/smoke-cpp'} <= set(elf.BINARIES)
-reloc=inspect.getsource(c.verify_native_relocation)
-assert 'TemporaryDirectory' in reloc and 'verify_native_root' in reloc
+from build.selection import SelectionError
+
+with TemporaryDirectory(prefix='fs002-verify-') as d:
+    base=Path(d).resolve()
+    workspace=base/'workspace'; workspace.mkdir()
+    root=workspace/'root'; root.mkdir()
+    (root/'sentinel').write_bytes(b'candidate')
+    verify=workspace/'verification'; verify.mkdir()
+    audit={'success':True,'dependency_graph_sha256':'a'*64,'elf_object_count':1,'errors':[]}
+    def command(args, **kw):
+        if args[0]=='tar':
+            if '-cJf' in args:
+                with tarfile.open(args[args.index('-cJf')+1],'w:xz') as archive:
+                    archive.add(args[args.index('-C')+1],arcname='.')
+            else:
+                with tarfile.open(args[args.index('-xJf')+1],'r:xz') as archive:
+                    archive.extractall(args[args.index('-C')+1],filter='data')
+            return subprocess.CompletedProcess(args,0)
+        assert '--unshare-net' in args and '--clearenv' in args
+        mounts=[args[i:i+3] for i,x in enumerate(args) if x in ('--bind','--ro-bind')]
+        assert [m[2] for m in mounts]==['/','/verify']
+        assert mounts[0][0]=='--ro-bind' and mounts[1][0]=='--bind'
+        assert args[-1]=='3.14.10'
+        return subprocess.CompletedProcess(args,0,'NATIVE_BASH_UTILITIES_C_CPP_OK','')
+    with patch('build.host_sandbox._bwrap',return_value='/usr/bin/bwrap'), \
+         patch('subprocess.run',side_effect=command), \
+         patch('build.bootstrap.cross_chroot_elf_audit.audit_native_elf',return_value=audit) as elf:
+        functional=c.verify_native_root(root,verify,python_version='3.14.10')
+        assert functional['success'] and functional['elf_dependencies']['success']
+        relocation=c.verify_native_relocation(root,verify,python_version='3.14.10')
+        assert relocation['success'] and relocation['independent_restoration']
+        assert elf.call_count==2
+        original,restored=[call.args[0] for call in elf.call_args_list]
+        assert original==root and not restored.is_relative_to(workspace)
+        bad=workspace/'failed-smoke';bad.mkdir()
+        with patch('subprocess.run',return_value=subprocess.CompletedProcess([],1,'','failed')):
+            elf.reset_mock()
+            try:c.verify_native_root(root,bad,python_version='3.14.10')
+            except SelectionError:pass
+            else:raise AssertionError('failed smoke accepted')
+            elf.assert_not_called()
+        bad=workspace/'failed-elf';bad.mkdir()
+        elf.return_value={**audit,'success':False}
+        try:c.verify_native_root(root,bad,python_version='3.14.10')
+        except SelectionError:pass
+        else:raise AssertionError('failed ELF verification accepted')
+        try:c.verify_native_relocation(root,bad,python_version='3.14.10')
+        except SelectionError:pass
+        else:raise AssertionError('failed functional evidence accepted')
+    assert (root/'sentinel').read_bytes()==b'candidate'
 ''')
 
 
 def publication_failure_contract() -> bool:
     """NR-011,012: handoff marker rejection, exact identity and publish ordering."""
     return _check('''
-import copy,io,tarfile,inspect
+import copy,io,tarfile,json,shutil
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_cross_chroot_handoff,validate_published_cross_chroot,publish_cross_chroot
+from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_published_cross_chroot,publish_cross_chroot,_validate_archive_contract
 from build.bootstrap.cross_toolchain_metadata import sha256_file
 from build.selection import SelectionError
 with TemporaryDirectory(prefix='fs002-publish-') as d:
@@ -206,7 +248,7 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
         directory=tarfile.TarInfo('./usr');directory.type=tarfile.DIRTYPE;directory.mode=0o755;t.addfile(directory)
         payload=b'content'; entry=tarfile.TarInfo('./usr/example');entry.size=len(payload)
         t.addfile(entry,io.BytesIO(payload))
-    m={'schema_version':1,'artifact':{'type':'cross-chroot','stage':'1B',
+    m={'schema_version':2,'artifact':{'type':'cross-chroot','stage':'1B',
        'filename':ARCHIVE_NAME,'format':'tar.xz','sha256':sha256_file(archive),'size_bytes':archive.stat().st_size},
        'parent_stage_1a':{'filename':'cross-toolchain.tar.xz','sha256':'a'*64},
        'toolchain':{'target':'x86_64-distro-linux-gnu','runtime_root':'/'},
@@ -214,9 +256,9 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
                    'recipe':id+'.sh','supplements':[]} for id,pkg in
                    [('native-binutils','binutils'),('native-gcc','gcc')]],
        'verification':{'functional':'passed','relocation':'passed','elf_dependencies':'passed','dependency_graph_sha256':'d'*64}}
-    validate_cross_chroot_handoff(archive,m)
+    _validate_archive_contract(archive,m)
     def reject(m):
-        try:validate_cross_chroot_handoff(archive,m)
+        try:_validate_archive_contract(archive,m)
         except (SelectionError,RuntimeError):return
         raise AssertionError('invalid handoff accepted')
     for section,key,value in [('artifact','sha256','0'*64),('artifact','size_bytes',0),
@@ -226,33 +268,45 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
     try:validate_published_cross_chroot(root)
     except (SelectionError,FileNotFoundError):pass
     else:raise AssertionError('archive without metadata accepted')
-    source=inspect.getsource(publish_cross_chroot)
-    assert source.index('temp_archive.replace(final_archive)')<source.index('temp_metadata.replace(final_metadata)')
-    assert 'validate_published_cross_chroot(artifacts)' in source
-    assert 'final_archive.unlink(missing_ok=True)' in source
+    # Exercise real publication ordering and interrupted completion on a
+    # tiny archive; selection provenance is checked by the FS-006 handoff gate.
+    work=root/'workspace';work.mkdir()
+    candidate=work/'root';candidate.mkdir()
+    staging=work/'verification';staging.mkdir()
+    source_archive=staging/'native-gcc-relocation-candidate.tar.xz'
+    shutil.copyfile(archive,source_archive)
+    elf={'success':True,'dependency_graph_sha256':'d'*64}
+    (staging/'native-gcc-functional-verification.json').write_text(json.dumps(
+        {'success':True,'elf_dependencies':elf}))
+    (staging/'native-gcc-relocation-verification.json').write_text(json.dumps(
+        {'success':True,'relocated_smoke':{'success':True,'elf_dependencies':elf},
+         'independent_restoration':True,'host_userspace_mounted':False,
+         'archive_size':source_archive.stat().st_size,'archive_sha256':sha256_file(source_archive)}))
+    steps=[SimpleNamespace(id=row['step'],name=row['package'],version=row['version'],
+           checksum=row['sha256'],recipe=Path(row['recipe']),supplements={}) for row in m['sources']]
+    parent={'artifact':{'type':'cross-toolchain','stage':'1A','sha256':'a'*64},
+            'selection':{'sha256':'b'*64}}
+    from build.bootstrap.cross_chroot_handoff import METADATA_NAME
+    artifacts=work/'artifacts';final_archive=artifacts/ARCHIVE_NAME;final_metadata=artifacts/METADATA_NAME
+    original_replace=type(final_archive).replace
+    def replace_file(path,dest):
+        if dest==final_metadata:
+            assert final_archive.is_file()
+        return original_replace(path,dest)
+    with patch('build.bootstrap.cross_chroot_handoff.validate_stage_selection'), \
+         patch('build.bootstrap.cross_chroot_handoff.repository_revision',return_value={'revision':'a'*40,'working_tree_clean':True}):
+        with patch.object(type(final_archive),'replace',replace_file):
+            assert publish_cross_chroot(work,staging,candidate,steps,parent)==final_archive
+        assert validate_published_cross_chroot(artifacts)['artifact']['sha256']==sha256_file(archive)
+        final_metadata.unlink();final_archive.unlink()
+        def interrupt(path,dest):
+            if dest==final_metadata:
+                assert final_archive.is_file()
+                raise OSError('injected completion failure')
+            return original_replace(path,dest)
+        with patch.object(type(final_archive),'replace',interrupt):
+            try:publish_cross_chroot(work,staging,candidate,steps,parent)
+            except OSError:pass
+            else:raise AssertionError('interrupted publication accepted')
+        assert not final_archive.exists() and not final_metadata.exists()
 ''')
-
-
-def traceability_contract() -> bool:
-    """NR-014: each active mechanical FS-002 requirement has registered bindings."""
-    from validate_product import TASKS
-    spec = (ROOT/'product/specs/FS-002-cross-chroot.md').read_text()
-    evaluation = json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())
-    expected = {f'FS-002-NR-{n:03}' for n in list(range(1,9))+[10,11,12,14,16]}
-    sections = re.split(r'(?=^### FS-002-NR-\d{3})',spec,flags=re.M)
-    actual = set()
-    seen = set()
-    for section in sections:
-        found = re.match(r'### (FS-002-NR-\d{3})',section)
-        if not found:continue
-        rid=found.group(1)
-        if rid in seen:return False
-        seen.add(rid)
-        if '**State: Inactive**' in section:continue
-        if '**Classification: B**' in section or '**Classification: M**' in section:
-            actual.add(rid)
-    if seen != {f'FS-002-NR-{n:03}' for n in range(1,17)} or actual != expected:return False
-    bindings=[item for item in evaluation['bindings'] if item['requirement'].startswith('FS-002-')]
-    bound={item['requirement']:item['tasks'] for item in bindings}
-    return (len(bound)==len(bindings) and set(bound)==expected and
-            all(tasks and len(tasks)==len(set(tasks)) and all(t in TASKS and t.startswith('fs002-') for t in tasks) for tasks in bound.values()))

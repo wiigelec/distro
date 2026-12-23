@@ -13,6 +13,7 @@ from build.bootstrap.distro_buildroot_import import restore_cross_chroot
 from build.native_imported_capabilities import plan_native_packages_from_handoff
 from build.selection import SelectionError
 from build.resolution import ResolvedSelection
+from build.bootstrap.frozen_selection import FrozenBootstrapSelection
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class CollectionPlan:
     archive_sha256: str
     selection: ResolvedSelection
     bootstrap_root: Path
+    frozen: FrozenBootstrapSelection
 
 
 def _real_empty(path: Path) -> Path:
@@ -39,8 +41,8 @@ def prepare_collection(workspace: Path, archive: Path, repository: Path, revisio
     provider = workspace / 'bootstrap-root'
     provider.mkdir()
     restore_cross_chroot(archive, provider)
-    evidence, selection = plan_native_packages_from_handoff(repository, revision,
-                                                        archive=archive, restored_root=provider)
+    evidence, selection = plan_native_packages_from_handoff(
+        repository, revision, archive=archive, restored_root=provider)
     if not selection.operations or len({o.selection.id for o in selection.operations}) != len(selection.operations):
         raise SelectionError('empty or duplicate native payload selection')
-    return CollectionPlan(evidence.archive_sha256, selection, provider)
+    return CollectionPlan(evidence.archive_sha256, selection, provider, evidence.frozen)

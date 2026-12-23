@@ -1,10 +1,33 @@
 name: coreutils
 source:
-  url: https://ftp.gnu.org/gnu/coreutils/coreutils-{version}.tar.xz
+  url: https://ftpmirror.gnu.org/coreutils/coreutils-{version}.tar.xz
   verification: sha256
+  discovery:
+    host_package: coreutils
+    normalization:
+    - pattern: ([0-9]+)\.([0-9]+)
+      release: '{1}.{2}'
+    - pattern: ([0-9]+)\.([0-9]+)\.([0-9]+)
+      release: '{1}.{2}.{3}'
+    verification:
+      method: openpgp
+      evidence_url: https://ftpmirror.gnu.org/coreutils/coreutils-{version}.tar.xz.sig
+      primary_fingerprint: 6C37DC12121A5006BC1DB804DF6FD971306037D9
+      trust_basis: 'Maintainer release announcement with full fingerprint: https://www.mail-archive.com/coreutils%40gnu.org/msg13795.html'
+      refresh_urls:
+      - https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x6C37DC12121A5006BC1DB804DF6FD971306037D9
+      baseline_url: https://ftpmirror.gnu.org/gnu-keyring.gpg
 dependencies: []
-host_tools: [make, bash, tar]
+host_tools:
+- make
+- bash
+- tar
 native:
-  build_tools: ["make","gcc","glibc"]
+  build_tools:
+  - make
+  - gcc
+  - glibc
   build_link_dependencies: []
-  runtime_dependencies: ["filesystem","glibc"]
+  runtime_dependencies:
+  - filesystem
+  - glibc

@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from dataclasses import asdict
+import yaml
 
 from build.host_resources import host_jobs as _host_jobs
 from build.host_requirements import qualify_host
@@ -46,6 +48,35 @@ def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -
         raise SelectionError('publication must be separate from immutable source repository')
     if publication == archive or publication.is_relative_to(archive) or archive.is_relative_to(publication):
         raise SelectionError('publication overlaps cross-chroot handoff')
+
+
+def materialize_general_selection(frozen, repository: Path, destination: Path):
+    """Write ordinary exact selection documents, without Bootstrap metadata dependencies."""
+    if frozen is None or not destination.is_dir() or destination.is_symlink() or any(destination.iterdir()):
+        raise SelectionError('general selection requires a frozen catalog and empty directory')
+    root = repository / 'product/src/build'
+    catalog = frozen.catalog
+    catalog_doc = {
+        'schema_version': 1,
+        'sources': {ref: {k: v for k, v in asdict(pin).items() if v is not None}
+                    for ref, pin in catalog.sources.items()},
+        'supplements': {ref: asdict(pin) for ref, pin in catalog.supplements.items()},
+    }
+    operations = []
+    for op in frozen.operations['1C']:
+        operations.append({
+            'id': op.id, 'source': op.source.package,
+            'recipe': op.recipe.relative_to(root).as_posix(),
+            'supplements': [pin.package+'.'+pin.name for pin in op.supplements],
+            'identity': {'architecture': op.output.architecture, 'revision': op.output.revision},
+            'payload_policy': op.output.payload_policy,
+        })
+    catalog_file, operations_file = destination/'sources.yaml', destination/'operations.yaml'
+    for path, document in ((catalog_file, catalog_doc),
+                           (operations_file, {'schema_version': 1, 'operations': operations})):
+        with path.open('x', encoding='utf-8') as output:
+            yaml.safe_dump(document, output, sort_keys=False)
+    return catalog_file, operations_file
 
 
 def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
@@ -114,7 +145,10 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         proof_work = Path(tempfile.mkdtemp(prefix='fs004-proof-work-', dir=workspace))
         proof_repo = Path(tempfile.mkdtemp(prefix='fs004-proof-publish-', dir=workspace))
         baseline_index = repository_index_digest(publication)
-        build_package('sed', proof_work, publication, proof_repo)
+        explicit = Path(tempfile.mkdtemp(prefix='fs006-proof-selection-', dir=workspace))
+        catalog_file, operations_file = materialize_general_selection(plan.frozen, source, explicit)
+        build_package('sed', proof_work, publication, proof_repo,
+                      source_catalog=catalog_file, operations=operations_file)
         proof_records = verify_repository(proof_repo)['packages']
         if (len(proof_records) != 1 or proof_records[0]['identity'] != all_selections['sed'][0]):
             raise SelectionError('independent proof repository must contain only selected Sed')

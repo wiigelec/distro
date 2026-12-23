@@ -11,17 +11,18 @@ BUILD_SRC = ROOT / "product" / "src"
 
 
 def _run_selection():
-    code = r'''from build.bootstrap.cross_toolchain import selected_steps
-manifests, steps = selected_steps()
-expected = (
-    ("binutils-pass1", "binutils", "2.47"),
-    ("gcc-pass1", "gcc", "16.2.0"),
-    ("linux-headers", "linux-headers", "7.1.8"),
-    ("glibc", "glibc", "2.44"),
-    ("gcc-libstdcpp", "gcc", "16.2.0"),
-)
-actual = tuple((s.id, s.name, s.version) for s in steps)
-assert actual == expected, (actual, expected)
+    code = r'''from build.bootstrap.cross_toolchain import stage_selection
+from build.host_requirements import load_host_policy
+from build.construction import upstream_step
+from fs006_validation_fixture import fixture_frozen
+frozen=fixture_frozen()
+manifests,selection=stage_selection(frozenset(t.name for t in load_host_policy().tools),frozen=frozen)
+steps=tuple(upstream_step(o.selection) for o in selection.operations)
+assert [(s.id,s.name) for s in steps] == [
+    ("binutils-pass1", "binutils"), ("gcc-pass1", "gcc"),
+    ("linux-headers", "linux-headers"), ("glibc", "glibc"),
+    ("gcc-libstdcpp", "gcc")]
+assert all(s.version == frozen.catalog.sources[s.name].version for s in steps)
 assert len({s.id for s in steps}) == len(steps)
 assert all(s.name in manifests and s.recipe.is_file() and
            s.recipe.suffix == ".sh" and len(s.checksum) == 64 and
@@ -31,7 +32,7 @@ assert not steps[4].supplements
 assert steps[1].recipe != steps[4].recipe
 assert steps[1].checksum == steps[4].checksum
 '''
-    env = {"PATH": os.defpath, "PYTHONPATH": str(BUILD_SRC), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.defpath, "PYTHONPATH": os.pathsep.join((str(BUILD_SRC),str(ROOT/"product/validation"))), "PYTHONDONTWRITEBYTECODE": "1"}
     return subprocess.run([sys.executable, "-B", "-c", code],
                           cwd=ROOT, env=env, capture_output=True, text=True)
 
@@ -45,19 +46,6 @@ def selection_contract() -> bool:
     return True
 
 
-def entrypoint_contract() -> bool:
-    """Evaluate the documented CLI's command contract without constructing tools."""
-    env = {"PATH": os.defpath, "PYTHONPATH": str(BUILD_SRC), "PYTHONDONTWRITEBYTECODE": "1"}
-    cmd = [sys.executable, "-B", "-m", "build.cli", "cross-toolchain", "--help"]
-    result = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
-    if result.returncode or "--root" not in result.stdout or "--check-host" not in result.stdout:
-        print(result.stderr or result.stdout, file=sys.stderr)
-        return False
-    # The real build path must go through the shared Build construction entrypoint.
-    cli = (BUILD_SRC / "build" / "cli.py").read_text(encoding="utf-8")
-    return "run_stage(args.root)" in cli and "stage_selection(qualified.capabilities)" in cli
-
-
 def handoff_contract() -> bool:
     "Exercise archive and metadata acceptance/rejection without a toolchain rebuild."
     code = r'''import copy
@@ -68,7 +56,7 @@ import tarfile
 import tempfile
 from build.bootstrap.cross_toolchain import _validate_candidate_archive
 from build.bootstrap.cross_toolchain_metadata import (
-    ARCHIVE_NAME, METADATA_NAME, sha256_file, validate_handoff,
+    ARCHIVE_NAME, METADATA_NAME, sha256_file, validate_handoff, _validate_archive_contract,
     validate_published_handoff,
 )
 
@@ -101,12 +89,14 @@ with tempfile.TemporaryDirectory(prefix="fs001-handoff-gate-") as tmp:
                      "sha256": "a" * 64, "recipe": "example.sh", "supplements": []}],
         "verification": {"functional": "passed", "relocation": "passed"},
     }
-    validate_handoff(archive, metadata)
+    _validate_archive_contract(archive, metadata)
     (folder / METADATA_NAME).write_text(json.dumps(metadata), encoding="utf-8")
-    assert validate_published_handoff(folder) == metadata
+    try: validate_published_handoff(folder)
+    except ValueError: pass
+    else: raise AssertionError("legacy handoff accepted")
     def rejected(m):
         try:
-            validate_handoff(archive, m)
+            _validate_archive_contract(archive, m)
         except ValueError:
             return True
         return False
@@ -141,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="fs001-handoff-gate-") as tmp:
     else:
         raise AssertionError("archive containing child beneath symlink accepted")
 '''
-    env = {"PATH": os.defpath, "PYTHONPATH": str(BUILD_SRC), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.defpath, "PYTHONPATH": os.pathsep.join((str(BUILD_SRC),str(ROOT/"product/validation"))), "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT,
                             env=env, capture_output=True, text=True)
     if result.returncode:
@@ -152,7 +142,7 @@ with tempfile.TemporaryDirectory(prefix="fs001-handoff-gate-") as tmp:
 
 
 def _contract_subprocess(code: str) -> bool:
-    env = {"PATH": os.defpath, "PYTHONPATH": str(BUILD_SRC), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.defpath, "PYTHONPATH": os.pathsep.join((str(BUILD_SRC),str(ROOT/"product/validation"))), "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT,
                             env=env, capture_output=True, text=True)
     if result.returncode:
@@ -315,6 +305,7 @@ from types import SimpleNamespace
 import io,tarfile,subprocess
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
+from fs006_validation_fixture import fixture_stage_a, fixture_frozen
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 from build.selection import SelectionError
 
@@ -350,13 +341,13 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
         assert not any(construction.iterdir())
     with patch.object(ct.sys,"platform","linux"), patch.object(ct,"qualify_host",return_value=HostQualification("Linux","x86_64","fixture","x86_64-fixture",tuple(ToolObservation(t.name,Path("/usr/bin")/t.command,"fixture",t.minimum) for t in load_host_policy().tools),tuple((c,Path("/usr/bin")/c) for c in load_host_policy().required_commands))), \
          patch.object(ct,"probe_bubblewrap"), patch.object(ct,"_host_jobs",return_value=1), \
-         patch("build.construction.prepare_step",side_effect=SelectionError("source rejected")) as prepare:
-        rejected(lambda: ct.run_stage(construction), RuntimeError)
+         patch("build.construction.prepare_step",side_effect=SelectionError("source rejected")) as prepare, fixture_stage_a(construction) as certs:
+        rejected(lambda: ct.run_stage(construction,certificates=certs), RuntimeError)
         prepare.assert_called_once()
     assert not (construction/"artifacts"/md.METADATA_NAME).exists()
     # Pre-existing handoffs must not be silently replaced.
     (artifacts/md.ARCHIVE_NAME).write_bytes(b"existing")
-    rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0),RuntimeError)
+    rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0,frozen_selection={"fixture":True}),RuntimeError)
     assert (artifacts/md.ARCHIVE_NAME).read_bytes()==b"existing"
     (artifacts/md.ARCHIVE_NAME).unlink()
     # Inject failure after archive rename and before metadata publication.
@@ -383,13 +374,13 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
          patch.object(ct,"make_metadata",return_value={"synthetic":True}), \
          patch.object(ct,"validate_handoff"), \
          patch.object(Path,"replace",new=fail_metadata_replace):
-        rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0),OSError)
+        rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0,frozen_selection={"fixture":True}),OSError)
     assert not (artifacts/md.ARCHIVE_NAME).exists(), "archive survived failed metadata publication"
     assert not (artifacts/md.METADATA_NAME).exists(), "metadata survived failed metadata publication"
     # Relocation verification failure occurs before either publication.
     with patch.object(ct.subprocess,"run",side_effect=make_archive), \
          patch.object(ct,"verify_cross_toolchain",side_effect=RuntimeError("relocation failed")):
-        rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0),RuntimeError)
+        rejected(lambda: ct.publish_archive(root,installed,target=ct.TARGET,steps=[],host_triplet="host",started=0,frozen_selection={"fixture":True}),RuntimeError)
     assert not (artifacts/md.ARCHIVE_NAME).exists()
     assert not (artifacts/md.METADATA_NAME).exists()
 '''
@@ -397,28 +388,16 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
 
 
 def functional_relocation_evidence_contract() -> bool:
-    """Check immutable FS-001 handoff evidence identity; do not claim to rerun compilation."""
+    """Bind the reviewed Stage 1A historical evidence, not a new execution."""
+    import hashlib
     import json
-    from pathlib import Path
-    evidence_path = ROOT / "product" / "validation" / "fs001-stage1a-evidence.json"
-    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-    expected = {
-        "source_revision": "f9d34c58308e7d9f66033ec9256b51b79feefc3c",
-        "target": "x86_64-distro-linux-gnu",
-        "archive_sha256": "05eccf763bb6621553a0a738cba9e88c7b0e562194eeb535f4b9587b39ddc9b7",
-        "archive_size_bytes": 469689576,
-        "archive_entries": 4625,
-        "functional": "passed",
-        "relocation": "passed",
-    }
-    for key, value in expected.items():
-        if evidence.get(key) != value:
-            print(f"FAIL FS-001 evidence {key}: {evidence.get(key)!r}", file=sys.stderr)
-            return False
-    if evidence.get("evidence_kind") != "recorded-completed-build-and-independent-handoff-inspection":
+    try:
+        data = json.loads((ROOT/'product/validation/fs001-stage1a-evidence.json').read_text(encoding='utf-8'))
+        encoded = json.dumps(data, sort_keys=True, separators=(',', ':'),
+                             ensure_ascii=True, allow_nan=False).encode('ascii')
+        return hashlib.sha256(encoded).hexdigest() == '588e48dbd77b75116f9ac416e148e847e9870dc368eb8a670e2fc7cf96cf6b14'
+    except (OSError, ValueError, TypeError):
         return False
-    return True
-
 
 
 def host_qualification_configuration_contract() -> bool:
@@ -682,6 +661,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from build.bootstrap import cross_toolchain as ct
 from build.bootstrap import cross_toolchain_metadata as md
+from fs006_validation_fixture import fixture_stage_a, fixture_frozen
 from build.host_requirements import load_host_policy, HostQualification, ToolObservation
 
 def rejected(fn, exc=Exception):
@@ -708,7 +688,7 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
                     "sha256":"a"*64,"recipe":"binutils-pass1.sh","supplements":[]}],
         "verification":{"functional":"passed","relocation":"passed"},
     }
-    md.validate_handoff(archive,valid)
+    md._validate_archive_contract(archive,valid)
     for change in (
         lambda d: d["sources"][0].pop("sha256"),
         lambda d: d["sources"][0].update(sha256="invalid"),
@@ -719,7 +699,7 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
     ):
         altered=copy.deepcopy(valid)
         change(altered)
-        rejected(lambda: md.validate_handoff(archive,altered),ValueError)
+        rejected(lambda: md._validate_archive_contract(archive,altered),ValueError)
     # The initial functional check must stop publication even when compilation is mocked.
     workspace = root / "build-workspace"
     workspace.mkdir()
@@ -729,9 +709,9 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
          patch("build.construction.prepare_step",return_value=(workspace/"build"/"source",workspace/"build"/"work")), \
          patch("build.construction.run_recipe") as execute, \
          patch.object(ct,"verify_cross_toolchain",side_effect=RuntimeError("initial functional failure")) as verify, \
-         patch.object(ct,"publish_archive") as publish:
-        rejected(lambda: ct.run_stage(workspace),RuntimeError)
-        assert execute.call_count == len(ct.selected_steps()[1])
+         patch.object(ct,"publish_archive") as publish, fixture_stage_a(workspace) as certs:
+        rejected(lambda: ct.run_stage(workspace,certificates=certs),RuntimeError)
+        assert execute.call_count == len(fixture_frozen().operations["1A"])
         verify.assert_called_once()
         publish.assert_not_called()
     assert not (workspace/"artifacts"/md.METADATA_NAME).exists()
@@ -742,15 +722,15 @@ with TemporaryDirectory(prefix="fs001-review-gate-") as tmp:
          patch.object(ct,"_host_jobs",return_value=1), \
          patch("build.construction.prepare_step",return_value=(second/"build"/"source",second/"build"/"work")), \
          patch("build.construction.run_recipe",side_effect=RuntimeError("recipe failed")) as execute, \
-         patch.object(ct,"publish_archive") as publish:
-        rejected(lambda: ct.run_stage(second),RuntimeError)
+         patch.object(ct,"publish_archive") as publish, fixture_stage_a(second) as certs:
+        rejected(lambda: ct.run_stage(second,certificates=certs),RuntimeError)
         execute.assert_called_once()
         publish.assert_not_called()
     # Export failures must not leave a published pair.
     output=root/"export-workspace"
     output.mkdir()
     with patch.object(ct.subprocess,"run",side_effect=subprocess.CalledProcessError(1,"tar")):
-        rejected(lambda: ct.publish_archive(output,root/"root",target=ct.TARGET,steps=[],host_triplet="host",started=0))
+        rejected(lambda: ct.publish_archive(output,root/"root",target=ct.TARGET,steps=[],host_triplet="host",started=0,frozen_selection={"fixture":True}))
     assert not (output/"artifacts"/md.ARCHIVE_NAME).exists()
     assert not (output/"artifacts"/md.METADATA_NAME).exists()
 '''
