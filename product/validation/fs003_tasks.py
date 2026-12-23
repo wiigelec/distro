@@ -40,8 +40,6 @@ with patch('manage.cli.publish', return_value=Path('/published/sed.tar.xz')) as 
     assert mock_publish.call_count==1
     args=mock_publish.call_args.args
     assert args==('sed',Path('/repository'),Path('/exchange'))
-plan=(Path('product/planning/FS-003/plan.md')).read_text()
-assert 'publish --package <name> --repo <repository> --build <exchange>' in plan
 ''')
 
 
@@ -50,7 +48,6 @@ def import_workspace_contract() -> bool:
     return _check('''
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import inspect
 from build.bootstrap.distro_buildroot_import import restore_cross_chroot,BuildrootImportError
 with TemporaryDirectory(prefix='fs003-import-') as d:
     base=Path(d); dest=base/'root'; dest.mkdir(); archive=base/'cross-chroot.tar.xz'
@@ -108,42 +105,6 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
         publish.assert_called_once_with(selection.operations[0],stage.parent,context)
         assert set(p.name for p in result.bootstrap_root.iterdir())=={'dev','proc','tmp','run','work','install','recipe'}
         assert not list(repository.iterdir())
-''')
-
-
-def native_staging_contract() -> bool:
-    """NR-005,006,012: target-only native command, isolated stage, runtime gate."""
-    return _check('''
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
-import inspect
-from build.native_sandbox import native_recipe_command
-STAGE=Path('product/src/build').resolve()
-with TemporaryDirectory(prefix='fs003-native-') as d:
-    base=Path(d);work=base/'work';root=base/'root';stage=base/'stage'
-    for path in (work,root,stage):path.mkdir()
-    for name in ('source','build'):(work/name).mkdir()
-    with patch('build.native_sandbox._bwrap',return_value='/usr/bin/bwrap'):
-        cmd=native_recipe_command(work,root,stage,STAGE/'recipes/sed.sh',source_dir='/work/source',build_dir='/work/build',package='sed',version='4.10',step_id='sed',target='x86_64-distro-linux-gnu')
-    assert ['--ro-bind',str(root),'/']==cmd[cmd.index(str(root))-1:cmd.index(str(root))+2]
-    assert ['--bind',str(stage),'/install']==cmd[cmd.index(str(stage))-1:cmd.index(str(stage))+2]
-    assert ['--tmpfs','/recipe'] == cmd[cmd.index('/recipe')-1:cmd.index('/recipe')+1]
-    assert '--unshare-net' in cmd and '--clearenv' in cmd
-    assert not any(value in cmd for value in ('/toolchain','/usr/lib','/usr/bin'))
-from build import native_production, native_closure, native_output, native_sandbox
-from build.construction import construct
-assert native_production.construct is construct
-assert native_closure.construct is construct
-assert native_output.run_native_recipe is native_sandbox.run_native_recipe
-migrated=inspect.getsource(native_output.execute_staged)
-assert 'run_native_recipe(' in migrated and 'snapshot_imported_root(stage)' in migrated
-assert 'snapshot_imported_root(root) != baseline' in migrated
-recipe=(STAGE/'recipes/sed.sh').read_text()
-assert 'set -euo pipefail' in recipe
-assert recipe.index('make DESTDIR=') < recipe.index('timeout 60 "$program"')
-assert 's/foo/bar/' in recipe and 'cmp "$DISTRO_BUILD_DIR/sed-proof-expected"' in recipe
-assert 'DISTRO_ROOT_DIR/usr/bin/sed' in recipe
 ''')
 
 

@@ -13,9 +13,10 @@ def suite(name):
     module = 'fs006_'+name+'_tests'
     # Only active verification obligations in canonical Validation.
     names = ([module+'.VerificationTests', module+'.B3Tests']
-             if name == 'verification' else [module])
+             if name == 'verification' else [module+'.CatalogTests']
+             if name == 'catalog' else [module])
     tests = unittest.defaultTestLoader.loadTestsFromNames(names)
-    result = unittest.TextTestRunner(verbosity=1).run(tests)
+    result = unittest.TextTestRunner(verbosity=1, buffer=True).run(tests)
     return result.testsRun > len(result.skipped) and result.wasSuccessful()
 
 

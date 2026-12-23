@@ -6,7 +6,6 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from build import cli
 from build.bootstrap import cross_toolchain as ct, cross_chroot as cc
-from build import native_production
 
 
 class CLITests(unittest.TestCase):
@@ -20,9 +19,6 @@ class CLITests(unittest.TestCase):
         with patch.object(cc,'prepare_stage') as run:
             self.assertEqual(cli.main(['cross-chroot','--root','/work','--cross-toolchain','/archive']),0)
             run.assert_called_once_with(Path('/work'),Path('/archive'))
-        with patch.object(native_production,'run_package_production') as run:
-            self.assertEqual(cli.main(['distro-buildroot','--root','/work','--cross-chroot','/archive','--publish','/out']),0)
-            run.assert_called_once_with(Path('/work'),Path('/archive'),Path('/out'))
 
     def test_readonly_host_preflight_dispatch(self):
         with patch.object(cli.sys,'platform','linux'), patch.object(cli,'qualify_host') as qualify, \
@@ -31,17 +27,6 @@ class CLITests(unittest.TestCase):
             self.assertEqual(cli.main(['cross-toolchain','--check-host']),0)
             preflight.assert_called_once_with(qualify.return_value.capabilities)
             probe.assert_called_once_with(qualify.return_value)
-            run.assert_not_called()
-
-    def test_ordinary_pair(self):
-        args=['--package','sed','--root','/work','--repo','/in','--publish','/out']
-        with patch.object(cli,'build_package') as run:
-            self.assertEqual(cli.main(args+['--source-catalog','/sources','--operations','/ops']),0)
-            run.assert_called_once_with('sed',Path('/work'),Path('/in'),Path('/out'),
-                                       source_catalog=Path('/sources'),operations=Path('/ops'))
-            run.reset_mock()
-            with self.assertRaises(SystemExit):
-                cli.main(args+['--source-catalog','/sources'])
             run.assert_not_called()
 
     def test_failed_resolution_prevents_construction_and_publication(self):

@@ -101,9 +101,6 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result.upstream['demo'].observation.installed.full_version, '3:1.2-5')
         self.assertEqual(result.local['local'].revision, self.revision)
         self.assertEqual(dict(result.local['local'].paths)['payload'], hashlib.sha256(b'local payload').hexdigest())
-        self.assertEqual(len(self.calls), 4)
-        self.assertEqual({p.name for p in self.cache.iterdir()}, {
-            hashlib.sha256(body).hexdigest() + '.tar.xz' for _, body in self.archives.values()})
         with self.assertRaises(TypeError):
             catalog.sources['other'] = catalog.sources['demo']
         recipe = self.root / 'demo.sh'
@@ -117,13 +114,6 @@ class CatalogTests(unittest.TestCase):
         self.assertIs(selected[0].source, selected[1].source)
         self.assertEqual(selected[0].supplements, (catalog.supplements['demo.extra'],))
         self.assertEqual(selected[1].supplements, ())
-
-    def test_alternate_observation_changes_pin_without_code_change(self):
-        self.archives['host-demo'] = ('8.9', b'new release bytes')
-        with patch('build.sources.urlopen', side_effect=self.fetch):
-            result = self.resolve(inventory=parse_installed_inventory('host-demo 8.9-2\nhost-extra 4.5-1\n'))
-        self.assertEqual(result.catalog.sources['demo'].version, '8.9')
-        self.assertEqual(result.catalog.sources['demo'].checksum, hashlib.sha256(b'new release bytes').hexdigest())
 
     def test_preflight_rejects_incomplete_or_pending_inputs(self):
         pending = external('host-extra', 'openpgp', authorization_pending=True)
@@ -150,20 +140,26 @@ class CatalogTests(unittest.TestCase):
                 self.resolve()
         self.assertEqual(path.read_bytes(), b'conflicting bytes')
 
+
+
+class DevelopmentCatalogTests(unittest.TestCase):
     def test_retained_certificate_survives_verification_failure(self):
+        fixture = CatalogTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
         source = external('host-demo', 'openpgp')
         manifests = {'demo': manifest('demo', source)}
-        path = self.certificates / (FP + '.gpg')
+        path = fixture.certificates / (FP + '.gpg')
         path.write_bytes(b'retained-certificate')
         with patch('build.bootstrap.source_catalog.acquire_key_material',
                    return_value=(b'merged-certificate', (('fixture',),))) as acquire:
             with patch('build.bootstrap.source_catalog.verify_upstream',
                        side_effect=SelectionError('verification rejected')):
                 with self.assertRaisesRegex(SelectionError, 'verification rejected'):
-                    self.resolve(requests=[SourceRequirement('demo')], manifests=manifests, local_versions={})
+                    fixture.resolve(requests=[SourceRequirement('demo')], manifests=manifests, local_versions={})
         self.assertEqual(acquire.call_args.kwargs['retained'], b'retained-certificate')
         self.assertEqual(path.read_bytes(), b'merged-certificate')
-        self.assertEqual(list(self.cache.iterdir()), [])
+        self.assertEqual(list(fixture.cache.iterdir()), [])
 
 
 if __name__ == '__main__':

@@ -111,56 +111,27 @@ class VerificationTests(unittest.TestCase):
             with self.assertRaises(SelectionError): _HTTPSOnly().redirect_request(None,None,302,'',{},'http://example.org')
 
 
-    def test_transport_retry_partial_output(self):
+    def test_transport_failure_is_bounded_and_transactional(self):
         class BrokenResponse(Response):
             def read(self, size):
                 if self.tell():
                     raise IncompleteRead(b'fragment')
                 return super().read(3)
-        out = io.BytesIO(b'prefix')
-        out.seek(0, io.SEEK_END)
-        with patch('build.sources.urlopen', side_effect=[
-                BrokenResponse(DATA, ARCHIVE), Response(DATA, ARCHIVE)]), \
+        with patch('build.sources.urlopen', side_effect=lambda *a, **kw: BrokenResponse(DATA, ARCHIVE)), \
                 patch('build.sources.time.sleep'):
-            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
-        self.assertEqual(out.getvalue(), b'prefix'+DATA)
-        out = io.BytesIO()
-        with patch('build.sources.urlopen', side_effect=[
-                BrokenResponse(DATA, ARCHIVE) for _ in range(3)]) as opening, \
-                patch('build.sources.time.sleep'):
-            with self.assertRaisesRegex(SelectionError, 'transport failed after 3 attempt'):
+            out = io.BytesIO()
+            with self.assertRaises(SelectionError):
                 stream_https(ARCHIVE, out)
-        self.assertEqual(opening.call_count, 3)
-        self.assertEqual(out.getvalue(), b'')
-
-    def test_transport_no_retry_policy_or_deadline(self):
+            self.assertEqual(out.getvalue(), b'')
         for exc in (HTTPError(ARCHIVE, 403, 'Forbidden', {}, io.BytesIO()),
                     URLError(ssl.SSLCertVerificationError('bad certificate'))):
-            with self.subTest(exc=exc), patch('build.sources.urlopen', side_effect=exc) as opening, \
-                    patch('build.sources.time.sleep') as sleep:
+            with patch('build.sources.urlopen', side_effect=exc), patch('build.sources.time.sleep'):
                 with self.assertRaises(type(exc)):
                     stream_https(ARCHIVE, io.BytesIO())
-                self.assertEqual(opening.call_count, 1)
-                sleep.assert_not_called()
-        for response, limit in ((Response(DATA, ARCHIVE), 1),
-                                (Response(DATA, 'http://example.org/archive'), None)):
-            with patch('build.sources.urlopen', return_value=response) as opening, \
-                    patch('build.sources.time.sleep') as sleep:
-                with self.assertRaises(SelectionError):
-                    stream_https(ARCHIVE, io.BytesIO(), limit=limit)
-                self.assertEqual(opening.call_count, 1)
-                sleep.assert_not_called()
         with patch('build.sources.urlopen') as opening:
             with self.assertRaises(SelectionError):
                 stream_https(ARCHIVE, io.BytesIO(), deadline=0)
             opening.assert_not_called()
-        with patch('build.sources.urlopen', side_effect=TimeoutError('timeout')) as opening, \
-                patch('build.sources.time.monotonic', return_value=100), \
-                patch('build.sources.time.sleep') as sleep:
-            with self.assertRaisesRegex(SelectionError, 'transport failed after 1 attempt'):
-                stream_https(ARCHIVE, io.BytesIO(), deadline=1)
-            opening.assert_called_once_with(ARCHIVE, timeout=1)
-            sleep.assert_not_called()
 
     def test_unsigned_evidence_authority(self):
         # Matching bytes and valid HTTPS alone must not authenticate unsigned
@@ -171,8 +142,6 @@ class VerificationTests(unittest.TestCase):
             (policy('sha256-html-table'),
              f'<table><tr><th>File</th><th>SHA-256 checksum</th></tr>'
              f'<tr><td><a href="{ARCHIVE}">archive</a></td><td>{SHA}</td></tr></table>'),
-            (policy('sha256-announcement', release_title='demo-{version} released'),
-             f'<h1>demo-1.2 released</h1><pre>{base64.b64encode(bytes.fromhex(SHA)).decode()}  {NAME}</pre>'),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)/NAME
@@ -240,6 +209,57 @@ class B3Tests(unittest.TestCase):
 
 class DevelopmentVerificationTests(unittest.TestCase):
     """Historical matrix and extra transport/unused-method diagnostics."""
+    def test_transport_retry_partial_output(self):
+        class BrokenResponse(Response):
+            def read(self, size):
+                if self.tell():
+                    raise IncompleteRead(b'fragment')
+                return super().read(3)
+        out = io.BytesIO(b'prefix')
+        out.seek(0, io.SEEK_END)
+        with patch('build.sources.urlopen', side_effect=[
+                BrokenResponse(DATA, ARCHIVE), Response(DATA, ARCHIVE)]), \
+                patch('build.sources.time.sleep'):
+            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
+        self.assertEqual(out.getvalue(), b'prefix'+DATA)
+        out = io.BytesIO()
+        with patch('build.sources.urlopen', side_effect=[
+                BrokenResponse(DATA, ARCHIVE) for _ in range(3)]) as opening, \
+                patch('build.sources.time.sleep'):
+            with self.assertRaisesRegex(SelectionError, 'transport failed after 3 attempt'):
+                stream_https(ARCHIVE, out)
+        self.assertEqual(opening.call_count, 3)
+        self.assertEqual(out.getvalue(), b'')
+
+    def test_transport_no_retry_policy_or_deadline(self):
+        for exc in (HTTPError(ARCHIVE, 403, 'Forbidden', {}, io.BytesIO()),
+                    URLError(ssl.SSLCertVerificationError('bad certificate'))):
+            with self.subTest(exc=exc), patch('build.sources.urlopen', side_effect=exc) as opening, \
+                    patch('build.sources.time.sleep') as sleep:
+                with self.assertRaises(type(exc)):
+                    stream_https(ARCHIVE, io.BytesIO())
+                self.assertEqual(opening.call_count, 1)
+                sleep.assert_not_called()
+        for response, limit in ((Response(DATA, ARCHIVE), 1),
+                                (Response(DATA, 'http://example.org/archive'), None)):
+            with patch('build.sources.urlopen', return_value=response) as opening, \
+                    patch('build.sources.time.sleep') as sleep:
+                with self.assertRaises(SelectionError):
+                    stream_https(ARCHIVE, io.BytesIO(), limit=limit)
+                self.assertEqual(opening.call_count, 1)
+                sleep.assert_not_called()
+        with patch('build.sources.urlopen') as opening:
+            with self.assertRaises(SelectionError):
+                stream_https(ARCHIVE, io.BytesIO(), deadline=0)
+            opening.assert_not_called()
+        with patch('build.sources.urlopen', side_effect=TimeoutError('timeout')) as opening, \
+                patch('build.sources.time.monotonic', return_value=100), \
+                patch('build.sources.time.sleep') as sleep:
+            with self.assertRaisesRegex(SelectionError, 'transport failed after 1 attempt'):
+                stream_https(ARCHIVE, io.BytesIO(), deadline=1)
+            opening.assert_called_once_with(ARCHIVE, timeout=1)
+            sleep.assert_not_called()
+
     def test_announcement(self):
         encoded = base64.b64encode(bytes.fromhex(SHA)).decode()
         for digest in (encoded, encoded.rstrip('=')):

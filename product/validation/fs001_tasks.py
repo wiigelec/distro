@@ -388,28 +388,16 @@ with TemporaryDirectory(prefix="fs001-failure-gate-") as tmp:
 
 
 def functional_relocation_evidence_contract() -> bool:
-    """Check immutable FS-001 handoff evidence identity; do not claim to rerun compilation."""
+    """Bind the reviewed Stage 1A historical evidence, not a new execution."""
+    import hashlib
     import json
-    from pathlib import Path
-    evidence_path = ROOT / "product" / "validation" / "fs001-stage1a-evidence.json"
-    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-    expected = {
-        "source_revision": "f9d34c58308e7d9f66033ec9256b51b79feefc3c",
-        "target": "x86_64-distro-linux-gnu",
-        "archive_sha256": "05eccf763bb6621553a0a738cba9e88c7b0e562194eeb535f4b9587b39ddc9b7",
-        "archive_size_bytes": 469689576,
-        "archive_entries": 4625,
-        "functional": "passed",
-        "relocation": "passed",
-    }
-    for key, value in expected.items():
-        if evidence.get(key) != value:
-            print(f"FAIL FS-001 evidence {key}: {evidence.get(key)!r}", file=sys.stderr)
-            return False
-    if evidence.get("evidence_kind") != "recorded-completed-build-and-independent-handoff-inspection":
+    try:
+        data = json.loads((ROOT/'product/validation/fs001-stage1a-evidence.json').read_text(encoding='utf-8'))
+        encoded = json.dumps(data, sort_keys=True, separators=(',', ':'),
+                             ensure_ascii=True, allow_nan=False).encode('ascii')
+        return hashlib.sha256(encoded).hexdigest() == '588e48dbd77b75116f9ac416e148e847e9870dc368eb8a670e2fc7cf96cf6b14'
+    except (OSError, ValueError, TypeError):
         return False
-    return True
-
 
 
 def host_qualification_configuration_contract() -> bool:

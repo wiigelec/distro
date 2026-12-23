@@ -16,7 +16,6 @@ from fs002_tasks import (invocation_selection_contract as fs002_invocation_selec
 from fs003_tasks import (
     manage_publication_invocation_contract as fs003_manage_publication_invocation,
     import_workspace_contract as fs003_import_workspace,
-    native_staging_contract as fs003_native_staging,
     package_creation_contract as fs003_package_creation,
     publication_integrity_contract as fs003_publication_integrity,
 )
@@ -28,7 +27,6 @@ from fs004_tasks import (
     manage_install_contract as fs004_manage_install,
     production_dispatch_contract as fs004_production_dispatch,
     payload_policy_contract as fs004_payload_policy,
-    publication_integrity_contract as fs004_publication_integrity,
     qualified_host_evidence_contract as fs004_qualified_host_evidence,
 )
 
@@ -64,11 +62,9 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs004-manage-install": fs004_manage_install,
     "fs004-production-dispatch": fs004_production_dispatch,
     "fs004-payload-policy": fs004_payload_policy,
-    "fs004-publication-integrity": fs004_publication_integrity,
     "fs004-qualified-host-evidence": fs004_qualified_host_evidence,
     "fs003-manage-publication-invocation": fs003_manage_publication_invocation,
     "fs003-import-workspace": fs003_import_workspace,
-    "fs003-native-staging": fs003_native_staging,
     "fs003-package-creation": fs003_package_creation,
     "fs003-publication-integrity": fs003_publication_integrity,
     "fs002-invocation-selection": fs002_invocation_selection,

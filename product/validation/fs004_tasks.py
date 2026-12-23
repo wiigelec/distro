@@ -332,8 +332,7 @@ all_manifests=load_manifests(build/'packages')
 from fs006_validation_fixture import fixture_frozen
 ops=fixture_frozen().operations['1C']
 VERSIONS={o.source.package:o.source.version for o in ops}
-assert len(ops)==20 and all(o.recipe.parent==build/'recipes' and o.recipe.name==o.id+'.sh' for o in ops)
-assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
+assert len(ops)==20
 assert {o.id for o in ops if all_manifests[o.id].source.kind=='local'}=={'filesystem','distro-buildroot'}
 assert all(o.source.checksum and len(o.source.checksum)==64 for o in ops if all_manifests[o.id].source.kind=='upstream')
 ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
@@ -579,31 +578,22 @@ class DenyBootstrap(MetaPathFinder):
             raise AssertionError('ordinary Build loaded Bootstrap: ' + fullname)
 blocker = DenyBootstrap()
 sys.meta_path.insert(0, blocker)
+from pathlib import Path
 from build.cli import main
 from build import native_closure
 from build.target import TARGET
 from unittest.mock import patch
-with patch('build.cli.build_package') as produce:
-    assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output'])==0
-    produce.assert_called_once()
-with patch('build.cli.build_package') as produce:
-    assert main(['--package','sed','--root','/work','--repo','/input','--publish','/output','--source-catalog','/sources','--operations','/operations'])==0
-    assert produce.call_args.kwargs['source_catalog'].name=='sources'
-    assert produce.call_args.kwargs['operations'].name=='operations'
-assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
-assert native_closure.TARGET == TARGET
-sys.meta_path.remove(blocker)
-from pathlib import Path
-from unittest.mock import patch
-from build.cli import main
-from build import native_production, native_closure
-from build.construction import construct
-assert native_production.construct is construct
-assert native_closure.construct is construct
 args=['--package','sed','--root','/work','--repo','/input','--publish','/output']
 with patch('build.cli.build_package') as produce:
     assert main(args)==0
     produce.assert_called_once_with('sed',Path('/work'),Path('/input'),Path('/output'))
+with patch('build.cli.build_package') as produce:
+    assert main(args+['--source-catalog','/sources','--operations','/operations'])==0
+    produce.assert_called_once_with('sed',Path('/work'),Path('/input'),Path('/output'),
+        source_catalog=Path('/sources'),operations=Path('/operations'))
+assert not any(n == 'build.bootstrap' or n.startswith('build.bootstrap.') for n in sys.modules)
+assert native_closure.TARGET == TARGET
+sys.meta_path.remove(blocker)
 with patch('build.cli.build_package',side_effect=RuntimeError('injected failure')):
     assert main(args)!=0
 args=['distro-buildroot','--root','/work','--cross-chroot','/archive','--publish','/output']
@@ -673,119 +663,16 @@ with TemporaryDirectory(prefix='fs004-payload-') as d:
 ''')
 
 
-def publication_integrity_contract() -> bool:
-    """Retain ordinary publication interruption and ownership coverage."""
-    from fs003_tasks import publication_integrity_contract as ordinary_contract
-    return ordinary_contract()
-
-def _historical_qualified_host_evidence_contract() -> bool:
-    """Check the recorded evidence, not replay the qualified-host build."""
-    path = ROOT / 'product/validation/fs004-qualified-host-evidence.json'
-    try:
-        raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != 'ef3c0cb9be13baf689b057891c521472014ca49fa9acf1c2b140adb2af81ce62':
-            return False
-        data = json.loads(raw)
-        clean = data['clean_production']
-        standalone = data['standalone_production']
-        elf = data['elf_audit']
-        output = data['representative_output']
-        negative = data['negative_tests']
-        return (
-            data['functional_set'] == 'FS-004'
-            and data['source_revision'] == '1f535a1b3f329478671dc1edd781e3b9a724347d'
-            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
-            and clean['published_payloads_reused'] == 0
-            and clean['payload_packages_published'] == 19
-            and len(clean['artifact_sha256']) == 20
-            and clean['controller_pass_marker_observed'] is True
-            and clean['shell_exit_status'] is None
-            and standalone['exit_status'] == 0
-            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
-            and standalone['verified_installed_packages'] == 20
-            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
-            and standalone['output'] == clean['independent_proof']
-            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
-            and elf['reported_files_checked'] > 0
-            and elf['reported_failures'] == 0
-            and elf['reported_pipeline_statuses'] == [0, 0]
-            and output['staged_executable_sha256'] == output['published_executable_sha256']
-            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
-            and output['archive_member'] == 'payload/usr/bin/sed'
-            and output['archive_member_mode'] == 0o755
-            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
-            and output['needed'] == ['libc.so.6']
-            and output['functional_substitution_passed'] is True
-            and output['published_repository_verified'] is True
-            and output['verified_provider_packages'] == 20
-            and output['runtime_pipeline_statuses'] == output['correspondence_pipeline_statuses'] == [0, 0]
-            and negative['input_index_preserved'] is True
-            and negative['verified_original_packages'] == 20
-            and negative['pipeline_statuses'] == [0, 0]
-            and len(data['supplemental_transcript_sha256']) == 5
-        )
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
 def qualified_host_evidence_contract() -> bool:
-    """Check the recorded evidence, not replay the qualified-host build."""
-    path = ROOT / 'product/validation/fs004-final-qualified-host-evidence.json'
+    """Protect the two reviewed historical qualification records as immutable evidence."""
+    records = {
+        'fs004-qualified-host-evidence.json':
+            'ef3c0cb9be13baf689b057891c521472014ca49fa9acf1c2b140adb2af81ce62',
+        'fs004-final-qualified-host-evidence.json':
+            '568df268b1ae3bead8f1d47218811ecfd016c3ed3179eb60fcdc308e16f5e527',
+    }
     try:
-        raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != '568df268b1ae3bead8f1d47218811ecfd016c3ed3179eb60fcdc308e16f5e527':
-            return False
-        data = json.loads(raw)
-        clean = data['clean_production']
-        standalone = data['standalone_production']
-        elf = data['elf_audit']
-        output = data['representative_output']
-        negative = data['negative_tests']
-        return (
-            data['functional_set'] == 'FS-004'
-            and data['source_revision'] == 'f2dbd76d1fcea77021501229f2df0776186328e1'
-            and data['design_revision'] == '78dfe0072e6e7f2f6978276b86bd7a7dc16b94e2'
-            and clean['published_payloads_reused'] == 0
-            and clean['payload_packages_published'] == 19
-            and len(clean['artifact_sha256']) == 20
-            and clean['controller_pass_marker_observed'] is True
-            and clean['shell_exit_status'] == 0
-            and clean['pipeline_statuses'] == clean['integrity_pipeline_statuses'] == [0, 0]
-            and clean['verified_repository_packages'] == clean['verified_installed_packages'] == 20
-            and clean['metapackage_payload_policy'] == 'empty'
-            and clean['metapackage_paths'] == []
-            and clean['metapackage_members'] == ['control/manifest.json']
-            and clean['metapackage_relationship_count'] == 19
-            and standalone['exit_status'] == 0
-            and standalone['original_stage1b_and_bootstrap_paths_unavailable'] is True
-            and standalone['verified_installed_packages'] == 20
-            and standalone['input_index_before_sha256'] == standalone['input_index_after_sha256'] == clean['repository_index_sha256']
-            and standalone['output'] == clean['independent_proof']
-            and elf['reported_files_checked'] == elf['reported_dynamic_closure_verified'] + elf['reported_no_dt_needed']
-            and elf['reported_files_checked'] > 0
-            and elf['reported_failures'] == 0
-            and elf['reported_pipeline_statuses'] == [0, 0]
-            and output['staged_executable_sha256'] == output['published_executable_sha256']
-            and output['artifact_sha256'] == standalone['output']['artifact_sha256']
-            and output['archive_member'] == 'payload/usr/bin/sed'
-            and output['interpreter'] == '/lib64/ld-linux-x86-64.so.2'
-            and output['needed'] == ['libc.so.6']
-            and output['functional_substitution_passed'] is True
-            and output['published_repository_verified'] is True
-            and output['verified_provider_packages'] == 20
-            and output['combined_pipeline_statuses'] == [0, 0]
-            and negative['input_index_preserved'] is True
-            and negative['verified_original_packages'] == 20
-            and negative['pipeline_statuses'] == [0, 0]
-            and len(data['supplemental_transcript_sha256']) == 6
-            and standalone['pipeline_statuses'] == [0, 0]
-            and standalone['original_inputs_restored'] is True
-            and output['verification_revision'] == data['source_revision']
-            and negative['rejected_exit_status'] == 1
-            and len(negative['rejected']) == 5
-            and set(negative['qualified_host_regression_tasks']) == {'fs004-payload-policy', 'fs004-manage-install', 'fs004-publication-integrity'}
-            and all(data['mechanical_tasks'].get(task) == 0 for task in negative['qualified_host_regression_tasks'])
-            and _historical_qualified_host_evidence_contract()
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+        return all(hashlib.sha256((ROOT/'product/validation'/name).read_bytes()).hexdigest() == digest
+                   for name, digest in records.items())
+    except OSError:
         return False

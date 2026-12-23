@@ -167,36 +167,79 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
 
 
 def native_verification_contract() -> bool:
-    """NR-010,011,016: completed native/ELF gate construction."""
+    """Exercise functional/ELF verification and independent relocation boundaries.
+
+    Synthetic subprocess output is not native functional evidence; the qualified
+    host evidence provides that proof. This check exercises actual control flow.
+    """
     return _check('''
-import inspect
+import json, subprocess, tarfile
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from build.bootstrap import cross_chroot_construction as c
-from build.bootstrap import cross_chroot_elf_audit as elf
-smoke=inspect.getsource(c.verify_native_root)
-for fragment in ('--unshare-net','--ro-bind','/bin/bash','smoke.c','smoke.cpp',
- '/usr/bin/gcc','/usr/bin/g++','/usr/bin/find','/usr/bin/xargs','/usr/bin/rsync',
- '/usr/bin/m4','/usr/bin/bison','/usr/bin/python3','/usr/bin/gzip',
- 'NATIVE_BASH_UTILITIES_C_CPP_OK','audit_native_elf'):
-    assert fragment in smoke, fragment
-assert '/usr/bin/rsync -a /verify/a.txt /verify/rsync-dest/' in smoke
-assert '/usr/bin/bison -o /verify/parser.c /verify/parser.y' in smoke
-assert '/usr/bin/python3 -I -c' in smoke
-assert 'sys.argv[1]' in smoke and 'python_version' in smoke and '(3,13,11)' not in smoke
-assert '/usr/bin/gzip -9n /verify/gzip-roundtrip.txt' in smoke
-assert '/usr/bin/gzip -dc /verify/gzip-roundtrip.txt.gz' in smoke
-assert {'/usr/bin/bash','/usr/bin/gcc','/usr/bin/g++','/verify/smoke-c','/verify/smoke-cpp'} <= set(elf.BINARIES)
-reloc=inspect.getsource(c.verify_native_relocation)
-assert 'TemporaryDirectory' in reloc and 'verify_native_root' in reloc
+from build.selection import SelectionError
+
+with TemporaryDirectory(prefix='fs002-verify-') as d:
+    base=Path(d).resolve()
+    workspace=base/'workspace'; workspace.mkdir()
+    root=workspace/'root'; root.mkdir()
+    (root/'sentinel').write_bytes(b'candidate')
+    verify=workspace/'verification'; verify.mkdir()
+    audit={'success':True,'dependency_graph_sha256':'a'*64,'elf_object_count':1,'errors':[]}
+    def command(args, **kw):
+        if args[0]=='tar':
+            if '-cJf' in args:
+                with tarfile.open(args[args.index('-cJf')+1],'w:xz') as archive:
+                    archive.add(args[args.index('-C')+1],arcname='.')
+            else:
+                with tarfile.open(args[args.index('-xJf')+1],'r:xz') as archive:
+                    archive.extractall(args[args.index('-C')+1],filter='data')
+            return subprocess.CompletedProcess(args,0)
+        assert '--unshare-net' in args and '--clearenv' in args
+        mounts=[args[i:i+3] for i,x in enumerate(args) if x in ('--bind','--ro-bind')]
+        assert [m[2] for m in mounts]==['/','/verify']
+        assert mounts[0][0]=='--ro-bind' and mounts[1][0]=='--bind'
+        assert args[-1]=='3.14.10'
+        return subprocess.CompletedProcess(args,0,'NATIVE_BASH_UTILITIES_C_CPP_OK','')
+    with patch('build.host_sandbox._bwrap',return_value='/usr/bin/bwrap'), \
+         patch('subprocess.run',side_effect=command), \
+         patch('build.bootstrap.cross_chroot_elf_audit.audit_native_elf',return_value=audit) as elf:
+        functional=c.verify_native_root(root,verify,python_version='3.14.10')
+        assert functional['success'] and functional['elf_dependencies']['success']
+        relocation=c.verify_native_relocation(root,verify,python_version='3.14.10')
+        assert relocation['success'] and relocation['independent_restoration']
+        assert elf.call_count==2
+        original,restored=[call.args[0] for call in elf.call_args_list]
+        assert original==root and not restored.is_relative_to(workspace)
+        bad=workspace/'failed-smoke';bad.mkdir()
+        with patch('subprocess.run',return_value=subprocess.CompletedProcess([],1,'','failed')):
+            elf.reset_mock()
+            try:c.verify_native_root(root,bad,python_version='3.14.10')
+            except SelectionError:pass
+            else:raise AssertionError('failed smoke accepted')
+            elf.assert_not_called()
+        bad=workspace/'failed-elf';bad.mkdir()
+        elf.return_value={**audit,'success':False}
+        try:c.verify_native_root(root,bad,python_version='3.14.10')
+        except SelectionError:pass
+        else:raise AssertionError('failed ELF verification accepted')
+        try:c.verify_native_relocation(root,bad,python_version='3.14.10')
+        except SelectionError:pass
+        else:raise AssertionError('failed functional evidence accepted')
+    assert (root/'sentinel').read_bytes()==b'candidate'
 ''')
 
 
 def publication_failure_contract() -> bool:
     """NR-011,012: handoff marker rejection, exact identity and publish ordering."""
     return _check('''
-import copy,io,tarfile,inspect
+import copy,io,tarfile,json,shutil
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_cross_chroot_handoff,validate_published_cross_chroot,publish_cross_chroot,_validate_archive_contract
+from build.bootstrap.cross_chroot_handoff import ARCHIVE_NAME,validate_published_cross_chroot,publish_cross_chroot,_validate_archive_contract
 from build.bootstrap.cross_toolchain_metadata import sha256_file
 from build.selection import SelectionError
 with TemporaryDirectory(prefix='fs002-publish-') as d:
@@ -205,7 +248,7 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
         directory=tarfile.TarInfo('./usr');directory.type=tarfile.DIRTYPE;directory.mode=0o755;t.addfile(directory)
         payload=b'content'; entry=tarfile.TarInfo('./usr/example');entry.size=len(payload)
         t.addfile(entry,io.BytesIO(payload))
-    m={'schema_version':1,'artifact':{'type':'cross-chroot','stage':'1B',
+    m={'schema_version':2,'artifact':{'type':'cross-chroot','stage':'1B',
        'filename':ARCHIVE_NAME,'format':'tar.xz','sha256':sha256_file(archive),'size_bytes':archive.stat().st_size},
        'parent_stage_1a':{'filename':'cross-toolchain.tar.xz','sha256':'a'*64},
        'toolchain':{'target':'x86_64-distro-linux-gnu','runtime_root':'/'},
@@ -214,9 +257,6 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
                    [('native-binutils','binutils'),('native-gcc','gcc')]],
        'verification':{'functional':'passed','relocation':'passed','elf_dependencies':'passed','dependency_graph_sha256':'d'*64}}
     _validate_archive_contract(archive,m)
-    try:validate_cross_chroot_handoff(archive,m)
-    except SelectionError:pass
-    else:raise AssertionError("legacy handoff accepted")
     def reject(m):
         try:_validate_archive_contract(archive,m)
         except (SelectionError,RuntimeError):return
@@ -228,8 +268,45 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
     try:validate_published_cross_chroot(root)
     except (SelectionError,FileNotFoundError):pass
     else:raise AssertionError('archive without metadata accepted')
-    source=inspect.getsource(publish_cross_chroot)
-    assert source.index('temp_archive.replace(final_archive)')<source.index('temp_metadata.replace(final_metadata)')
-    assert 'validate_published_cross_chroot(artifacts)' in source
-    assert 'final_archive.unlink(missing_ok=True)' in source
+    # Exercise real publication ordering and interrupted completion on a
+    # tiny archive; selection provenance is checked by the FS-006 handoff gate.
+    work=root/'workspace';work.mkdir()
+    candidate=work/'root';candidate.mkdir()
+    staging=work/'verification';staging.mkdir()
+    source_archive=staging/'native-gcc-relocation-candidate.tar.xz'
+    shutil.copyfile(archive,source_archive)
+    elf={'success':True,'dependency_graph_sha256':'d'*64}
+    (staging/'native-gcc-functional-verification.json').write_text(json.dumps(
+        {'success':True,'elf_dependencies':elf}))
+    (staging/'native-gcc-relocation-verification.json').write_text(json.dumps(
+        {'success':True,'relocated_smoke':{'success':True,'elf_dependencies':elf},
+         'independent_restoration':True,'host_userspace_mounted':False,
+         'archive_size':source_archive.stat().st_size,'archive_sha256':sha256_file(source_archive)}))
+    steps=[SimpleNamespace(id=row['step'],name=row['package'],version=row['version'],
+           checksum=row['sha256'],recipe=Path(row['recipe']),supplements={}) for row in m['sources']]
+    parent={'artifact':{'type':'cross-toolchain','stage':'1A','sha256':'a'*64},
+            'selection':{'sha256':'b'*64}}
+    from build.bootstrap.cross_chroot_handoff import METADATA_NAME
+    artifacts=work/'artifacts';final_archive=artifacts/ARCHIVE_NAME;final_metadata=artifacts/METADATA_NAME
+    original_replace=type(final_archive).replace
+    def replace_file(path,dest):
+        if dest==final_metadata:
+            assert final_archive.is_file()
+        return original_replace(path,dest)
+    with patch('build.bootstrap.cross_chroot_handoff.validate_stage_selection'), \
+         patch('build.bootstrap.cross_chroot_handoff.repository_revision',return_value={'revision':'a'*40,'working_tree_clean':True}):
+        with patch.object(type(final_archive),'replace',replace_file):
+            assert publish_cross_chroot(work,staging,candidate,steps,parent)==final_archive
+        assert validate_published_cross_chroot(artifacts)['artifact']['sha256']==sha256_file(archive)
+        final_metadata.unlink();final_archive.unlink()
+        def interrupt(path,dest):
+            if dest==final_metadata:
+                assert final_archive.is_file()
+                raise OSError('injected completion failure')
+            return original_replace(path,dest)
+        with patch.object(type(final_archive),'replace',interrupt):
+            try:publish_cross_chroot(work,staging,candidate,steps,parent)
+            except OSError:pass
+            else:raise AssertionError('interrupted publication accepted')
+        assert not final_archive.exists() and not final_metadata.exists()
 ''')

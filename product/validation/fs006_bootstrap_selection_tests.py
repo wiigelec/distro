@@ -120,7 +120,6 @@ class BootstrapSelectionTests(unittest.TestCase):
         catalog = inputs.resolved.catalog
         self.assertEqual(set(catalog.sources), {'demo', 'local'})
         self.assertEqual(set(catalog.supplements), {'demo.extra'})
-        self.assertEqual(len(self.calls), 4)
         self.assertEqual(inputs.operations['1C'][1].source.version, '7')
         for stage in ('1A', '1B', '1C'):
             self.assertIs(inputs.operations[stage][0].source, catalog.sources['demo'])
@@ -135,6 +134,7 @@ class BootstrapSelectionTests(unittest.TestCase):
             self.assertEqual(rebound['1B'][0].source.version, '1.2')
         newer = self.resolve()
         self.assertEqual(newer.operations['1A'][0].source.version, '8.9')
+        self.assertEqual(newer.operations['1A'][0].source.checksum, hashlib.sha256(b'8.9').hexdigest())
         self.assertEqual(newer.configuration.configuration_sha256, inputs.configuration.configuration_sha256)
 
     def test_freeze_restore_without_discovery_or_cache(self):

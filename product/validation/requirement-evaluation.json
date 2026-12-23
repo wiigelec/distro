@@ -136,14 +136,16 @@
     {
       "requirement": "FS-002-NR-010",
       "tasks": [
-        "fs002-native-verification"
+        "fs002-native-verification",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
       "requirement": "FS-002-NR-011",
       "tasks": [
         "fs002-native-verification",
-        "fs002-publication-failure"
+        "fs002-publication-failure",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
@@ -173,13 +175,15 @@
     {
       "requirement": "FS-003-NR-005",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy"
       ]
     },
     {
       "requirement": "FS-003-NR-006",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy"
       ]
     },
     {
@@ -217,7 +221,10 @@
     {
       "requirement": "FS-003-NR-012",
       "tasks": [
-        "fs003-native-staging"
+        "fs004-shared-execution",
+        "fs004-payload-policy",
+        "fs004-qualified-host-evidence",
+        "fs006-qualified-host-evidence"
       ]
     },
     {
@@ -258,7 +265,7 @@
       "requirement": "FS-004-NR-006",
       "tasks": [
         "fs004-manage-install",
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -291,7 +298,7 @@
     {
       "requirement": "FS-004-NR-011",
       "tasks": [
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -314,7 +321,7 @@
         "fs004-bootstrap-input",
         "fs004-manage-install",
         "fs004-payload-policy",
-        "fs004-publication-integrity",
+        "fs003-publication-integrity",
         "fs004-qualified-host-evidence"
       ]
     },
@@ -336,7 +343,7 @@
       "tasks": [
         "fs004-selection",
         "fs004-production-dispatch",
-        "fs004-publication-integrity",
+        "fs003-publication-integrity",
         "fs004-qualified-host-evidence"
       ]
     },
@@ -428,7 +435,7 @@
         "fs002-publication-failure",
         "fs004-payload-policy",
         "fs004-manage-install",
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -438,7 +445,7 @@
         "fs005-construction-verification",
         "fs004-production-dispatch",
         "fs004-manage-install",
-        "fs004-publication-integrity"
+        "fs003-publication-integrity"
       ]
     },
     {
@@ -490,7 +497,8 @@
         "fs006-selection",
         "fs006-handoff",
         "fs006-cli",
-        "fs006-qualified-host-evidence"
+        "fs006-qualified-host-evidence",
+        "fs004-production-dispatch"
       ]
     },
     {

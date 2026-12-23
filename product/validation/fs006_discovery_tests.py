@@ -1,10 +1,11 @@
 """Standalone B1 regression fixtures; canonical bindings follow coordinated activation."""
 from pathlib import Path
+import math
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from build.discovery import load_discovery_policy, NormalizationRule
@@ -83,7 +84,9 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(read_installed_inventory()["bash"].pkgver, "5.3")
             run.assert_called_once_with(["/usr/bin/pacman", "-Q"],
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=ANY, check=True)
+            self.assertTrue(math.isfinite(run.call_args.kwargs["timeout"]))
+            self.assertGreater(run.call_args.kwargs["timeout"], 0)
         for error in (FileNotFoundError(), subprocess.TimeoutExpired("pacman", 30), subprocess.CalledProcessError(1, "pacman")):
             with patch("build.bootstrap.arch_discovery.subprocess.run", side_effect=error), self.assertRaises(SelectionError):
                 read_installed_inventory()
@@ -98,7 +101,8 @@ class DiscoveryTests(unittest.TestCase):
             for call in run.call_args_list:
                 self.assertEqual(call.kwargs['env'], {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'})
                 self.assertEqual(call.kwargs['stdin'], subprocess.DEVNULL)
-                self.assertEqual(call.kwargs['timeout'], 10)
+                self.assertTrue(math.isfinite(call.kwargs['timeout']))
+                self.assertGreater(call.kwargs['timeout'], 0)
             run.side_effect = subprocess.TimeoutExpired('pacman', 10)
             with self.assertRaisesRegex(SelectionError, 'unable to qualify'):
                 qualify_discovery_tools()
