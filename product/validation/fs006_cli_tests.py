@@ -43,3 +43,30 @@ class CLITests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 cli.main(args+['--source-catalog','/sources'])
             run.assert_not_called()
+
+    def test_failed_resolution_prevents_construction_and_publication(self):
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from build.selection import SelectionError
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            work, certificates = directory/'work', directory/'certificates'
+            work.mkdir()
+            certificates.mkdir()
+            with patch.object(ct, 'sys', SimpleNamespace(platform='linux')), \
+                    patch.object(ct, 'qualify_host'), patch.object(ct, 'probe_bubblewrap'), \
+                    patch.object(ct, '_host_jobs', return_value=1), \
+                    patch.object(ct, 'repository_revision', return_value={
+                        'revision': 'a'*40, 'working_tree_clean': True}), \
+                    patch('build.bootstrap.arch_discovery.qualify_discovery_tools'), \
+                    patch.object(ct, '_qualify_certificate_store'), \
+                    patch('build.bootstrap.selection.resolve_bootstrap_inputs',
+                          side_effect=SelectionError('unverified source')) as resolve, \
+                    patch.object(ct, 'construct') as construct, \
+                    patch.object(ct, 'publish_archive') as publish:
+                with self.assertRaisesRegex(SelectionError, 'unverified source'):
+                    ct.run_stage(work, certificates=certificates)
+                resolve.assert_called_once()
+                construct.assert_not_called()
+                publish.assert_not_called()
+                self.assertFalse((work/'artifacts').exists())

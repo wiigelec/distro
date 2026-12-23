@@ -466,7 +466,7 @@
       "tasks": [
         "fs006-verification",
         "fs006-catalog",
-        "fs006-integration"
+        "fs006-cli"
       ]
     },
     {
@@ -474,7 +474,6 @@
       "tasks": [
         "fs006-selection",
         "fs006-catalog",
-        "fs006-integration",
         "fs006-cli"
       ]
     },
@@ -482,7 +481,6 @@
       "requirement": "FS-006-NR-005",
       "tasks": [
         "fs006-handoff",
-        "fs006-integration",
         "fs006-cli"
       ]
     },
@@ -491,8 +489,19 @@
       "tasks": [
         "fs006-selection",
         "fs006-handoff",
-        "fs006-integration",
-        "fs006-cli"
+        "fs006-cli",
+        "fs006-qualified-host-evidence"
+      ]
+    },
+    {
+      "requirement": "FS-006-NR-008",
+      "tasks": [
+        "fs006-discovery",
+        "fs006-verification",
+        "fs006-catalog",
+        "fs006-selection",
+        "fs006-handoff",
+        "fs006-qualified-host-evidence"
       ]
     },
     {

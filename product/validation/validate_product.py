@@ -44,7 +44,8 @@ from fs004_tasks import (
     execution_derived_provider_contract as fs005_execution_derived,
 )
 from fs005_tasks import traceability_contract as fs005_traceability
-from fs006_tasks import suite as fs006_suite, traceability_contract as fs006_traceability
+from fs006_tasks import (suite as fs006_suite, traceability_contract as fs006_traceability,
+                         qualified_host_evidence_contract as fs006_qualified_host_evidence)
 
 TASKS: dict[str, Callable[[], bool | None]] = {
     "fs006-discovery": lambda: fs006_suite('discovery'),
@@ -52,7 +53,7 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs006-catalog": lambda: fs006_suite('catalog'),
     "fs006-selection": lambda: fs006_suite('bootstrap_selection'),
     "fs006-handoff": lambda: fs006_suite('handoff'),
-    "fs006-integration": lambda: fs006_suite('collection_integration'),
+    "fs006-qualified-host-evidence": fs006_qualified_host_evidence,
     "fs006-cli": lambda: fs006_suite('cli'),
     "fs006-traceability": fs006_traceability,
     "fs005-source-configuration": fs005_source_configuration,

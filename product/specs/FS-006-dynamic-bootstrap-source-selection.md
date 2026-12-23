@@ -39,7 +39,6 @@ Package-specific discovery information shall be maintained in configuration; reu
 
 ### FS-006-NR-008 — Dynamic Selection Regression Evidence
 **Classification: B**
-**State: Inactive**
 
 At the tested FS-006 revision, demonstrate compatible variation in installed observations without generic implementation changes, rejection of invalid discovery, verification and handoff inputs, and new complete clean qualified-host Stage 1 construction/publication with actual upstream verification for all required sources and independent ordinary production proof. Record resolved selections, provenance, host observations, commands/results, artifacts and tested revision; distinguish fixtures from functional evidence and preserve historical evidence.
 
