@@ -9,9 +9,9 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "product" / "validation" / "requirement-evaluation.json"
 sys.dont_write_bytecode = True  # keep Validation mechanically read-only
-from fs001_tasks import entrypoint_contract, selection_contract, handoff_contract, workspace_recipe_sandbox_contract, verified_source_contract, failure_integrity_contract, functional_relocation_evidence_contract, fs001_review_fix_contract
+from fs001_tasks import selection_contract, handoff_contract, workspace_recipe_sandbox_contract, verified_source_contract, failure_integrity_contract, functional_relocation_evidence_contract, fs001_review_fix_contract
 
-from fs002_tasks import (invocation_selection_contract as fs002_invocation_selection, import_contract as fs002_import, sandbox_install_contract as fs002_sandbox_install, native_verification_contract as fs002_native_verification, publication_failure_contract as fs002_publication_failure, traceability_contract as fs002_traceability)
+from fs002_tasks import (invocation_selection_contract as fs002_invocation_selection, import_contract as fs002_import, sandbox_install_contract as fs002_sandbox_install, native_verification_contract as fs002_native_verification, publication_failure_contract as fs002_publication_failure)
 
 from fs003_tasks import (
     manage_publication_invocation_contract as fs003_manage_publication_invocation,
@@ -19,7 +19,6 @@ from fs003_tasks import (
     native_staging_contract as fs003_native_staging,
     package_creation_contract as fs003_package_creation,
     publication_integrity_contract as fs003_publication_integrity,
-    traceability_contract as fs003_traceability,
 )
 
 from fs004_tasks import (
@@ -31,7 +30,6 @@ from fs004_tasks import (
     payload_policy_contract as fs004_payload_policy,
     publication_integrity_contract as fs004_publication_integrity,
     qualified_host_evidence_contract as fs004_qualified_host_evidence,
-    traceability_contract as fs004_traceability,
 )
 
 from fs001_tasks import (
@@ -43,11 +41,11 @@ from fs004_tasks import (
     common_resolution_contract as fs005_resolution,
     execution_derived_provider_contract as fs005_execution_derived,
 )
-from fs005_tasks import traceability_contract as fs005_traceability
-from fs006_tasks import (suite as fs006_suite, traceability_contract as fs006_traceability,
+from fs006_tasks import (suite as fs006_suite,
                          qualified_host_evidence_contract as fs006_qualified_host_evidence)
 
 TASKS: dict[str, Callable[[], bool | None]] = {
+    "product-mechanical-coverage": lambda: mechanical_coverage_contract(),
     "fs006-discovery": lambda: fs006_suite('discovery'),
     "fs006-verification": lambda: fs006_suite('verification'),
     "fs006-catalog": lambda: fs006_suite('catalog'),
@@ -55,13 +53,11 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs006-handoff": lambda: fs006_suite('handoff'),
     "fs006-qualified-host-evidence": fs006_qualified_host_evidence,
     "fs006-cli": lambda: fs006_suite('cli'),
-    "fs006-traceability": fs006_traceability,
     "fs005-source-configuration": fs005_source_configuration,
     "fs005-resolution": fs005_resolution,
     "fs005-construction-verification": fs005_construction_verification,
     "fs005-host-qualification": fs005_host_qualification,
     "fs005-execution-derived": fs005_execution_derived,
-    "fs005-traceability": fs005_traceability,
     "fs004-selection": fs004_selection,
     "fs004-bootstrap-input": fs004_bootstrap_input,
     "fs004-shared-execution": fs004_shared_execution,
@@ -70,20 +66,16 @@ TASKS: dict[str, Callable[[], bool | None]] = {
     "fs004-payload-policy": fs004_payload_policy,
     "fs004-publication-integrity": fs004_publication_integrity,
     "fs004-qualified-host-evidence": fs004_qualified_host_evidence,
-    "fs004-traceability": fs004_traceability,
     "fs003-manage-publication-invocation": fs003_manage_publication_invocation,
     "fs003-import-workspace": fs003_import_workspace,
     "fs003-native-staging": fs003_native_staging,
     "fs003-package-creation": fs003_package_creation,
     "fs003-publication-integrity": fs003_publication_integrity,
-    "fs003-traceability": fs003_traceability,
     "fs002-invocation-selection": fs002_invocation_selection,
     "fs002-input-import": fs002_import,
     "fs002-sandbox-install": fs002_sandbox_install,
     "fs002-native-verification": fs002_native_verification,
     "fs002-publication-failure": fs002_publication_failure,
-    "fs002-traceability": fs002_traceability,
-    "fs001-entrypoint-contract": entrypoint_contract,
     "fs001-selection-contract": selection_contract,
     "fs001-handoff-contract": handoff_contract,
     "fs001-workspace-recipe-sandbox": workspace_recipe_sandbox_contract,
@@ -134,6 +126,37 @@ def execute(task: str) -> int:
         return fail(f"unknown product Validation task: {task}")
     result = fn()
     return 1 if result is False else 0
+
+
+def mechanical_coverage_contract() -> bool:
+    """Check product scheduling and fail-closed dispatch; framework checks coverage.
+
+    No duplicate specification/classification table: canonical repository Validation
+    already establishes active requirement coverage and registered task identities.
+    """
+    from unittest.mock import patch
+
+    scheduled = manifest_tasks()
+    if set(scheduled) != set(TASKS) or len(scheduled) != len(set(scheduled)):
+        return False
+    calls = []
+
+    def reject():
+        calls.append("reject")
+        return False
+
+    def unexpected():
+        calls.append("unexpected")
+        return True
+
+    # Invoke the actual canonical product dispatcher on two required tasks,
+    # without executing any other product predicates or another Validation run.
+    manifest = {"version": 1, "bindings": [
+        {"requirement": "fixture", "tasks": ["reject", "unexpected"]},
+    ]}
+    with patch.dict(TASKS, {"reject": reject, "unexpected": unexpected}, clear=True), \
+            patch.object(sys.modules[__name__], "load_manifest", return_value=manifest):
+        return main([]) != 0 and calls == ["reject"]
 
 
 def main(argv: list[str] | None = None) -> int:

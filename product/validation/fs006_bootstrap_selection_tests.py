@@ -155,7 +155,8 @@ class BootstrapSelectionTests(unittest.TestCase):
         self.assertEqual(restored.sha256, record['sha256'])
 
     def test_frozen_tampering_and_policy_mismatches(self):
-        original = freeze_bootstrap_selection(self.resolve(), self.repository)
+        inputs = self.resolve()
+        original = freeze_bootstrap_selection(inputs, self.repository)
         record = deepcopy(original)
         record['payload']['catalog']['sources']['demo']['version'] = '8.9'
         with self.assertRaisesRegex(SelectionError, 'digest mismatch'):
@@ -172,7 +173,9 @@ class BootstrapSelectionTests(unittest.TestCase):
             lambda p: p['catalog']['sources']['demo'].update(checksum=p['catalog']['sources']['demo']['checksum'].upper()),
         )
         for change in changes:
-            with self.subTest(change=change):
+            with self.subTest(change=change), patch(
+                    'build.bootstrap.frozen_selection.load_bootstrap_configuration',
+                    return_value=inputs.configuration):
                 record = deepcopy(original)
                 change(record['payload'])
                 record['sha256'] = selection_sha256(record['payload'])
@@ -258,28 +261,40 @@ class MaintainedListTests(unittest.TestCase):
             with self.assertRaises(SelectionError):
                 _upstream('tar', pin, source, bad, 1797958691, {})
 
-    def test_identity_only_lists_preserve_legacy_operations(self):
+    def test_maintained_bootstrap_configuration(self):
         root = Path(__file__).resolve().parents[1] / 'src/build'
         def read(path):
             return yaml.safe_load((root/path).read_text())
-        catalog = read('lists/sources.yaml')
-        expected = {
-            'bootstrap/cross-toolchain/lists/dynamic-construction.yaml': ['binutils-pass1','gcc-pass1','linux-headers','glibc','gcc-libstdcpp'],
-            'bootstrap/cross-chroot/lists/dynamic-construction.yaml': ['bash','coreutils','findutils','rsync','gzip','m4','bison','python','sed','grep','gawk','make','diffutils','tar','native-binutils','native-gcc'],
-        }
-        for path, ids in expected.items():
-            self.assertEqual([o['id'] for o in read(path)['operations']], ids)
-        self.assertFalse((root/'bootstrap/cross-toolchain/lists/construction.yaml').exists())
-        self.assertFalse((root/'bootstrap/cross-chroot/lists/construction.yaml').exists())
-        operations = read('lists/native-production.yaml')['operations']
-        for operation in operations:
-            operation['source'] = catalog['sources'][operation['source']]['package']
-            operation['supplements'] = [
-                catalog['supplements'][ref]['package']+'.'+catalog['supplements'][ref]['name']
-                for ref in operation['supplements']]
-        self.assertEqual(read('lists/bootstrap-native.yaml')['operations'], operations)
-        self.assertEqual(read('lists/bootstrap-local.yaml')['versions'],
-                         {'filesystem': '1', 'distro-buildroot': '1'})
+        from build.configuration import load_operation_templates
+        from build.bootstrap.selection import _STAGE_LISTS
+        manifests = load_manifests(root/'packages')
+        selected = set()
+        for stage, path, context, publishable in _STAGE_LISTS:
+            operations = load_operation_templates(root/path, root, publishable=publishable)
+            for op in operations:
+                self.assertIn(op.source, manifests)
+                self.assertTrue(op.recipe.is_relative_to(root/context))
+                self.assertTrue(all(ref.startswith(op.source+'.') and
+                                    ref[len(op.source)+1:] in manifests[op.source].supplements
+                                    for ref in op.supplements))
+                if manifests[op.source].source.kind == 'upstream':
+                    policy = manifests[op.source].source.discovery
+                    self.assertIsNotNone(policy)
+                    self.assertFalse(policy.verification.authorization_pending)
+                for ref in op.supplements:
+                    policy = manifests[op.source].supplements[ref[len(op.source)+1:]].discovery
+                    self.assertIsNotNone(policy)
+                    self.assertFalse(policy.verification.authorization_pending)
+            if stage == '1C':
+                native = [op.source for op in operations]
+                self.assertEqual(len(native), len(set(native)))
+                self.assertTrue(selected <= set(native))
+                selected.update(native)
+            else:
+                selected.update(op.source for op in operations)
+        local = {name for name in selected if manifests[name].source.kind == 'local'}
+        self.assertEqual(set(read('lists/bootstrap-local.yaml')['versions']), local)
+
 
 
 if __name__ == '__main__':

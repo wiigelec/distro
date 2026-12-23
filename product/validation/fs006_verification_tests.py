@@ -75,13 +75,6 @@ class VerificationTests(unittest.TestCase):
         for text in (row, '<table>'+head+row+row+'</table>', '<table>'+head+row.replace(ARCHIVE, ARCHIVE+'2')+'</table>'):
             with self.assertRaises(SelectionError): html_checksum(text, ARCHIVE, ARCHIVE)
 
-    def test_announcement(self):
-        encoded = base64.b64encode(bytes.fromhex(SHA)).decode()
-        for digest in (encoded, encoded.rstrip('=')):
-            text = f'<h1>demo 1.2 released</h1><pre>{digest}  {NAME}</pre>'
-            self.assertEqual(announcement_checksum(text, 'demo 1.2 released', NAME), SHA)
-            with self.assertRaises(SelectionError): announcement_checksum(text, 'demo 1.3 released', NAME)
-            with self.assertRaises(SelectionError): announcement_checksum(text+text, 'demo 1.2 released', NAME)
 
     def test_signature_policy(self):
         keys = credentials(key_lines())
@@ -117,17 +110,6 @@ class VerificationTests(unittest.TestCase):
                 with self.assertRaises(SelectionError): stream_https(ARCHIVE,io.BytesIO())
             with self.assertRaises(SelectionError): _HTTPSOnly().redirect_request(None,None,302,'',{},'http://example.org')
 
-    def test_transport_retry_connection(self):
-        failures = [URLError(OSError(errno.ENETUNREACH, 'unreachable')),
-                    URLError(TimeoutError('timed out'))]
-        out = io.BytesIO()
-        with patch('build.sources.urlopen', side_effect=[
-                *failures, Response(DATA, ARCHIVE)]) as opening, \
-                patch('build.sources.time.sleep') as sleep:
-            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
-        self.assertEqual(out.getvalue(), DATA)
-        self.assertEqual([call.args[0] for call in opening.call_args_list], [ARCHIVE]*3)
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
 
     def test_transport_retry_partial_output(self):
         class BrokenResponse(Response):
@@ -240,6 +222,46 @@ class VerificationTests(unittest.TestCase):
             with self.assertRaises(SelectionError):verify_openpgp(p,sig,data,material,bad)
 
 class B3Tests(unittest.TestCase):
+
+    def test_colspan_and_ambiguity(self):
+        header = '<tr><th>File</th><th colspan="2">Other</th><th>SHA-256 checksum</th></tr>'
+        row = f'<tr><td><a href="{ARCHIVE}">file</a></td><td colspan="2">x</td><td>{SHA}</td></tr>'
+        self.assertEqual(html_checksum('<table>'+header+row+'</table>', ARCHIVE, ARCHIVE), SHA)
+        for bad in (row+row, row.replace('colspan="2"','rowspan="2"'), row.replace('colspan="2"','colspan="3"'), row.replace(SHA,'bad'), row.replace('href=', 'href="x" data-href=')):
+            with self.assertRaises(SelectionError): html_checksum('<table>'+header+bad+'</table>', ARCHIVE, ARCHIVE)
+
+    def test_pending_gate(self):
+        from build.upstream_verification import acquire_key_material
+        pending=policy('openpgp', authorization_pending=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(SelectionError,'authorization pending'):
+                verify_upstream(ARCHIVE,'1.2',pending,Path(tmp)/'out')
+            with self.assertRaises(SelectionError): acquire_key_material(pending,Path(tmp))
+
+class DevelopmentVerificationTests(unittest.TestCase):
+    """Historical matrix and extra transport/unused-method diagnostics."""
+    def test_announcement(self):
+        encoded = base64.b64encode(bytes.fromhex(SHA)).decode()
+        for digest in (encoded, encoded.rstrip('=')):
+            text = f'<h1>demo 1.2 released</h1><pre>{digest}  {NAME}</pre>'
+            self.assertEqual(announcement_checksum(text, 'demo 1.2 released', NAME), SHA)
+            with self.assertRaises(SelectionError): announcement_checksum(text, 'demo 1.3 released', NAME)
+            with self.assertRaises(SelectionError): announcement_checksum(text+text, 'demo 1.2 released', NAME)
+
+
+    def test_transport_retry_connection(self):
+        failures = [URLError(OSError(errno.ENETUNREACH, 'unreachable')),
+                    URLError(TimeoutError('timed out'))]
+        out = io.BytesIO()
+        with patch('build.sources.urlopen', side_effect=[
+                *failures, Response(DATA, ARCHIVE)]) as opening, \
+                patch('build.sources.time.sleep') as sleep:
+            self.assertEqual(stream_https(ARCHIVE, out), (ARCHIVE, len(DATA), SHA, SHA512))
+        self.assertEqual(out.getvalue(), DATA)
+        self.assertEqual([call.args[0] for call in opening.call_args_list], [ARCHIVE]*3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+
     def test_manifest_matrix(self):
         from build.selection import load_manifests
         from build.bootstrap.arch_discovery import parse_installed_inventory, resolve_release
@@ -276,14 +298,8 @@ class B3Tests(unittest.TestCase):
                 count += 1
         self.assertEqual(count, 21)
 
-    def test_colspan_and_ambiguity(self):
-        header = '<tr><th>File</th><th colspan="2">Other</th><th>SHA-256 checksum</th></tr>'
-        row = f'<tr><td><a href="{ARCHIVE}">file</a></td><td colspan="2">x</td><td>{SHA}</td></tr>'
-        self.assertEqual(html_checksum('<table>'+header+row+'</table>', ARCHIVE, ARCHIVE), SHA)
-        for bad in (row+row, row.replace('colspan="2"','rowspan="2"'), row.replace('colspan="2"','colspan="3"'), row.replace(SHA,'bad'), row.replace('href=', 'href="x" data-href=')):
-            with self.assertRaises(SelectionError): html_checksum('<table>'+header+bad+'</table>', ARCHIVE, ARCHIVE)
 
-    def test_announcement_lookup_and_pending_gate(self):
+    def test_announcement_lookup(self):
         from build.upstream_verification import resolve_announcement, acquire_key_material
         p = load_verification_policy(dict(method='sha256-announcement', release_title='demo-{version} released', release_history_url='https://example.org/history', monthly_index_template='https://example.org/{year_month}/'))
         page='https://example.org/2025-01/'
@@ -291,10 +307,6 @@ class B3Tests(unittest.TestCase):
         index=b'<a href="msg00001.html">demo-1.2 released</a>'
         with patch('build.upstream_verification._metadata', side_effect=[(history,('history',)),(index,('index',))]):
             self.assertEqual(resolve_announcement(p,'1.2'),(page+'msg00001.html',(('history',),('index',))))
-        pending=policy('openpgp', authorization_pending=True)
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(SelectionError,'authorization pending'):
-                verify_upstream(ARCHIVE,'1.2',pending,Path(tmp)/'out')
-            with self.assertRaises(SelectionError): acquire_key_material(pending,Path(tmp))
+
 
 if __name__=='__main__': unittest.main()

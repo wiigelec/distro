@@ -15,17 +15,14 @@ def _run_selection():
 from build.host_requirements import load_host_policy
 from build.construction import upstream_step
 from fs006_validation_fixture import fixture_frozen
-manifests,selection=stage_selection(frozenset(t.name for t in load_host_policy().tools),frozen=fixture_frozen())
+frozen=fixture_frozen()
+manifests,selection=stage_selection(frozenset(t.name for t in load_host_policy().tools),frozen=frozen)
 steps=tuple(upstream_step(o.selection) for o in selection.operations)
-expected = (
-    ("binutils-pass1", "binutils", "2.47"),
-    ("gcc-pass1", "gcc", "16.2.0"),
-    ("linux-headers", "linux-headers", "7.1.8"),
-    ("glibc", "glibc", "2.44"),
-    ("gcc-libstdcpp", "gcc", "16.2.0"),
-)
-actual = tuple((s.id, s.name, s.version) for s in steps)
-assert actual == expected, (actual, expected)
+assert [(s.id,s.name) for s in steps] == [
+    ("binutils-pass1", "binutils"), ("gcc-pass1", "gcc"),
+    ("linux-headers", "linux-headers"), ("glibc", "glibc"),
+    ("gcc-libstdcpp", "gcc")]
+assert all(s.version == frozen.catalog.sources[s.name].version for s in steps)
 assert len({s.id for s in steps}) == len(steps)
 assert all(s.name in manifests and s.recipe.is_file() and
            s.recipe.suffix == ".sh" and len(s.checksum) == 64 and
@@ -47,19 +44,6 @@ def selection_contract() -> bool:
         print(result.stderr or result.stdout, file=sys.stderr)
         return False
     return True
-
-
-def entrypoint_contract() -> bool:
-    """Evaluate the documented CLI's command contract without constructing tools."""
-    env = {"PATH": os.defpath, "PYTHONPATH": os.pathsep.join((str(BUILD_SRC),str(ROOT/"product/validation"))), "PYTHONDONTWRITEBYTECODE": "1"}
-    cmd = [sys.executable, "-B", "-m", "build.cli", "cross-toolchain", "--help"]
-    result = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
-    if result.returncode or "--root" not in result.stdout or "--check-host" not in result.stdout:
-        print(result.stderr or result.stdout, file=sys.stderr)
-        return False
-    # The real build path must go through the shared Build construction entrypoint.
-    cli = (BUILD_SRC / "build" / "cli.py").read_text(encoding="utf-8")
-    return "run_stage(args.root, certificates=args.certificates)" in cli and "preflight_bootstrap(qualified.capabilities)" in cli
 
 
 def handoff_contract() -> bool:

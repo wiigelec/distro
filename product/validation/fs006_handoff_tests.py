@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 import tarfile
+import tempfile
 import io
 import yaml
 
@@ -21,24 +22,30 @@ from build.selection import SelectionError
 
 
 class HandoffTests(unittest.TestCase):
-    def setUp(self):
-        self.fixture = fixtures.BootstrapSelectionTests()
-        self.fixture.setUp()
-        self.addCleanup(self.fixture.doCleanups)
-        f = self.fixture
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = fixtures.BootstrapSelectionTests()
+        cls.fixture.setUp()
+        cls.addClassCleanup(cls.fixture.doCleanups)
+        f = cls.fixture
         path = f.root/'bootstrap/cross-chroot/lists/dynamic-construction.yaml'
         doc = yaml.safe_load(path.read_text())
         op = doc['operations'][0]
         doc['operations'] = [{**op, 'id': name} for name in ('native-binutils', 'native-gcc')]
         path.write_text(yaml.safe_dump(doc))
         f.revision = f.commit()
-        self.inputs = f.resolve()
-        self.record = freeze_bootstrap_selection(self.inputs, f.repository)
-        self.frozen = restore_bootstrap_selection(self.record, f.repository, f.revision)
-        self.build = {'revision': f.revision, 'working_tree_clean': True}
+        cls.inputs = f.resolve()
+        cls.record = freeze_bootstrap_selection(cls.inputs, f.repository)
+        cls.frozen = restore_bootstrap_selection(cls.record, f.repository, f.revision)
+        cls.build = {'revision': f.revision, 'working_tree_clean': True}
 
     def validate(self, metadata, stage):
-        return validate_stage_selection(metadata, stage, repository=self.fixture.repository)
+        # The frozen record has passed the real Git-backed restore in setUpClass.
+        # Preserve record/revision validation and handoff checks, avoiding repeated
+        # walks of that same immutable test configuration.
+        with patch('build.bootstrap.frozen_selection.load_bootstrap_configuration',
+                   return_value=self.inputs.configuration):
+            return validate_stage_selection(metadata, stage, repository=self.fixture.repository)
 
     def archive(self, name):
         path = self.fixture.cache/name
@@ -109,15 +116,6 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaisesRegex(SelectionError, 'digest/size'):
                 stage_b.validate_cross_chroot_handoff(archive, meta)
 
-    def test_duplicate_and_nonfinite_metadata_rejected(self):
-        path = self.fixture.cache/'record.json'
-        for content in ('{"selection":{"sha256":"one","sha256":"two"}}', '{"x":NaN}'):
-            path.write_text(content)
-            with self.assertRaises(SelectionError):
-                read_handoff_json(path)
-        path.write_text(json.dumps(self.record))
-        self.assertEqual(read_handoff_json(path), self.record)
-
     def test_general_selection_roundtrip_without_bootstrap_resolution(self):
         f = self.fixture
         destination = f.cache/'ordinary'
@@ -135,6 +133,19 @@ class HandoffTests(unittest.TestCase):
                 load_native_request(f.repository, f.revision, source_catalog=sources, operations=sources)
             with self.assertRaises(SelectionError):
                 materialize_general_selection(self.frozen, f.repository, destination)
+
+
+class MetadataTests(unittest.TestCase):
+    def test_duplicate_and_nonfinite_metadata_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'record.json'
+            for content in ('{"selection":{"sha256":"one","sha256":"two"}}', '{"x":NaN}'):
+                path.write_text(content)
+                with self.assertRaises(SelectionError):
+                    read_handoff_json(path)
+            record = {"selection": {"sha256": "a"*64}}
+            path.write_text(json.dumps(record))
+            self.assertEqual(read_handoff_json(path), record)
 
 
 if __name__ == '__main__':

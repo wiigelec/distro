@@ -1,24 +1,29 @@
 """Synthetic exact selection for historical mechanical checks (not upstream evidence).
 
-Use the ordinary exact catalog solely as deterministic fixture data; bind current
-identity-only Bootstrap templates through the shared loader. No product component
+Use historical qualification pins solely as deterministic fixture data; bind
+current identity-only Bootstrap templates through the shared loader. No product component
 imports this validation helper.
 """
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
-from build.configuration import SourceCatalog, load_source_catalog, load_operation_templates, bind_operations
+from build.configuration import parse_source_catalog, load_operation_templates, bind_operations
 from build.selection import load_manifests
 from build.bootstrap.selection import _STAGE_LISTS
+
+
+def fixture_catalog_document():
+    """A fixed historical input independent of maintained ordinary selections."""
+    evidence = Path(__file__).with_name('fs006-qualified-host-evidence.json')
+    return json.loads(evidence.read_text(encoding='utf-8'))['stage1a']['selection']['payload']['catalog']
 
 
 def fixture_frozen():
     root = Path(__file__).resolve().parents[1]/'src/build'
     manifests = load_manifests(root/'packages')
-    explicit = load_source_catalog(root/'lists/sources.yaml', manifests)
-    catalog = SourceCatalog({p.package:p for p in explicit.sources.values()},
-                           {p.package+'.'+p.name:p for p in explicit.supplements.values()})
+    catalog = parse_source_catalog(fixture_catalog_document(), manifests)
     operations = {stage:bind_operations(load_operation_templates(root/path, root, publishable=pub), catalog)
                   for stage,path,_,pub in _STAGE_LISTS}
     return SimpleNamespace(catalog=catalog, configuration=SimpleNamespace(manifests=manifests),

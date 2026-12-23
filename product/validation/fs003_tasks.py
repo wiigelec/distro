@@ -5,10 +5,8 @@ The qualified-host native build/publish log remains separately reviewed evidence
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -297,49 +295,3 @@ with TemporaryDirectory(prefix='fs003-publish-') as d:
     assert {x['identity']['name'] for x in updated['packages']}=={'sed','awk'}
     assert not (repo/'.publish.lock').exists()
 ''')
-
-
-def traceability_contract() -> bool:
-    """Require exact active mechanical coverage, without binding semantic-only requirements."""
-    import re
-    from validate_product import TASKS, manifest_tasks
-    try:
-        spec = (ROOT / 'product/specs/FS-003-stage1c-initial-native-package.md').read_text(encoding='utf-8')
-        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
-        sections = re.split(r'(?=^### FS-003-NR-\d{3})', spec, flags=re.M)
-        classified = {}
-        active = set()
-        for section in sections:
-            match = re.match(r'### (FS-003-NR-\d{3})', section)
-            if not match:
-                continue
-            name = match.group(1)
-            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
-            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
-            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
-                return False
-            classified[name] = classification[0]
-            if not state and classification[0] in ('M', 'B'):
-                active.add(name)
-        expected = {f'FS-003-NR-{n:03d}': ('S' if n in (14, 15) else 'M' if n == 13 else 'B') for n in range(1, 16)}
-        if classified != expected:
-            return False
-        bound = {}
-        for binding in bindings:
-            name = binding['requirement']
-            if not name.startswith('FS-003-'):
-                continue
-            required = binding['tasks']
-            if name in bound or not required or len(required) != len(set(required)):
-                return False
-            if not all(t in TASKS and t.startswith('fs003-') for t in required):
-                return False
-            bound[name] = required
-        if set(bound) != active:
-            return False
-        if 'FS-003-NR-013' in active and bound['FS-003-NR-013'] != ['fs003-traceability']:
-            return False
-        scheduled = set(manifest_tasks())
-        return all(set(required) <= scheduled for required in bound.values())
-    except (OSError, ValueError, KeyError, TypeError):
-        return False

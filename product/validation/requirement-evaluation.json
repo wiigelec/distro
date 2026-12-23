@@ -4,7 +4,7 @@
     {
       "requirement": "FS-001-NR-001",
       "tasks": [
-        "fs001-entrypoint-contract"
+        "fs006-cli"
       ]
     },
     {
@@ -16,8 +16,7 @@
     {
       "requirement": "FS-001-NR-015",
       "tasks": [
-        "fs001-entrypoint-contract",
-        "fs001-selection-contract"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -86,6 +85,7 @@
     {
       "requirement": "FS-002-NR-001",
       "tasks": [
+        "fs006-cli",
         "fs002-invocation-selection"
       ]
     },
@@ -155,7 +155,7 @@
     {
       "requirement": "FS-002-NR-014",
       "tasks": [
-        "fs002-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -223,7 +223,7 @@
     {
       "requirement": "FS-003-NR-013",
       "tasks": [
-        "fs003-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -321,7 +321,7 @@
     {
       "requirement": "FS-004-NR-015",
       "tasks": [
-        "fs004-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -444,7 +444,7 @@
     {
       "requirement": "FS-005-NR-014",
       "tasks": [
-        "fs005-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {
@@ -507,7 +507,7 @@
     {
       "requirement": "FS-006-NR-009",
       "tasks": [
-        "fs006-traceability"
+        "product-mechanical-coverage"
       ]
     },
     {

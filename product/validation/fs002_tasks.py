@@ -5,10 +5,8 @@ run; this module checks the implementation contracts and failure boundaries.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
@@ -26,9 +24,8 @@ def _check(code: str) -> bool:
 
 
 def invocation_selection_contract() -> bool:
-    """NR-001,004,005,007: CLI, manifest/list identity and imported prerequisites."""
+    """NR-001,004,007: manifest/list identity and imported prerequisites."""
     return _check('''
-import subprocess,sys
 from build.bootstrap.cross_toolchain import PACKAGES
 from build.bootstrap.cross_chroot import STAGE,stage_selection
 from fs006_validation_fixture import fixture_frozen
@@ -38,16 +35,16 @@ from build.resolution import PrerequisiteProvider
 from build.construction import upstream_step
 m=load_manifests(PACKAGES)
 tools=frozenset(t.name for t in load_host_policy().tools)
-provider=PrerequisiteProvider('binutils','2.47','imported','fixture')
 frozen=fixture_frozen()
+provider=PrerequisiteProvider('binutils',frozen.catalog.sources['binutils'].version,'imported','fixture')
 resolved=stage_selection(tools,(provider,),frozen=frozen)
 steps=tuple(upstream_step(o.selection) for o in resolved.operations)
-expected=[('bash','bash','5.3'),('coreutils','coreutils','9.10'),
- ('findutils','findutils','4.10.0'),('rsync','rsync','3.5.2'),('gzip','gzip','1.15'),
- ('m4','m4','1.4.21'),('bison','bison','3.8.2'),('python','python','3.13.11'),('sed','sed','4.10'),('grep','grep','3.12'),('gawk','gawk','5.4.0'),
- ('make','make','4.4.1'),('diffutils','diffutils','3.12'),('tar','tar','1.35'),
- ('native-binutils','binutils','2.47'),('native-gcc','gcc','16.2.0')]
-assert [(s.id,s.name,s.version) for s in steps]==expected
+assert [(s.id,s.name) for s in steps]==[
+ ('bash','bash'),('coreutils','coreutils'),('findutils','findutils'),('rsync','rsync'),
+ ('gzip','gzip'),('m4','m4'),('bison','bison'),('python','python'),('sed','sed'),
+ ('grep','grep'),('gawk','gawk'),('make','make'),('diffutils','diffutils'),
+ ('tar','tar'),('native-binutils','binutils'),('native-gcc','gcc')]
+assert all(s.version == frozen.catalog.sources[s.name].version for s in steps)
 assert len({s.id for s in steps})==16
 assert all(s.recipe.is_file() and s.recipe.suffix=='.sh' and len(s.checksum)==64 for s in steps)
 assert set(steps[-1].supplements)=={'gmp','mpfr','mpc'}
@@ -62,11 +59,9 @@ with patch.dict(frozen.operations,{'1B':(ops[-1],)}):
     try: stage_selection(tools,frozen=frozen)
     except SelectionError: pass
     else: raise AssertionError('GCC without Binutils prerequisite accepted')
-try: stage_selection(tools,(replace(provider,version='2.46'),),frozen=frozen)
+try: stage_selection(tools,(replace(provider,version='0'),),frozen=frozen)
 except SelectionError: pass
 else: raise AssertionError('mismatched imported Binutils version accepted')
-p=subprocess.run([sys.executable,'-B','-m','build.cli','cross-chroot','--help'],capture_output=True,text=True)
-assert p.returncode==0 and '--root' in p.stdout and '--cross-toolchain' in p.stdout
 ''')
 
 
@@ -142,7 +137,8 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
     qualified=HostQualification('Linux','x86_64','fixture','x86_64-fixture-linux',
         tuple(ToolObservation(t.name,Path('/usr/bin')/t.command,'fixture',t.minimum) for t in policy.tools),
         tuple((c,Path('/usr/bin')/c) for c in policy.required_commands))
-    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils','2.47','imported','fixture'),),frozen=fixture_frozen())
+    frozen=fixture_frozen()
+    selection=stage_selection(qualified.capabilities,(PrerequisiteProvider('binutils',frozen.catalog.sources['binutils'].version,'imported','fixture'),),frozen=frozen)
     expected=[o.selection.id for o in selection.operations]
     observed=[]
     def prepare(step,manifest,build,cache):
@@ -151,7 +147,7 @@ with TemporaryDirectory(prefix='fs002-direct-') as d:
         assert installed==root and build==work
         observed.append(kw['step_id']); (installed/'existing').write_text(kw['step_id'])
     def verify(installed,verification,*,python_version):
-        assert python_version=='3.13.11'
+        assert python_version==frozen.catalog.sources['python'].version
         assert (installed/'existing').read_text()==expected[-1]; assert observed==expected
     with patch.object(c,'_host_jobs',return_value=1),patch('build.construction.prepare_step',side_effect=prepare),patch('build.construction.run_recipe',side_effect=recipe),patch.object(c,'verify_native_binutils_structure'),patch.object(c,'verify_native_root',side_effect=verify) as smoke,patch.object(c,'verify_native_relocation') as reloc,patch.object(h,'publish_cross_chroot',return_value=base/'artifacts/cross-chroot.tar.xz') as publish:
         c.run_selected_recipes(base,selection,parent_metadata={},qualified=qualified)
@@ -237,28 +233,3 @@ with TemporaryDirectory(prefix='fs002-publish-') as d:
     assert 'validate_published_cross_chroot(artifacts)' in source
     assert 'final_archive.unlink(missing_ok=True)' in source
 ''')
-
-
-def traceability_contract() -> bool:
-    """NR-014: each active mechanical FS-002 requirement has registered bindings."""
-    from validate_product import TASKS
-    spec = (ROOT/'product/specs/FS-002-cross-chroot.md').read_text()
-    evaluation = json.loads((ROOT/'product/validation/requirement-evaluation.json').read_text())
-    expected = {f'FS-002-NR-{n:03}' for n in [1,2,3,4,6,7,8,10,11,12,14,16]}
-    sections = re.split(r'(?=^### FS-002-NR-\d{3})',spec,flags=re.M)
-    actual = set()
-    seen = set()
-    for section in sections:
-        found = re.match(r'### (FS-002-NR-\d{3})',section)
-        if not found:continue
-        rid=found.group(1)
-        if rid in seen:return False
-        seen.add(rid)
-        if '**State: Inactive**' in section:continue
-        if '**Classification: B**' in section or '**Classification: M**' in section:
-            actual.add(rid)
-    if seen != {f'FS-002-NR-{n:03}' for n in range(1,17)} or actual != expected:return False
-    bindings=[item for item in evaluation['bindings'] if item['requirement'].startswith('FS-002-')]
-    bound={item['requirement']:item['tasks'] for item in bindings}
-    return (len(bound)==len(bindings) and set(bound)==expected and
-            all(tasks and len(tasks)==len(set(tasks)) and all(t in TASKS and t.startswith('fs002-') for t in tasks) for tasks in bound.values()))

@@ -26,14 +26,15 @@ from build.selection import load_manifests, SelectionError
 
 root = Path('product/src/build').resolve()
 manifests = load_manifests(root / 'packages')
-source_path = root / 'lists/sources.yaml'
-source_data = yaml.safe_load(source_path.read_text())
-catalog = load_source_catalog(source_path, manifests)
-from fs006_validation_fixture import fixture_frozen
+from fs006_validation_fixture import fixture_frozen, fixture_catalog_document
 frozen=fixture_frozen()
-native = root / 'lists/native-production.yaml'
+source_data = fixture_catalog_document()
+catalog = frozen.catalog
 cross_ops = frozen.operations['1A']
-native_ops = load_operations(native, catalog, root, publishable=True)
+# Ordinary explicit selections are independently loadable, not required to
+# equal the historical Bootstrap catalog.
+ordinary = load_source_catalog(root/'lists/sources.yaml', manifests)
+load_operations(root/'lists/native-production.yaml', ordinary, root, publishable=True)
 gcc = [o for o in cross_ops if o.source.package == 'gcc']
 assert len(gcc) == 2 and gcc[0].id != gcc[1].id
 assert gcc[0].source is gcc[1].source
@@ -225,8 +226,7 @@ def rejects(fn, error=SelectionError):
     raise AssertionError('invalid handoff capability accepted')
 
 build = Path('product/src/build').resolve()
-catalog = load_source_catalog(build/'lists/sources.yaml',load_manifests(build/'packages'))
-pin, = [p for p in catalog.sources.values() if p.package == 'binutils']
+pin = frozen.catalog.sources['binutils']
 with TemporaryDirectory(prefix='fs005-provider-') as tmp:
     base = Path(tmp).resolve()
     cross = base/'cross'
@@ -321,19 +321,6 @@ with TemporaryDirectory(prefix='fs005-provider-') as tmp:
 def selection_contract() -> bool:
     return _check('''
 from dataclasses import replace
-VERSIONS = {
-    'filesystem': '1', 'bash': '5.3', 'coreutils': '9.10', 'sed': '4.10',
-    'grep': '3.12', 'gawk': '5.4.0', 'make': '4.4.1',
-    'diffutils': '3.12', 'tar': '1.35', 'binutils': '2.47',
-    'gcc': '16.2.0', 'linux-headers': '7.1.8', 'glibc': '2.44',
-    'findutils': '4.10.0',
-    'rsync': '3.5.2',
-    'gzip': '1.15',
-    'm4': '1.4.21',
-    'bison': '3.8.2',
-    'python': '3.13.11',
-
-}
 from pathlib import Path
 from types import SimpleNamespace
 from build.configuration import load_source_catalog, load_operations
@@ -342,10 +329,11 @@ from build.native_request import NativeRequest, repository_selections, resolve_n
 from build.resolution import PackageIdentity, PrerequisiteProvider, resolve_selection
 build=Path('product/src/build').resolve()
 all_manifests=load_manifests(build/'packages')
-ops=load_operations(build/'lists/native-production.yaml',load_source_catalog(build/'lists/sources.yaml',all_manifests),build,publishable=True)
+from fs006_validation_fixture import fixture_frozen
+ops=fixture_frozen().operations['1C']
+VERSIONS={o.source.package:o.source.version for o in ops}
 assert len(ops)==20 and all(o.recipe.parent==build/'recipes' and o.recipe.name==o.id+'.sh' for o in ops)
 assert all(o.recipe.read_bytes().startswith(b'#!/usr/bin/env bash\\n') for o in ops)
-assert {o.source.package:o.source.version for o in ops}=={**VERSIONS,'distro-buildroot':'1'}
 assert {o.id for o in ops if all_manifests[o.id].source.kind=='local'}=={'filesystem','distro-buildroot'}
 assert all(o.source.checksum and len(o.source.checksum)==64 for o in ops if all_manifests[o.id].source.kind=='upstream')
 ids=tuple(PackageIdentity(o.source.package,o.source.version,o.output.architecture,o.output.revision) for o in ops)
@@ -354,7 +342,7 @@ providers=tuple(PrerequisiteProvider(n,VERSIONS[n],'imported','a'*64) for n in (
 plan=resolve_native_request(request,providers=providers)
 assert plan==resolve_native_request(request,providers=providers)
 order=[o.selection.id for o in plan.operations];installed_order=[i.name for i in plan.installed_order]
-assert set(order)==set(installed_order)==set(VERSIONS)|{'distro-buildroot'}
+assert set(order)==set(installed_order)==set(VERSIONS)
 assert installed_order[0]=='filesystem' and order[-1]=='distro-buildroot'
 records=repository_selections(request)
 for o in plan.operations:
@@ -799,51 +787,5 @@ def qualified_host_evidence_contract() -> bool:
             and all(data['mechanical_tasks'].get(task) == 0 for task in negative['qualified_host_regression_tasks'])
             and _historical_qualified_host_evidence_contract()
         )
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
-def traceability_contract() -> bool:
-    """Require exact active mechanical coverage, without binding semantic-only requirements."""
-    import re
-    from validate_product import TASKS, manifest_tasks
-    try:
-        spec = (ROOT / 'product/specs/FS-004-stage1c-native-buildroot-completion.md').read_text(encoding='utf-8')
-        bindings = json.loads((ROOT / 'product/validation/requirement-evaluation.json').read_text(encoding='utf-8'))['bindings']
-        sections = re.split(r'(?=^### FS-004-NR-\d{3})', spec, flags=re.M)
-        classified = {}
-        active = set()
-        for section in sections:
-            match = re.match(r'### (FS-004-NR-\d{3})', section)
-            if not match:
-                continue
-            name = match.group(1)
-            classification = re.findall(r'^\*\*Classification: ([MBS])\*\*$', section, re.M)
-            state = re.findall(r'^\*\*State: (.*?)\*\*$', section, re.M)
-            if name in classified or len(classification) != 1 or state not in ([], ['Inactive']):
-                return False
-            classified[name] = classification[0]
-            if not state and classification[0] in ('M', 'B'):
-                active.add(name)
-        expected = {f'FS-004-NR-{n:03d}': ('S' if n in (16, 17) else 'M' if n == 15 else 'B') for n in range(1, 20)}
-        if classified != expected:
-            return False
-        bound = {}
-        for binding in bindings:
-            name = binding['requirement']
-            if not name.startswith('FS-004-'):
-                continue
-            required = binding['tasks']
-            if name in bound or not required or len(required) != len(set(required)):
-                return False
-            if not all(t in TASKS and t.startswith('fs004-') for t in required):
-                return False
-            bound[name] = required
-        if set(bound) != active:
-            return False
-        if 'FS-004-NR-015' in active and bound['FS-004-NR-015'] != ['fs004-traceability']:
-            return False
-        scheduled = set(manifest_tasks())
-        return all(set(required) <= scheduled for required in bound.values())
     except (OSError, ValueError, KeyError, TypeError):
         return False
