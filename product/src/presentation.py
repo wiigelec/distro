@@ -185,8 +185,11 @@ class Presenter:
     @contextmanager
     def check(self, label, required):
         """Report an existing check, without interpreting its result as authority."""
-        self.line(f"  Check: {label}")
-        self.line(f"  Required: {required}")
+        with self._lock:
+            self.line("")
+            self.line(_SUBSEPARATOR)
+            self.line(f"  Check: {label}")
+            self.line(f"  Required: {required}")
         with self.activity(label):
             try:
                 yield

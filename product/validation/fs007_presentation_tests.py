@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -49,6 +50,30 @@ class PresenterTests(unittest.TestCase):
         p = Presenter(output=out, diagnostic=err, clock=clock,
                       tty_interval=0.02, pipe_interval=0.04)
         return p, out, err
+
+    def test_check_separator_before_each_check(self):
+        p, out, err = self.make()
+        self.assertTrue(p.start("Build", "checks"))
+        with p.activity("qualify"):
+            with p.check("outer check", "outer criterion"):
+                p.observed("outer observation")
+                with p.check("nested check", "nested criterion"):
+                    p.observed("nested observation")
+            with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+                with p.check("failed check", "failure criterion"):
+                    raise RuntimeError("fixture failure")
+        self.assertEqual(p.finish("FAIL"), 1)
+        transcript = out.getvalue()
+        separator = "#" + "-" * 67 + "#"
+        for label, criterion in (("outer check", "outer criterion"),
+                                 ("nested check", "nested criterion"),
+                                 ("failed check", "failure criterion")):
+            self.assertIn(f"\n\n{separator}\n  Check: {label}\n  Required: {criterion}\n",
+                          transcript)
+        self.assertEqual(transcript.count(separator), 3)
+        self.assertIn("Observed: failed", transcript)
+        self.assertIn("PASS nested check", transcript)
+        self.assertIn("FAIL failed check", transcript)
 
     def test_nested_elapsed_and_single_owner(self):
         now = [0]
@@ -266,6 +291,35 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(build.main(argv + ["--operations", "/o"], presenter=p), 0)
             run.assert_called_once_with("a", Path("/w"), Path("/r"), Path("/out"),
                                         source_catalog=Path("/s"), operations=Path("/o"), presenter=p)
+
+    def test_direct_entries_leave_no_bytecode(self):
+        # Do not use -B or inherit a suppression setting here. A disposable
+        # copy protects the canonical read-only validation run if this fails.
+        with TemporaryDirectory(prefix="fs007-entry-") as tmp:
+            isolated = Path(tmp) / "product"
+            shutil.copytree(PRODUCT / "src", isolated / "src",
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+            (isolated / "scripts").mkdir()
+            env = os.environ.copy()
+            for key in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX",
+                        "PYTHONPATH", "DISTRO_NESTED_PRESENTATION"):
+                env.pop(key, None)
+            for script, args in (
+                ("build", ["cross-chroot", "--root", str(isolated / "missing"),
+                           "--cross-toolchain", str(isolated / "missing.tar.xz")]),
+                ("manage", ["verify", "--artifact", str(isolated / "missing.tar.xz")]),
+            ):
+                entry = isolated / "scripts" / script
+                shutil.copy2(PRODUCT / "scripts" / script, entry)
+                for argv, expected in ((["--help"], 0), (args, 1)):
+                    with self.subTest(script=script, args=argv):
+                        result = subprocess.run([sys.executable, str(entry), *argv],
+                                                cwd=isolated, env=env,
+                                                capture_output=True, timeout=10)
+                        self.assertEqual(result.returncode, expected, result.stderr)
+                        self.assertFalse(list(isolated.rglob("__pycache__")))
+                        self.assertFalse(list(isolated.rglob("*.pyc")))
+                        self.assertFalse(list(isolated.rglob("*.pyo")))
 
     def test_real_entry_help_invalid_and_closed_pipe(self):
         for script in ("build", "manage"):
