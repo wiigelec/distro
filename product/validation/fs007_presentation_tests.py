@@ -1,9 +1,10 @@
-"""Increment 2 focused tests; not yet registered in canonical Validation."""
+"""Required focused tests for shared presentation and CLI responsiveness."""
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -224,7 +225,14 @@ class DispatchTests(unittest.TestCase):
             with self.subTest(argv=argv):
                 out, err = Stream(), Stream()
                 presenter = Presenter(output=out, diagnostic=err)
-                with patch.object(cli, method, return_value=result) as call:
+                def invoke(*args, **options):
+                    # Observe the identifying record at the actual dispatch
+                    # boundary, not just in the completed transcript.
+                    heading = "BUILD" if cli is build else "MANAGE"
+                    self.assertTrue(out.getvalue().startswith(f"DISTRO {heading}: "))
+                    self.assertIn(" — START\n", out.getvalue())
+                    return result
+                with patch.object(cli, method, side_effect=invoke) as call:
                     status = cli.main(argv, presenter=presenter)
                 self.assertEqual(status, 0)
                 if cli is build or method != "verify":
@@ -356,15 +364,28 @@ raise SystemExit(cli.main(['create','--package','fixture','--build','/work'], pr
                 os.close(slave)
                 slave = None
                 data = b""
-                deadline = time.monotonic() + 2
+                deadline = time.monotonic() + 3
                 try:
-                    while data.count(b"RUN create") < 2:
+                    arrivals = []
+                    timers = []
+                    pattern = rb"\r  RUN create  (\d+:\d{2}:\d{2})"
+                    while len(arrivals) < 3:
                         remaining = deadline - time.monotonic()
                         self.assertGreater(remaining, 0)
                         ready, _, _ = select.select([master], [], [], remaining)
                         self.assertTrue(ready)
                         data += os.read(master, 4096)
+                        when = time.monotonic()
+                        matches = list(re.finditer(pattern, data))
+                        for match in matches[len(arrivals):]:
+                            arrivals.append(when)
+                            timers.append(match.group(1))
                     self.assertIsNone(proc.poll())
+                    # Verify individual redraw intervals at the real PTY,
+                    # not merely the presence of two RUN strings at exit.
+                    for previous, following in zip(arrivals, arrivals[1:]):
+                        self.assertLessEqual(following - previous, 1)
+                    self.assertGreater(timers[-1], timers[0])
                     self.assertIn(b"\r  RUN create", data)
                     proc.stdin.write(b"x")
                     proc.stdin.flush()

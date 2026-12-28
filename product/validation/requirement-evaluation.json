@@ -524,6 +524,129 @@
         "fs006-verification",
         "fs006-selection"
       ]
+    },
+    {
+      "requirement": "FS-007-NR-002",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-observation",
+        "fs006-cli"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-003",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-004",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-construction-log"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-005",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-006",
+      "tasks": [
+        "fs007-observation",
+        "fs005-host-qualification"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-007",
+      "tasks": [
+        "fs007-observation",
+        "fs006-discovery",
+        "fs006-verification",
+        "fs006-catalog",
+        "fs006-selection",
+        "fs006-handoff"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-008",
+      "tasks": [
+        "fs007-observation",
+        "fs007-construction-log",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-009",
+      "tasks": [
+        "fs007-construction-log",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-010",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-construction-log"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-011",
+      "tasks": [
+        "fs007-construction-log",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-012",
+      "tasks": [
+        "fs007-construction-log",
+        "fs007-workflow",
+        "fs004-production-dispatch"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-013",
+      "tasks": [
+        "fs007-observation",
+        "fs007-construction-log",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-014",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-construction-log",
+        "fs007-workflow"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-015",
+      "tasks": [
+        "fs007-presentation",
+        "fs007-observation",
+        "fs007-construction-log",
+        "fs007-workflow",
+        "fs006-cli",
+        "fs004-production-dispatch",
+        "fs004-shared-execution",
+        "fs004-manage-install",
+        "fs003-publication-integrity",
+        "fs002-publication-failure",
+        "fs005-construction-verification",
+        "product-mechanical-coverage"
+      ]
+    },
+    {
+      "requirement": "FS-007-NR-017",
+      "tasks": [
+        "product-mechanical-coverage"
+      ]
     }
   ]
 }
