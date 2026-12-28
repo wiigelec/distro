@@ -1,6 +1,8 @@
 """Read-only installed Arch package observations; never consult sync databases."""
 from __future__ import annotations
 
+from presentation import Presenter
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -64,33 +66,43 @@ def parse_installed_inventory(output: str) -> Mapping[str, InstalledPackage]:
     return MappingProxyType(found)
 
 
-def qualify_discovery_tools() -> None:
+def qualify_discovery_tools(*, presenter=None) -> None:
     """Qualify controlled discovery tools independently of ordinary Build."""
+    p = Presenter.silent() if presenter is None else presenter
     for command in ("pacman", "gpg", "gpgv"):
         program = Path("/usr/bin") / command
-        if not program.is_file() or not os.access(program, os.X_OK):
-            raise SelectionError("missing dynamic Bootstrap host tool: " + command)
+        with p.check(f"Discovery tool {command}", f"executable {program}; successful --version"):
+            if not program.is_file() or not os.access(program, os.X_OK):
+                raise SelectionError("missing dynamic Bootstrap host tool: " + command)
+            p.observed(program)
+            try:
+                completed = subprocess.run([str(program), "--version"], check=True, capture_output=True,
+                                           timeout=10, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+                                           stdin=subprocess.DEVNULL)
+                if p.enabled:
+                    banner = completed.stdout.decode("utf-8", errors="replace").splitlines()
+                    p.observed(banner[0] if banner else "successful --version; no stdout banner")
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise SelectionError("unable to qualify dynamic Bootstrap host tool: " + command) from exc
+
+
+def read_installed_inventory(*, presenter=None) -> Mapping[str, InstalledPackage]:
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Installed Arch inventory", "/usr/bin/pacman -Q; valid local installed package records"):
         try:
-            subprocess.run([str(program), "--version"], check=True, capture_output=True,
-                           timeout=10, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-                           stdin=subprocess.DEVNULL)
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise SelectionError("unable to qualify dynamic Bootstrap host tool: " + command) from exc
-
-
-def read_installed_inventory() -> Mapping[str, InstalledPackage]:
-    try:
-        completed = subprocess.run(
-            ["/usr/bin/pacman", "-Q"],
-            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=30, check=True,
-        )
-        if len(completed.stdout) > _MAX_OUTPUT:
-            raise SelectionError("oversized installed package inventory")
-        return parse_installed_inventory(completed.stdout.decode("ascii"))
-    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
-        raise SelectionError("unable to observe installed Arch package database") from exc
+            completed = subprocess.run(
+                ["/usr/bin/pacman", "-Q"],
+                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=30, check=True,
+            )
+            if len(completed.stdout) > _MAX_OUTPUT:
+                raise SelectionError("oversized installed package inventory")
+            inventory = parse_installed_inventory(completed.stdout.decode("ascii"))
+            p.observed(f"{len(inventory)} installed package records")
+            return inventory
+        except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+            raise SelectionError("unable to observe installed Arch package database") from exc
 
 
 @dataclass(frozen=True)
@@ -99,8 +111,15 @@ class ReleaseObservation:
     upstream_version: str
 
 
-def resolve_release(policy: DiscoveryPolicy, inventory: Mapping[str, InstalledPackage]) -> ReleaseObservation:
-    installed = inventory.get(policy.host_package)
-    if installed is None or installed.name != policy.host_package:
-        raise SelectionError(f"missing required installed counterpart: {policy.host_package}")
-    return ReleaseObservation(installed, policy.normalize(installed.pkgver))
+def resolve_release(policy: DiscoveryPolicy, inventory: Mapping[str, InstalledPackage], *, presenter=None) -> ReleaseObservation:
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check(f"Installed counterpart {policy.host_package}", "one configured release correspondence"):
+        for rule in policy.normalization:
+            p.line(f"  Correspondence: {rule.pattern} -> {rule.release}")
+        installed = inventory.get(policy.host_package)
+        if installed is None or installed.name != policy.host_package:
+            raise SelectionError(f"missing required installed counterpart: {policy.host_package}")
+        p.observed(f"{installed.name} {installed.full_version}; pkgver {installed.pkgver}")
+        release = policy.normalize(installed.pkgver)
+        p.observed(f"upstream release {release}")
+        return ReleaseObservation(installed, release)

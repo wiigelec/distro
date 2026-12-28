@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import subprocess
 
-from presentation import Presenter
+from presentation import Presenter, presentation_options
 
 
 def build_package(*args, **kwargs):
@@ -15,34 +15,34 @@ def build_package(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
-def qualify_host():
+def qualify_host(**options):
     from build.host_requirements import qualify_host as execute
-    return execute()
+    return execute(**options)
 
 
-def probe_bubblewrap(qualified):
+def probe_bubblewrap(qualified, **options):
     from build.host_sandbox import probe_bubblewrap as execute
-    return execute(qualified)
+    return execute(qualified, **options)
 
 
-def run_stage(root: Path, *, certificates: Path | None = None):
+def run_stage(root: Path, *, certificates: Path | None = None, **options):
     from build.bootstrap.cross_toolchain import run_stage as execute
-    return execute(root, certificates=certificates)
+    return execute(root, certificates=certificates, **options)
 
 
-def preflight_bootstrap(capabilities):
+def preflight_bootstrap(capabilities, **options):
     from build.bootstrap.selection import preflight_bootstrap
-    return preflight_bootstrap(capabilities)
+    return preflight_bootstrap(capabilities, **options)
 
 
-def prepare_stage(root: Path, archive: Path):
+def prepare_stage(root: Path, archive: Path, **options):
     from build.bootstrap.cross_chroot import prepare_stage as execute
-    return execute(root, archive)
+    return execute(root, archive, **options)
 
 
-def run_package_production(root: Path, archive: Path, publication: Path):
+def run_package_production(root: Path, archive: Path, publication: Path, **options):
     from build.native_production import run_package_production as execute
-    return execute(root, archive, publication)
+    return execute(root, archive, publication, **options)
 
 
 def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -> int:
@@ -98,40 +98,54 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
                                         for key, label in labels)):
         return 1
     facts = []
+    pending_preflight = []
+    options = presentation_options(presenter)
     error_label = f"build --package {args.package}" if args.operation == "package" else args.operation
     try:
         # Legacy domain output is still direct; only append-only enclosing
         # activity records until the corresponding boundaries are instrumented.
         if args.operation == "cross-toolchain" and args.check_host:
-            p.section(1, "HOST PREFLIGHT", total=1)
-            with p.activity("Host preflight", redraw=False):
-                if sys.platform != "linux":
-                    raise RuntimeError("Cross-toolchain construction requires a Linux host")
-                qualified = qualify_host()
-                preflight_bootstrap(qualified.capabilities)
-                probe_bubblewrap(qualified)
+            pending_preflight.extend(("Bootstrap discovery preflight", "Isolation preflight"))
+            facts.extend(("NOT RUN: source acquisition and upstream archive verification",
+                          "NOT RUN: construction"))
+            p.section(1, "HOST PREFLIGHT", total=3)
+            with p.activity("Host qualification"):
+                with p.check("Execution platform", "Linux"):
+                    p.observed(sys.platform)
+                    if sys.platform != "linux":
+                        raise RuntimeError("Cross-toolchain construction requires a Linux host")
+                qualified = qualify_host(**options)
+            pending_preflight.pop(0)
+            p.section(2, "BOOTSTRAP DISCOVERY PREFLIGHT", total=3)
+            with p.activity("Read-only discovery preflight"):
+                preflight_bootstrap(qualified.capabilities, **options)
+            pending_preflight.pop(0)
+            p.section(3, "ISOLATION PREFLIGHT", total=3)
+            with p.activity("Isolation preflight"):
+                probe_bubblewrap(qualified, **options)
         else:
             p.section(1, "CONSTRUCTION", total=1)
             with p.activity(operation, redraw=False):
                 if args.operation == "package":
-                    options = {} if presenter is None else {"presenter": p}
                     if args.source_catalog is not None:
                         options.update(source_catalog=args.source_catalog, operations=args.operations)
                     build_package(args.package, args.root, args.repo, args.publish, **options)
                 elif args.operation == "distro-buildroot":
-                    run_package_production(args.root, args.cross_chroot, args.publish)
+                    run_package_production(args.root, args.cross_chroot, args.publish, **options)
                 elif args.operation == "cross-chroot":
-                    result = prepare_stage(args.root, args.cross_toolchain)
+                    result = prepare_stage(args.root, args.cross_toolchain, **options)
                     if isinstance(result, Path):
                         facts.append(f"Published handoff: {result}")
                 else:
-                    result = run_stage(args.root, certificates=args.certificates)
+                    result = run_stage(args.root, certificates=args.certificates, **options)
                     if isinstance(result, Path):
                         facts.append(f"Published handoff: {result}")
         return p.finish("PASS", facts=facts)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        facts.extend(f"NOT RUN: {item}" for item in pending_preflight)
         return p.finish("FAIL", error=f"FAIL {error_label}: {exc}", facts=facts)
     except KeyboardInterrupt:
+        facts.extend(f"NOT RUN: {item}" for item in pending_preflight)
         p.finish("FAIL", error=f"FAIL {error_label}: interrupted", facts=facts)
         raise
 

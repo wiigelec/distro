@@ -147,6 +147,21 @@ class Presenter:
         suffix = "" if seconds is None else f" ({elapsed(seconds)})"
         self.line(f"  {status} {label}{suffix}")
 
+    @contextmanager
+    def check(self, label, required):
+        """Report an existing check, without interpreting its result as authority."""
+        self.line(f"  Check: {label}")
+        self.line(f"  Required: {required}")
+        with self.activity(label):
+            try:
+                yield
+            except Exception as exc:
+                self.line(f"  Observed: failed — {exc}")
+                raise
+
+    def observed(self, value):
+        self.line(f"  Observed: {value}")
+
     def _refresh(self):
         if not self._activities or self.failure:
             return
@@ -285,3 +300,16 @@ class Presenter:
             except (OSError, ValueError, AttributeError):
                 pass
         return code
+
+
+def presentation_options(presenter):
+    """Pass explicit contexts only; preserve legacy non-CLI call shape."""
+    return {} if presenter is None else {"presenter": presenter}
+
+
+def legacy_line(presenter, value):
+    """Route retained coordinator prose while its section mapping is migrated."""
+    if presenter is None:
+        print(value, flush=True)
+    else:
+        presenter.line(value)

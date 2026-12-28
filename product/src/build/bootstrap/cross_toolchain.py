@@ -1,6 +1,8 @@
 """Cross-toolchain Bootstrap construction and verified artifact handoff."""
 from __future__ import annotations
 
+from presentation import presentation_options, legacy_line
+
 import hashlib
 import json
 from pathlib import Path
@@ -29,7 +31,7 @@ STAGE = Path(__file__).resolve().parent / "cross-toolchain"
 PACKAGES = Path(__file__).resolve().parents[1] / "packages"
 
 
-def stage_selection(host_tools: frozenset[str], *, frozen):
+def stage_selection(host_tools: frozenset[str], *, frozen, presenter=None):
     """Resolve the explicit Stage 1A request, preserving its maintained recipe contracts."""
     manifests = frozen.configuration.manifests
     operations = frozen.operations['1A']
@@ -42,7 +44,7 @@ def stage_selection(host_tools: frozenset[str], *, frozen):
             if op.source.package != 'gcc' or {s.name for s in op.supplements} != {'gmp','mpfr','mpc'}:
                 raise SelectionError('GCC pass 1 requires pinned GMP/MPFR/MPC')
     return manifests, resolve_selection(operations, manifests, ordering='prescribed',
-                                        host_tools=host_tools)
+                                        host_tools=host_tools, **presentation_options(presenter))
 
 
 def _validate_candidate_archive(archive: Path) -> None:
@@ -108,7 +110,7 @@ def _validate_candidate_archive(archive: Path) -> None:
 
 
 def publish_archive(root: Path, installed: Path, *, target: str, steps,
-                    host_triplet: str, started: float, frozen_selection: dict) -> Path:
+                    host_triplet: str, started: float, frozen_selection: dict, presenter=None) -> Path:
     """Publish only a candidate that works after extraction in an isolated workspace."""
     artifacts = root / "artifacts"
     if artifacts.is_symlink():
@@ -126,7 +128,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
         subprocess.run(["tar", "--format=posix", "-cJf", str(candidate),
                         "-C", str(installed), "."], check=True, env={"PATH": os.defpath})
         _validate_candidate_archive(candidate)
-        print("[cross-toolchain] Candidate archive created; verifying relocation", flush=True)
+        legacy_line(presenter, "[cross-toolchain] Candidate archive created; verifying relocation")
         # This independent host workspace is NOT mounted when the restored toolchain
         # executes. The original build/root filesystem is also NOT mounted.
         with tempfile.TemporaryDirectory(prefix="distro-cross-relocated-") as tmp:
@@ -161,7 +163,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
             final_metadata.unlink(missing_ok=True)
             final.unlink(missing_ok=True)
             raise
-    print(f"[cross-toolchain] Published {final}", flush=True)
+    legacy_line(presenter, f"[cross-toolchain] Published {final}")
     return final
 
 
@@ -176,20 +178,21 @@ def _qualify_certificate_store(certificates: Path, *, create: bool) -> None:
         raise SelectionError("certificate store must be user-owned and not group/world-writable")
 
 
-def run_stage(root: Path, *, certificates: Path | None = None):
+def run_stage(root: Path, *, certificates: Path | None = None, presenter=None):
     """Construct and verify a relocatable cross-toolchain archive."""
     if sys.platform != "linux":
         raise RuntimeError("Cross-toolchain construction requires a Linux host")
+    options = presentation_options(presenter)
     started = time.monotonic()
-    print("[cross-toolchain] Selecting package definitions", flush=True)
+    legacy_line(presenter, "[cross-toolchain] Selecting package definitions")
     # Qualify host binaries before probing sandbox or altering workspace.
-    print("[cross-toolchain] Host qualification", flush=True)
-    qualified = qualify_host()
-    print("[cross-toolchain] Sandbox preflight", flush=True)
-    probe_bubblewrap(qualified)
-    print("[cross-toolchain] Preflight complete", flush=True)
+    legacy_line(presenter, "[cross-toolchain] Host qualification")
+    qualified = qualify_host(**options)
+    legacy_line(presenter, "[cross-toolchain] Sandbox preflight")
+    probe_bubblewrap(qualified, **options)
+    legacy_line(presenter, "[cross-toolchain] Preflight complete")
     jobs = _host_jobs()
-    print(f"[cross-toolchain] Parallel compilation: nproc={jobs} (make -j{jobs})", flush=True)
+    legacy_line(presenter, f"[cross-toolchain] Parallel compilation: nproc={jobs} (make -j{jobs})")
     root = Path(root).absolute()
     if root.is_symlink() or not root.is_dir():
         raise SelectionError("workspace must be an existing real directory")
@@ -214,30 +217,30 @@ def run_stage(root: Path, *, certificates: Path | None = None):
     identity = repository_revision()
     if identity["working_tree_clean"] is not True:
         raise SelectionError("dynamic Bootstrap requires a clean source revision")
-    qualify_discovery_tools()
+    qualify_discovery_tools(**options)
     _qualify_certificate_store(certificates, create=default_store)
     build.mkdir()
     installed.mkdir()
     cache = build / "sources"
     cache.mkdir()
     inputs = resolve_bootstrap_inputs(repository, identity["revision"], cache=cache,
-                                      certificates=certificates)
-    frozen_record = freeze_bootstrap_selection(inputs, repository)
-    frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"])
-    _, selection = stage_selection(qualified.capabilities, frozen=frozen)
+                                      certificates=certificates, **options)
+    frozen_record = freeze_bootstrap_selection(inputs, repository, **options)
+    frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"], **options)
+    _, selection = stage_selection(qualified.capabilities, frozen=frozen, **options)
     steps = tuple(upstream_step(op.selection) for op in selection.operations)
     def verify_completed() -> None:
-        print("[cross-toolchain] Functional verification", flush=True)
+        legacy_line(presenter, "[cross-toolchain] Functional verification")
         verify_cross_toolchain(build, installed, target=TARGET)
 
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'fresh', 'shared-root', 'archive',
                                   qualified_host=qualified,
-                                  verify_host_output=verify_completed))
-    print(f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)", flush=True)
-    print("[cross-toolchain] Archiving and relocation verification", flush=True)
+                                  verify_host_output=verify_completed, presenter=presenter))
+    legacy_line(presenter, f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)")
+    legacy_line(presenter, "[cross-toolchain] Archiving and relocation verification")
     published = publish_archive(root, installed, target=TARGET, steps=steps,
                                 host_triplet=qualified.host_triplet, started=started,
-                                frozen_selection=frozen_record)
-    print(f"[cross-toolchain] Construction complete ({time.monotonic() - started:.1f}s): {published}", flush=True)
+                                frozen_selection=frozen_record, **options)
+    legacy_line(presenter, f"[cross-toolchain] Construction complete ({time.monotonic() - started:.1f}s): {published}")
     return published

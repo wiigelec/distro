@@ -5,6 +5,8 @@ may become a complete cross-chroot handoff. The completion marker is metadata.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -32,12 +34,15 @@ def _sources(steps):
     } for step in steps]
 
 
-def validate_cross_chroot_handoff(archive: Path, metadata: dict) -> None:
+def validate_cross_chroot_handoff(archive: Path, metadata: dict, *, presenter=None) -> None:
     """Reject a partial, foreign, corrupted or nonverified cross-chroot handoff."""
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 2:
-        raise SelectionError("invalid cross-chroot handoff schema")
-    validate_stage_selection(metadata, "1B")
-    _validate_archive_contract(archive, metadata)
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Handoff archive verification", f"{archive}; metadata identity, frozen selection and archive integrity"):
+        if not isinstance(metadata, dict) or metadata.get("schema_version") != 2:
+            raise SelectionError("invalid cross-chroot handoff schema")
+        validate_stage_selection(metadata, "1B", **presentation_options(presenter))
+        _validate_archive_contract(archive, metadata)
+        p.observed(f"verified archive {archive}; SHA-256 {metadata['artifact']['sha256']}")
 
 
 def _validate_archive_contract(archive: Path, metadata: dict) -> None:

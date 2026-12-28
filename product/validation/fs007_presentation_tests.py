@@ -226,7 +226,7 @@ class DispatchTests(unittest.TestCase):
                 with patch.object(cli, method, return_value=result) as call:
                     status = cli.main(argv, presenter=presenter)
                 self.assertEqual(status, 0)
-                if method == "build_package":
+                if cli is build:
                     kwargs["presenter"] = presenter
                 call.assert_called_once_with(*args, **kwargs)
                 self.assertIn(" — START\n", out.getvalue())
@@ -236,10 +236,11 @@ class DispatchTests(unittest.TestCase):
         with patch.object(build.sys, "platform", "linux"), patch.object(build, "qualify_host") as qualify, \
                 patch.object(build, "preflight_bootstrap") as preflight, patch.object(build, "probe_bubblewrap") as probe, \
                 patch.object(build, "run_stage") as run:
-            self.assertEqual(build.main(["cross-toolchain", "--check-host"],
-                                         presenter=Presenter(output=out, diagnostic=err)), 0)
-            preflight.assert_called_once_with(qualify.return_value.capabilities)
-            probe.assert_called_once_with(qualify.return_value)
+            presenter = Presenter(output=out, diagnostic=err)
+            self.assertEqual(build.main(["cross-toolchain", "--check-host"], presenter=presenter), 0)
+            qualify.assert_called_once_with(presenter=presenter)
+            preflight.assert_called_once_with(qualify.return_value.capabilities, presenter=presenter)
+            probe.assert_called_once_with(qualify.return_value, presenter=presenter)
             run.assert_not_called()
         self.assertIn("HOST PREFLIGHT", out.getvalue())
 

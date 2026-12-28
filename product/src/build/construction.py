@@ -7,6 +7,8 @@ Native outputs use Manage and independently verify the provider and staged paylo
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options, legacy_line
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -39,6 +41,7 @@ class ConstructionRequest:
     # Maintained coordinator capability, bound to the selected verification inputs.
     # Never supplied by user configuration or interpreted as a verification result.
     verify_host_output: Callable[[], None] | None = None
+    presenter: Presenter | None = None
 
 
 @dataclass(frozen=True)
@@ -186,7 +189,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         op = resolved.selection
         started = time.monotonic()
         prefix = f'[build] [{index}/{len(request.selection.operations)}] {op.id} ({op.source.package} {op.source.version})'
-        print(f'{prefix}: Preparing verified sources', flush=True)
+        legacy_line(request.presenter, f'{prefix}: Preparing verified sources')
         artifact = None
         try:
             if native:
@@ -198,7 +201,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                         verified_publication_records(context.publication),
                         {op.source.package: wanted[op.source.package]}, require_all=True)
                     artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
-                    print(f'{prefix}: Reusing Manage-verified publication', flush=True)
+                    legacy_line(request.presenter, f'{prefix}: Reusing Manage-verified publication')
                     completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
                                                         None, None, artifact, True))
                     continue
@@ -211,8 +214,9 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             if resolved.manifest.source.kind == 'local':
                 source, work = prepare_local(resolved, build)
             else:
-                source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache)
-            print(f"{prefix}: Source ready; Starting recipe", flush=True)
+                source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache,
+                                            **presentation_options(request.presenter))
+            legacy_line(request.presenter, f"{prefix}: Source ready; Starting recipe")
             if native:
                 exchange = exchange_root / op.id
                 exchange.mkdir(exist_ok=False)
@@ -229,9 +233,9 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                            target=request.target, jobs=request.jobs,
                            qualified=request.qualified_host)
         except Exception as exc:
-            print(f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}", flush=True)
+            legacy_line(request.presenter, f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}")
             raise RuntimeError(f'{op.id} failed: {exc}') from exc
-        print(f"{prefix}: Operation complete ({time.monotonic()-started:.1f}s)", flush=True)
+        legacy_line(request.presenter, f"{prefix}: Operation complete ({time.monotonic()-started:.1f}s)")
         completed.append(CompletedOperation(op.id, op.source.package, op.source.version, source, work, artifact))
     if not native:
         # A failed required functional check propagates before handoff publication.

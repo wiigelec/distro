@@ -7,6 +7,8 @@ resolve dependencies, or publish a completed Bootstrap handoff.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import hashlib
@@ -110,35 +112,48 @@ def _certificate(source: Source, certificates: Path, work: Path):
     return material, records
 
 
-def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Path, certificates: Path):
+def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Path, certificates: Path, *, presenter=None):
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
     version = observation.upstream_version
     url = source.archive_url(version)
     with tempfile.TemporaryDirectory(prefix='.catalog-source-', dir=cache) as tmp:
         work = Path(tmp)
         key_material, records = None, ()
         if source.discovery.verification.method == 'openpgp':
-            key_material, records = _certificate(source, certificates, work)
+            with p.check("Certificate acquisition", f"authorized primary {source.discovery.verification.primary_fingerprint}; store {certificates}"):
+                key_material, records = _certificate(source, certificates, work)
+                p.observed(f"merged certificate retained; {len(records)} acquisition records")
         archive = work / 'verified-archive'
         result = verify_upstream(url, version, source.discovery.verification,
-                                 archive, key_material=key_material)
+                                 archive, key_material=key_material, **options)
         if (result.version != version or result.archive_url != url
                 or not _DIGEST.fullmatch(result.sha256) or result.sha256 != result.sha256.lower()
-                or not archive.is_file() or archive.is_symlink()
-                or _file_sha256(archive) != result.sha256):
+                or not archive.is_file() or archive.is_symlink()):
+            raise SelectionError('verified archive identity mismatch')
+        actual = _file_sha256(archive)
+        p.observed(f"staged archive SHA-256 {actual}; expected {result.sha256}")
+        if actual != result.sha256:
             raise SelectionError('verified archive identity mismatch')
         destination = cache / (result.sha256 + '.tar.xz')
         if destination.exists() or destination.is_symlink():
-            if destination.is_symlink() or not destination.is_file() or _file_sha256(destination) != result.sha256:
+            if destination.is_symlink() or not destination.is_file():
                 raise SelectionError('conflicting verified source cache entry')
+            actual = _file_sha256(destination)
+            p.observed(f"existing cache {destination}; SHA-256 {actual}")
+            if actual != result.sha256:
+                raise SelectionError('conflicting verified source cache entry')
+            p.observed(f"matching existing cache bytes: {destination}; SHA-256 {result.sha256}")
         else:
             archive.replace(destination)
+            p.observed(f"newly verified cache bytes: {destination}; SHA-256 {result.sha256}")
         return UpstreamProvenance(observation, result, records)
 
 
 def resolve_catalog(requests: Iterable[SourceRequirement], manifests: Mapping[str, Manifest],
                     inventory: Mapping[str, InstalledPackage], *, local_versions: Mapping[str, str],
                     repository: Path, revision: str, cache: Path,
-                    certificates: Path) -> ResolvedBootstrapCatalog:
+                    certificates: Path, presenter=None) -> ResolvedBootstrapCatalog:
     """Return the shared exact catalog only after complete source verification.
 
     All configured correspondence and authorization gates are evaluated before
@@ -148,6 +163,8 @@ def resolve_catalog(requests: Iterable[SourceRequirement], manifests: Mapping[st
     An incomplete call returns no catalog, although independently verified
     cache bytes and refreshed certificates may remain available.
     """
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
     cache, certificates = _directory(cache), _directory(certificates)
     if cache == certificates or cache.is_relative_to(certificates) or certificates.is_relative_to(cache):
         raise SelectionError('certificate store must be separate from source cache')
@@ -163,8 +180,12 @@ def resolve_catalog(requests: Iterable[SourceRequirement], manifests: Mapping[st
         if name in local_names:
             if manifest.supplements:
                 raise SelectionError('local source cannot have upstream supplements')
-            evidence = verify_local_source(manifest.source, repository, revision)
-            version = local_versions[name]
+            with p.check(f"Local source {name}", f"committed source at {revision}"):
+                evidence = verify_local_source(manifest.source, repository, revision)
+                version = local_versions[name]
+                p.observed(f"Distro-owned version {version}; {len(evidence)} verified paths")
+                for path, digest in sorted(evidence.items()):
+                    p.observed(f"{path}; SHA-256 {digest}")
             sources[name] = SourcePin(name, version, None)
             local[name] = LocalProvenance(version, revision, tuple(sorted(evidence.items())))
             continue
@@ -172,17 +193,21 @@ def resolve_catalog(requests: Iterable[SourceRequirement], manifests: Mapping[st
         entries.extend((name + '.' + supplement, manifest.supplements[supplement], supplement)
                        for supplement in sorted(chosen[name]))
         for ref, source, supplement in entries:
-            policy = source.discovery
-            if source.kind != 'upstream' or source.verification != 'sha256' or policy is None or policy.verification is None:
-                raise SelectionError('missing configured source discovery or verification: ' + ref)
-            if policy.verification.authorization_pending:
-                raise SelectionError('signer authorization pending review: ' + ref)
-            observation = resolve_release(policy, inventory)
-            # Validate resolved archive identity before any network activity.
-            source.archive_url(observation.upstream_version)
-            pending[ref] = (name, supplement, source, observation)
+            with p.check(f"Source policy {ref}", "enabled discovery and verification; exact archive identity"):
+                policy = source.discovery
+                if source.kind != 'upstream' or source.verification != 'sha256' or policy is None or policy.verification is None:
+                    raise SelectionError('missing configured source discovery or verification: ' + ref)
+                if policy.verification.authorization_pending:
+                    raise SelectionError('signer authorization pending review: ' + ref)
+                p.observed(f"enabled {policy.verification.method}; counterpart {policy.host_package}")
+                observation = resolve_release(policy, inventory, **options)
+                # Validate resolved archive identity before any network activity.
+                url = source.archive_url(observation.upstream_version)
+                p.observed(f"{ref} {observation.upstream_version}: {url}")
+                pending[ref] = (name, supplement, source, observation)
     for ref, (name, supplement, source, observation) in pending.items():
-        evidence = _resolve_upstream(source, observation, cache, certificates)
+        with p.check(f"Acquire and verify {ref} {observation.upstream_version}", f"configured upstream evidence; cache {cache}"):
+            evidence = _resolve_upstream(source, observation, cache, certificates, **options)
         version, checksum = observation.upstream_version, evidence.verification.sha256
         upstream[ref] = evidence
         if supplement is None:

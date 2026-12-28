@@ -1,6 +1,8 @@
 """Ordered direct cross-chroot construction and independent verification."""
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options, legacy_line
+
 from pathlib import Path
 import json
 import os
@@ -298,7 +300,7 @@ def verify_native_binutils_structure(root: Path) -> None:
 
 
 def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
-                         *, parent_metadata: dict, qualified: HostQualification) -> Path:
+                         *, parent_metadata: dict, qualified: HostQualification, presenter=None) -> Path:
     """Construct the temporary filesystem directly, then verify and publish it."""
     workspace = Path(workspace).absolute()
     if workspace.is_symlink() or not workspace.is_dir() or workspace.resolve() != workspace:
@@ -316,22 +318,22 @@ def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
     cache = build / "sources"
     cache.mkdir(exist_ok=False)
     jobs = _host_jobs()
-    print(f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}", flush=True)
+    legacy_line(presenter, f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}")
     verification = workspace / "verification"
 
     def verify_completed() -> None:
         verification.mkdir()
-        print("[cross-chroot] Verifying completed native tools", flush=True)
+        legacy_line(presenter, "[cross-chroot] Verifying completed native tools")
         verify_native_binutils_structure(installed)
         verify_native_root(installed, verification, python_version=python_version)
 
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'imported', 'shared-root', 'archive',
                                   qualified_host=qualified,
-                                  verify_host_output=verify_completed))
-    print("[cross-chroot] Verifying independent archive restoration", flush=True)
+                                  verify_host_output=verify_completed, presenter=presenter))
+    legacy_line(presenter, "[cross-chroot] Verifying independent archive restoration")
     verify_native_relocation(installed, verification, python_version=python_version)
     from build.bootstrap.cross_chroot_handoff import publish_cross_chroot
     result = publish_cross_chroot(workspace, verification, installed, steps, parent_metadata)
-    print(f"[cross-chroot] Verified handoff published: {result}", flush=True)
+    legacy_line(presenter, f"[cross-chroot] Verified handoff published: {result}")
     return result

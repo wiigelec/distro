@@ -6,6 +6,8 @@ provider. Collection completion is the responsibility of the bootstrap controlle
 """
 from __future__ import annotations
 
+from presentation import presentation_options
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,7 +33,7 @@ def _real_empty(path: Path) -> Path:
     return path
 
 
-def prepare_collection(workspace: Path, archive: Path, repository: Path, revision: str) -> CollectionPlan:
+def prepare_collection(workspace: Path, archive: Path, repository: Path, revision: str, *, presenter=None) -> CollectionPlan:
     """Restore verified cross-chroot and resolve all selected package relationships.
 
     Source/recipe authority is checked against the immutable Git revision.
@@ -40,9 +42,9 @@ def prepare_collection(workspace: Path, archive: Path, repository: Path, revisio
     workspace = _real_empty(workspace)
     provider = workspace / 'bootstrap-root'
     provider.mkdir()
-    restore_cross_chroot(archive, provider)
+    restore_cross_chroot(archive, provider, **presentation_options(presenter))
     evidence, selection = plan_native_packages_from_handoff(
-        repository, revision, archive=archive, restored_root=provider)
+        repository, revision, archive=archive, restored_root=provider, **presentation_options(presenter))
     if not selection.operations or len({o.selection.id for o in selection.operations}) != len(selection.operations):
         raise SelectionError('empty or duplicate native payload selection')
     return CollectionPlan(evidence.archive_sha256, selection, provider, evidence.frozen)

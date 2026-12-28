@@ -4,6 +4,8 @@ Inputs are explicit. A provider record describes caller-authenticated evidence,
 not proof that the provider was authenticated. Never construct these from YAML.
 """
 from __future__ import annotations
+
+from presentation import Presenter
 from dataclasses import dataclass
 from collections.abc import Mapping
 from build.configuration import OperationSelection
@@ -107,7 +109,7 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
                       providers: tuple[PrerequisiteProvider, ...] = (),
                       host_tools: frozenset[str] = frozenset(),
                       identities: tuple[PackageIdentity, ...] = (),
-                      after: Mapping[str, tuple[str, ...]] | None = None) -> ResolvedSelection:
+                      after: Mapping[str, tuple[str, ...]] | None = None, presenter=None) -> ResolvedSelection:
     """Resolve exactly the selected operations, never expand the construction set.
 
     Prescribed order uses prior operations; dependency order prefers explicitly
@@ -116,96 +118,108 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
     not additional package dependency declarations. Native installed identities
     are independently selected, never inferred from imported capabilities.
     """
-    if ordering not in ('prescribed', 'dependency') or not operations:
-        raise SelectionError('unsupported ordering or empty construction selection')
-    native = ordering == 'dependency'
-    if (native and host_tools) or (not native and identities):
-        raise SelectionError('incompatible execution selection inputs')
-    if any(not _name(name) for name in host_tools):
-        raise SelectionError('invalid qualified host capability')
-    by_id, by_name, versions = {}, {}, {}
-    for op in operations:
-        name, version = op.source.package, op.source.version
-        if (not _name(op.id) or op.id in by_id or name not in manifests
-                or not _version(version) or (op.output is not None) != native):
-            raise SelectionError('invalid or duplicate construction operation')
-        if name in versions and versions[name] != version:
-            raise SelectionError('conflicting selected package versions')
-        versions[name] = version
-        by_id[op.id] = op
-        by_name.setdefault(name, []).append(op.id)
-    if native and any(len(ids) != 1 for ids in by_name.values()):
-        raise SelectionError('ambiguous publishable construction provider')
-    installed_order, installed_relationships = resolve_installed_graph(identities, manifests)
-    exact = {identity.name: identity for identity in installed_order}
-    if native:
+    reporter = Presenter.silent() if presenter is None else presenter
+    with reporter.check("Exact operation selection", f"{ordering} ordering; selected identities and qualified prerequisite providers"):
+        if ordering not in ('prescribed', 'dependency') or not operations:
+            raise SelectionError('unsupported ordering or empty construction selection')
+        native = ordering == 'dependency'
+        if (native and host_tools) or (not native and identities):
+            raise SelectionError('incompatible execution selection inputs')
+        if any(not _name(name) for name in host_tools):
+            raise SelectionError('invalid qualified host capability')
+        by_id, by_name, versions = {}, {}, {}
+        for op in operations:
+            name, version = op.source.package, op.source.version
+            if (not _name(op.id) or op.id in by_id or name not in manifests
+                    or not _version(version) or (op.output is not None) != native):
+                raise SelectionError('invalid or duplicate construction operation')
+            if name in versions and versions[name] != version:
+                raise SelectionError('conflicting selected package versions')
+            versions[name] = version
+            by_id[op.id] = op
+            by_name.setdefault(name, []).append(op.id)
+        if native and any(len(ids) != 1 for ids in by_name.values()):
+            raise SelectionError('ambiguous publishable construction provider')
+        installed_order, installed_relationships = resolve_installed_graph(identities, manifests)
+        exact = {identity.name: identity for identity in installed_order}
+        if native:
+            for op in operations:
+                name = op.source.package
+                expected = PackageIdentity(name, op.source.version, op.output.architecture, op.output.revision)
+                if exact.get(name) != expected:
+                    raise SelectionError('construction output differs from selected installed identity')
+        external = {}
+        for p in providers:
+            if (not _name(p.name) or p.name not in manifests or not _version(p.version)
+                    or not isinstance(p.evidence, str) or not p.evidence
+                    or p.name in external or p.origin not in ('imported', 'installed')):
+                raise SelectionError('invalid or ambiguous prerequisite provider')
+            if p.origin == 'installed':
+                if not native or not _identity_valid(p.identity, manifests) or p.identity != exact.get(p.name) or p.identity.version != p.version:
+                    raise SelectionError('installed provider differs from exact selected identity')
+            elif p.identity is not None:
+                raise SelectionError('imported capability cannot establish installed identity')
+            if p.name in versions and versions[p.name] != p.version:
+                raise SelectionError('selected/provider version conflict')
+            if p.name in exact and exact[p.name].version != p.version:
+                raise SelectionError('identity/provider version conflict')
+            external[p.name] = p
+        graph = {sid: set() for sid in by_id}
+        if after is not None:
+            for sid, deps in after.items():
+                if sid not in graph or any(dep not in graph or dep == sid for dep in deps):
+                    raise SelectionError('invalid explicit operation ordering constraint')
+                graph[sid].update(deps)
+        resolved = {}
+        prior = {}
         for op in operations:
             name = op.source.package
-            expected = PackageIdentity(name, op.source.version, op.output.architecture, op.output.revision)
-            if exact.get(name) != expected:
-                raise SelectionError('construction output differs from selected installed identity')
-    external = {}
-    for p in providers:
-        if (not _name(p.name) or p.name not in manifests or not _version(p.version)
-                or not isinstance(p.evidence, str) or not p.evidence
-                or p.name in external or p.origin not in ('imported', 'installed')):
-            raise SelectionError('invalid or ambiguous prerequisite provider')
-        if p.origin == 'installed':
-            if not native or not _identity_valid(p.identity, manifests) or p.identity != exact.get(p.name) or p.identity.version != p.version:
-                raise SelectionError('installed provider differs from exact selected identity')
-        elif p.identity is not None:
-            raise SelectionError('imported capability cannot establish installed identity')
-        if p.name in versions and versions[p.name] != p.version:
-            raise SelectionError('selected/provider version conflict')
-        if p.name in exact and exact[p.name].version != p.version:
-            raise SelectionError('identity/provider version conflict')
-        external[p.name] = p
-    graph = {sid: set() for sid in by_id}
-    if after is not None:
-        for sid, deps in after.items():
-            if sid not in graph or any(dep not in graph or dep == sid for dep in deps):
-                raise SelectionError('invalid explicit operation ordering constraint')
-            graph[sid].update(deps)
-    resolved = {}
-    prior = {}
-    for op in operations:
-        name = op.source.package
-        m = manifests[name]
-        if native:
-            tools, link, runtime = _categories(m)
-            needs = set(tools) | set(link)
-            if name in needs:
-                raise SelectionError('self-referential construction prerequisite')
-        else:
-            needs = set(m.dependencies)
-        bindings = []
-        if not native:
-            for tool in m.host_tools:
-                if tool not in host_tools:
-                    raise SelectionError('missing qualified host tool: ' + tool)
-                bindings.append(ResolvedPrerequisite(tool, 'host', tool, None))
-        for dep in sorted(needs):
-            p = external.get(dep)
-            candidates = by_name.get(dep, ()) if native else (() if dep not in prior else (prior[dep],))
-            if p is not None:
-                bindings.append(ResolvedPrerequisite(dep, p.origin, p.evidence, p.version))
-            elif len(candidates) == 1:
-                sid = candidates[0]
-                graph[op.id].add(sid)
-                bindings.append(ResolvedPrerequisite(dep, 'operation', sid, by_id[sid].source.version))
+            m = manifests[name]
+            if native:
+                tools, link, runtime = _categories(m)
+                needs = set(tools) | set(link)
+                if name in needs:
+                    raise SelectionError('self-referential construction prerequisite')
             else:
-                raise SelectionError('missing or ambiguous construction prerequisite: ' + dep)
-        prior[name] = op.id
-        relationships = installed_relationships[name] if native else ()
-        resolved[op.id] = ResolvedOperation(op, m, tuple(bindings), relationships)
-    if native:
-        sequence = _order(graph)
-    else:
-        seen = set()
-        sequence = tuple(by_id)
-        for sid in sequence:
-            if not graph[sid].issubset(seen):
-                raise SelectionError('prescribed order violates prerequisites')
-            seen.add(sid)
-    return ResolvedSelection(tuple(resolved[sid] for sid in sequence),
-                             installed_order)
+                needs = set(m.dependencies)
+            bindings = []
+            if not native:
+                for tool in m.host_tools:
+                    if tool not in host_tools:
+                        raise SelectionError('missing qualified host tool: ' + tool)
+                    bindings.append(ResolvedPrerequisite(tool, 'host', tool, None))
+            for dep in sorted(needs):
+                p = external.get(dep)
+                candidates = by_name.get(dep, ()) if native else (() if dep not in prior else (prior[dep],))
+                if p is not None:
+                    bindings.append(ResolvedPrerequisite(dep, p.origin, p.evidence, p.version))
+                elif len(candidates) == 1:
+                    sid = candidates[0]
+                    graph[op.id].add(sid)
+                    bindings.append(ResolvedPrerequisite(dep, 'operation', sid, by_id[sid].source.version))
+                else:
+                    raise SelectionError('missing or ambiguous construction prerequisite: ' + dep)
+            prior[name] = op.id
+            relationships = installed_relationships[name] if native else ()
+            resolved[op.id] = ResolvedOperation(op, m, tuple(bindings), relationships)
+        if native:
+            sequence = _order(graph)
+        else:
+            seen = set()
+            sequence = tuple(by_id)
+            for sid in sequence:
+                if not graph[sid].issubset(seen):
+                    raise SelectionError('prescribed order violates prerequisites')
+                seen.add(sid)
+        result = ResolvedSelection(tuple(resolved[sid] for sid in sequence), installed_order)
+        reporter.observed(f"{len(result.operations)} resolved operations; {len(installed_order)} selected installed identities")
+        for item in result.operations:
+            op = item.selection
+            identity = f"{op.source.package} {op.source.version}"
+            if op.output is not None:
+                identity += f" {op.output.architecture} r{op.output.revision}"
+            reporter.line(f"  Selected: {op.id} — {identity}")
+            for binding in item.prerequisites:
+                reporter.line(f"    Required {binding.name}; provider {binding.origin}: {binding.reference}"
+                       + (f" ({binding.version})" if binding.version is not None else ""))
+        return result

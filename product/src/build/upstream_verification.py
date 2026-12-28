@@ -1,5 +1,7 @@
 """Resolve upstream evidence and verify the exact archive before publishing a pin."""
 from __future__ import annotations
+
+from presentation import Presenter
 import base64
 from dataclasses import dataclass
 import hashlib
@@ -465,78 +467,94 @@ class VerifiedSource:
     lookup_evidence: tuple = ()
 
 
-def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, destination: Path, *, key_material: bytes | None = None) -> VerifiedSource:
+def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, destination: Path, *, key_material: bytes | None = None, presenter=None) -> VerifiedSource:
     """Acquire once in private staging; publish only after configured evidence succeeds."""
-    https_url(archive_url)
-    filename = urlsplit(archive_url).path.rsplit('/', 1)[-1]
-    if policy.authorization_pending:
-        raise SelectionError('signer authorization pending review')
-    lookup = ()
-    if policy.release_history_url:
-        evidence_url, lookup = resolve_announcement(policy, version)
-    else:
-        if not policy.evidence_url:
-            raise SelectionError('missing upstream evidence URL')
-        evidence_url = render_url(policy.evidence_url, version, filename)
-    destination = destination.absolute()
-    if destination.is_symlink():
-        raise SelectionError('unsafe source publication destination')
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.verified-source-', dir=destination.parent) as tmp:
-        root = Path(tmp)
-        archive, evidence = root / 'archive', root / 'evidence'
-        with evidence.open('wb') as out:
-            evidence_final, _, evidence_digest, _ = stream_https(evidence_url, out, limit=_METADATA_LIMIT, deadline=180)
-        # Unsigned checksums derive their authority from the configured HTTPS
-        # publisher, not merely from transport encryption. Archive mirrors and
-        # detached signature mirrors remain permissible because the downloaded
-        # bytes are authenticated independently of their retrieval location.
-        if (policy.method != 'openpgp'
-                and urlsplit(evidence_final).netloc != urlsplit(evidence_url).netloc):
-            raise SelectionError('unexpected checksum evidence authority')
-        expected = None
-        if policy.method != 'openpgp':
-            text = evidence.read_text(encoding='utf-8')
-            if policy.method in ('sha256-list', 'sha512-list'):
-                expected = checksum_list(text, filename, policy.method.split('-')[0])
-            elif policy.method == 'sha256-html-table':
-                expected = html_checksum(text, evidence_final, archive_url)
-            elif policy.method == 'sha256-announcement':
-                expected = announcement_checksum(text, (policy.release_title or '').replace('{version}', version), filename)
-            else:
-                raise SelectionError('unsupported verification method')
-        with archive.open('wb') as out:
-            archive_final, size, sha256, sha512 = stream_https(archive_url, out, limit=_ARCHIVE_LIMIT)
-        signature = None
-        if policy.method == 'openpgp':
-            signed = archive
-            if policy.signature_target == 'xz-tar':
-                signed = root / 'uncompressed.tar'
-                # Do not let a permissive decompressor silently discard trailing
-                # bytes not represented in the signed stream. Accept one complete
-                # XZ stream, with no appended data or unverified padding.
-                count = 0
-                decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=512 * 1024**2)
-                with archive.open('rb') as inp, signed.open('wb') as out:
-                    while not decoder.eof:
-                        piece = inp.read(1024 * 1024) if decoder.needs_input else b''
-                        if decoder.needs_input and not piece:
-                            raise SelectionError('truncated XZ signature target')
-                        try:
-                            chunk = decoder.decompress(piece, max_length=1024 * 1024)
-                        except lzma.LZMAError as exc:
-                            raise SelectionError('invalid XZ signature target') from exc
-                        count += len(chunk)
-                        if count > _TAR_LIMIT:
-                            raise SelectionError('signature target exceeds decompression bound')
-                        out.write(chunk)
-                    if decoder.unused_data or inp.read(1):
-                        raise SelectionError('unexpected trailing XZ archive data')
-            elif policy.signature_target != 'archive':
-                raise SelectionError('unsupported signature target')
-            signature = verify_openpgp(policy, evidence, signed, key_material or b'', root)
-        elif expected != (sha512 if policy.method == 'sha512-list' else sha256):
-            raise SelectionError('upstream checksum mismatch')
-        result = VerifiedSource(version, archive_url, archive_final, size, sha256, evidence_url, evidence_final, evidence_digest, policy.method, expected, signature, lookup)
-        archive.replace(destination)
-        return result
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Upstream archive verification", f"{policy.method}; configured evidence and exact release identity"):
+        https_url(archive_url)
+        p.observed(f"source {archive_url}; release {version}")
+        filename = urlsplit(archive_url).path.rsplit('/', 1)[-1]
+        if policy.authorization_pending:
+            raise SelectionError('signer authorization pending review')
+        lookup = ()
+        if policy.release_history_url:
+            evidence_url, lookup = resolve_announcement(policy, version)
+        else:
+            if not policy.evidence_url:
+                raise SelectionError('missing upstream evidence URL')
+            evidence_url = render_url(policy.evidence_url, version, filename)
+        p.observed(f"configured evidence {evidence_url}")
+        destination = destination.absolute()
+        if destination.is_symlink():
+            raise SelectionError('unsafe source publication destination')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='.verified-source-', dir=destination.parent) as tmp:
+            root = Path(tmp)
+            archive, evidence = root / 'archive', root / 'evidence'
+            with evidence.open('wb') as out:
+                evidence_final, _, evidence_digest, _ = stream_https(evidence_url, out, limit=_METADATA_LIMIT, deadline=180)
+            p.observed(f"evidence acquired: {evidence_final}; SHA-256 {evidence_digest}")
+            # Unsigned checksums derive their authority from the configured HTTPS
+            # publisher, not merely from transport encryption. Archive mirrors and
+            # detached signature mirrors remain permissible because the downloaded
+            # bytes are authenticated independently of their retrieval location.
+            if (policy.method != 'openpgp'
+                    and urlsplit(evidence_final).netloc != urlsplit(evidence_url).netloc):
+                raise SelectionError('unexpected checksum evidence authority')
+            expected = None
+            if policy.method != 'openpgp':
+                text = evidence.read_text(encoding='utf-8')
+                if policy.method in ('sha256-list', 'sha512-list'):
+                    expected = checksum_list(text, filename, policy.method.split('-')[0])
+                elif policy.method == 'sha256-html-table':
+                    expected = html_checksum(text, evidence_final, archive_url)
+                elif policy.method == 'sha256-announcement':
+                    expected = announcement_checksum(text, (policy.release_title or '').replace('{version}', version), filename)
+                else:
+                    raise SelectionError('unsupported verification method')
+            if expected is not None:
+                p.line(f"  Required digest: {expected}")
+            with archive.open('wb') as out:
+                archive_final, size, sha256, sha512 = stream_https(archive_url, out, limit=_ARCHIVE_LIMIT)
+            p.observed(f"archive acquired: {archive_final}; {size} bytes; SHA-256 {sha256}")
+            if policy.method == "sha512-list":
+                p.observed(f"SHA-512 {sha512}")
+            signature = None
+            if policy.method == 'openpgp':
+                signed = archive
+                if policy.signature_target == 'xz-tar':
+                    signed = root / 'uncompressed.tar'
+                    # Do not let a permissive decompressor silently discard trailing
+                    # bytes not represented in the signed stream. Accept one complete
+                    # XZ stream, with no appended data or unverified padding.
+                    count = 0
+                    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=512 * 1024**2)
+                    with archive.open('rb') as inp, signed.open('wb') as out:
+                        while not decoder.eof:
+                            piece = inp.read(1024 * 1024) if decoder.needs_input else b''
+                            if decoder.needs_input and not piece:
+                                raise SelectionError('truncated XZ signature target')
+                            try:
+                                chunk = decoder.decompress(piece, max_length=1024 * 1024)
+                            except lzma.LZMAError as exc:
+                                raise SelectionError('invalid XZ signature target') from exc
+                            count += len(chunk)
+                            if count > _TAR_LIMIT:
+                                raise SelectionError('signature target exceeds decompression bound')
+                            out.write(chunk)
+                        if decoder.unused_data or inp.read(1):
+                            raise SelectionError('unexpected trailing XZ archive data')
+                elif policy.signature_target != 'archive':
+                    raise SelectionError('unsupported signature target')
+                p.line(f"  Required signer: {policy.primary_fingerprint}; signature target: {policy.signature_target}")
+                signature = verify_openpgp(policy, evidence, signed, key_material or b'', root)
+                p.observed(f"authorized primary {signature.primary}; signer {signature.signer}; "
+                           f"digest {signature.digest}; certificate SHA-256 {signature.key_sha256}")
+                for exception in signature.exceptions:
+                    p.status("WARN", f"authorized reduced assurance: {exception}")
+            elif expected != (sha512 if policy.method == 'sha512-list' else sha256):
+                raise SelectionError('upstream checksum mismatch')
+            result = VerifiedSource(version, archive_url, archive_final, size, sha256, evidence_url, evidence_final, evidence_digest, policy.method, expected, signature, lookup)
+            archive.replace(destination)
+            p.observed(f"verified archive staged at {destination}")
+            return result

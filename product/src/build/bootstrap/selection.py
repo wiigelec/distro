@@ -6,6 +6,8 @@ the frozen exact catalog without consulting the host inventory again.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -121,40 +123,63 @@ def bind_bootstrap_operations(configuration: BootstrapConfiguration, catalog: So
 
 
 def resolve_bootstrap_inputs(repository: Path, revision: str, *, cache: Path,
-                             certificates: Path) -> BootstrapInputs:
+                             certificates: Path, presenter=None) -> BootstrapInputs:
     """Observe the host once and resolve every required Stage 1 source."""
-    configuration = load_bootstrap_configuration(repository, revision)
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
+    with p.check("Committed Bootstrap configuration", f"source revision {revision}; exact manifests and recipes"):
+        configuration = load_bootstrap_configuration(repository, revision)
+        p.observed(f"{len(configuration.configuration_sha256)} committed configuration paths")
     resolved = resolve_catalog(
-        configuration.requirements, configuration.manifests, read_installed_inventory(),
+        configuration.requirements, configuration.manifests, read_installed_inventory(**options),
         local_versions=configuration.local_versions, repository=repository,
-        revision=revision, cache=cache, certificates=certificates)
-    return BootstrapInputs(configuration, resolved,
-                           bind_bootstrap_operations(configuration, resolved.catalog))
+        revision=revision, cache=cache, certificates=certificates, **options)
+    with p.check("Exact Bootstrap catalog binding", "all selected operations bind to complete verified source catalog"):
+        operations = bind_bootstrap_operations(configuration, resolved.catalog)
+        p.observed(f"{len(resolved.catalog.sources)} sources; {len(resolved.catalog.supplements)} supplements; "
+                   f"{sum(len(ops) for ops in operations.values())} operations across Bootstrap")
+    return BootstrapInputs(configuration, resolved, operations)
 
 
-def preflight_bootstrap(host_tools: frozenset[str]) -> None:
+def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
     """Read-only host and maintained configuration qualification, without acquisition."""
     from build.bootstrap.arch_discovery import qualify_discovery_tools, resolve_release
     from build.bootstrap.cross_toolchain_metadata import repository_revision
-    qualify_discovery_tools()
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
+    qualify_discovery_tools(**options)
     repository = Path(__file__).resolve().parents[4]
-    identity = repository_revision()
-    if identity['working_tree_clean'] is not True:
-        raise SelectionError('dynamic Bootstrap requires a clean source revision')
-    configuration = load_bootstrap_configuration(repository, identity['revision'])
-    inventory = read_installed_inventory()
+    with p.check("Bootstrap revision and configuration", "clean revision; committed manifests and recipes"):
+        identity = repository_revision()
+        p.observed(f"revision {identity['revision']}; clean: {identity['working_tree_clean']}")
+        if identity['working_tree_clean'] is not True:
+            raise SelectionError('dynamic Bootstrap requires a clean source revision')
+        configuration = load_bootstrap_configuration(repository, identity['revision'])
+        p.observed(f"{len(configuration.configuration_sha256)} committed configuration paths")
+    inventory = read_installed_inventory(**options)
     for name, supplements in _required_sources(configuration.requirements, configuration.manifests).items():
         manifest = configuration.manifests[name]
         if manifest.source.kind == 'local':
-            verify_local_source(manifest.source, repository, identity['revision'])
+            with p.check(f"Local source {name}", f"committed source at {identity['revision']}"):
+                evidence = verify_local_source(manifest.source, repository, identity['revision'])
+                p.observed(f"Distro-owned version {configuration.local_versions[name]}; {len(evidence)} verified paths")
+                for path, digest in sorted(evidence.items()):
+                    p.observed(f"{path}; SHA-256 {digest}")
             continue
-        for source in (manifest.source, *(manifest.supplements[s] for s in sorted(supplements))):
-            policy = source.discovery
-            if policy is None or policy.verification is None or policy.verification.authorization_pending:
-                raise SelectionError('missing enabled source discovery for ' + name)
-            source.archive_url(resolve_release(policy, inventory).upstream_version)
+        entries = [(name, manifest.source)] + [(name + '.' + s, manifest.supplements[s]) for s in sorted(supplements)]
+        for ref, source in entries:
+            with p.check(f"Source policy {ref}", "enabled configured discovery, correspondence and verification"):
+                policy = source.discovery
+                if policy is None or policy.verification is None or policy.verification.authorization_pending:
+                    raise SelectionError('missing enabled source discovery for ' + name)
+                p.observed(f"enabled {policy.verification.method}; counterpart {policy.host_package}")
+                observation = resolve_release(policy, inventory, **options)
+                url = source.archive_url(observation.upstream_version)
+                p.observed(f"resolved archive URL {url} (not acquired)")
     for stage in ('1A', '1B'):
         for op in configuration.templates[stage]:
             required = set(configuration.manifests[op.source].host_tools)
-            if required - host_tools:
-                raise SelectionError('missing Bootstrap host capabilities: ' + ', '.join(sorted(required-host_tools)))
+            with p.check(f"Host capabilities for {op.id}", ", ".join(sorted(required)) or "(none)"):
+                p.observed(", ".join(sorted(required & host_tools)) or "(none)")
+                if required - host_tools:
+                    raise SelectionError('missing Bootstrap host capabilities: ' + ', '.join(sorted(required-host_tools)))

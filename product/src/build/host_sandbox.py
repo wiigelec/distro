@@ -1,6 +1,8 @@
 """Sandboxed execution of host-based Build recipes (not a hostile-code boundary)."""
 from __future__ import annotations
 
+from presentation import Presenter
+
 import os
 from pathlib import Path
 import shutil
@@ -122,23 +124,31 @@ def run_recipe(*args, **kwargs) -> None:
         raise SandboxError(f"sandboxed recipe did not complete: {exc}") from exc
 
 
-def probe_bubblewrap(qualified: HostQualification | None = None) -> None:
+def probe_bubblewrap(qualified: HostQualification | None = None, *, presenter=None) -> None:
     """Exercise namespaces, mount behavior and read-only host access."""
-    search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
-    exe = str(qualified.executable("bash")) if qualified is not None else shutil.which("bash", path=search_path)
-    if not exe or not Path(exe).is_file():
-        raise SandboxError("host bash is required")
-    cmd = _base_command(qualified) if qualified is not None else _base_command()
-    cmd += ["--setenv", "PATH", search_path, "--", exe, "-c",
-            "test -d /tmp && test -d /proc && test ! -w /usr && "
-            "test ! -e /home && test ! -e /work/unexpected && "
-            "test -z \"${DISTRO_PREFLIGHT_SECRET+x}\" && "
-            "test -z \"${HOME+x}\" && "
-            "test -w /tmp && test ! -w /etc && "
-            "! (echo forbidden > /etc/distro-preflight-write-test) 2>/dev/null"]
-    try:
-        subprocess.run(cmd, check=True,
-                       env={"PATH": search_path, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    except (OSError, subprocess.CalledProcessError) as exc:
-        raise SandboxError(f"Bubblewrap namespace/mount preflight failed: {exc}") from exc
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Bubblewrap isolation", "user/PID/network namespaces; isolated environment; writable /tmp; read-only host /usr and /etc; no host home/work leakage"):
+        search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
+        exe = str(qualified.executable("bash")) if qualified is not None else shutil.which("bash", path=search_path)
+        if not exe or not Path(exe).is_file():
+            raise SandboxError("host bash is required")
+        cmd = _base_command(qualified) if qualified is not None else _base_command()
+        p.observed(f"Bubblewrap {cmd[0]}; shell {exe}")
+        cmd += ["--setenv", "PATH", search_path, "--", exe, "-c",
+                "test -d /tmp && test -d /proc && test ! -w /usr && "
+                "test ! -e /home && test ! -e /work/unexpected && "
+                "test -z \"${DISTRO_PREFLIGHT_SECRET+x}\" && "
+                "test -z \"${HOME+x}\" && "
+                "test -w /tmp && test ! -w /etc && "
+                "! (echo forbidden > /etc/distro-preflight-write-test) 2>/dev/null"]
+        try:
+            subprocess.run(cmd, check=True,
+                           env={"PATH": search_path, "DISTRO_PREFLIGHT_SECRET": "not-for-sandbox"},
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            p.observed("namespace/mount/environment probe exited successfully")
+        except (OSError, subprocess.CalledProcessError) as exc:
+            if isinstance(exc, subprocess.CalledProcessError):
+                p.observed(f"probe exit {exc.returncode}")
+                if exc.stderr:
+                    p.observed(f"probe diagnostic: {exc.stderr[:512]}")
+            raise SandboxError(f"Bubblewrap namespace/mount preflight failed: {exc}") from exc

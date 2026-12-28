@@ -1,6 +1,8 @@
 """Versioned cross-toolchain handoff metadata and integrity checks."""
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -74,12 +76,15 @@ def make_metadata(archive: Path, steps, *, target: str, host_triplet: str,
     return metadata
 
 
-def validate_handoff(archive: Path, metadata: dict) -> None:
+def validate_handoff(archive: Path, metadata: dict, *, presenter=None) -> None:
     """Reject incompatible, incomplete, or corrupt candidate handoffs."""
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError("unsupported handoff schema")
-    validate_stage_selection(metadata, "1A")
-    _validate_archive_contract(archive, metadata)
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Handoff archive verification", f"{archive}; metadata identity, frozen selection and archive integrity"):
+        if not isinstance(metadata, dict) or metadata.get("schema_version") != SCHEMA_VERSION:
+            raise ValueError("unsupported handoff schema")
+        validate_stage_selection(metadata, "1A", **presentation_options(presenter))
+        _validate_archive_contract(archive, metadata)
+        p.observed(f"verified archive {archive}; SHA-256 {metadata['artifact']['sha256']}")
 
 
 def _validate_archive_contract(archive: Path, metadata: dict) -> None:

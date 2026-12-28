@@ -7,6 +7,8 @@ or for verification of actual archive bytes before later construction.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from dataclasses import asdict, dataclass, fields
 import hashlib
 import json
@@ -173,7 +175,7 @@ def _catalog_document(catalog):
     }
 
 
-def freeze_bootstrap_selection(inputs: BootstrapInputs, repository: Path) -> dict:
+def freeze_bootstrap_selection(inputs: BootstrapInputs, repository: Path, *, presenter=None) -> dict:
     """Create a JSON-compatible record only after full initial resolution."""
     catalog = inputs.resolved.catalog
     payload = {
@@ -187,51 +189,69 @@ def freeze_bootstrap_selection(inputs: BootstrapInputs, repository: Path) -> dic
     # Normalize tuples to JSON arrays before validation and digest computation.
     payload = json.loads(_json_bytes(payload))
     record = {'schema_version': 1, 'sha256': selection_sha256(payload), 'payload': payload}
-    restored = restore_bootstrap_selection(record, repository, inputs.configuration.revision)
+    restored = restore_bootstrap_selection(record, repository, inputs.configuration.revision, **presentation_options(presenter))
     if restored.operations != inputs.operations:
         raise SelectionError('frozen selection differs from resolved construction operations')
     return record
 
 
-def restore_bootstrap_selection(record: object, repository: Path, revision: str) -> FrozenBootstrapSelection:
+def restore_bootstrap_selection(record: object, repository: Path, revision: str, *, presenter=None) -> FrozenBootstrapSelection:
     """Validate and bind frozen input without Pacman or network acquisition."""
-    _fields(record, ('schema_version', 'sha256', 'payload'))
-    if type(record['schema_version']) is not int or record['schema_version'] != 1:
-        raise SelectionError('unsupported frozen Bootstrap selection schema')
-    _digest(record['sha256'])
-    payload = _fields(record['payload'], ('revision', 'frozen_at', 'configuration_sha256', 'catalog', 'upstream', 'local'))
-    if selection_sha256(payload) != record['sha256']:
-        raise SelectionError('frozen Bootstrap selection digest mismatch')
-    if payload['revision'] != revision:
-        raise SelectionError('frozen Bootstrap revision mismatch')
-    frozen_at = payload['frozen_at']
-    _bounded_integer(frozen_at, int(time.time()))
-    configuration = load_bootstrap_configuration(repository, revision)
-    if payload['configuration_sha256'] != dict(configuration.configuration_sha256):
-        raise SelectionError('frozen Bootstrap configuration identity mismatch')
-    catalog = parse_source_catalog(payload['catalog'], configuration.manifests)
-    if payload['catalog'] != _catalog_document(catalog):
-        raise SelectionError('noncanonical frozen catalog')
-    operations = bind_bootstrap_operations(configuration, catalog)
-    local_names = set(configuration.local_versions)
-    refs = set(catalog.sources) - local_names | set(catalog.supplements)
-    if not isinstance(payload['upstream'], dict) or set(payload['upstream']) != refs:
-        raise SelectionError('incomplete frozen upstream provenance')
-    if not isinstance(payload['local'], dict) or set(payload['local']) != local_names:
-        raise SelectionError('incomplete frozen local provenance')
-    observations = {}
-    for ref in sorted(refs):
-        if ref in catalog.sources:
-            pin = catalog.sources[ref]
-            source = configuration.manifests[pin.package].source
-        else:
-            pin = catalog.supplements[ref]
-            source = configuration.manifests[pin.package].supplements[pin.name]
-        _upstream(ref, pin, source, payload['upstream'][ref], frozen_at, observations)
-    for ref in sorted(local_names):
-        raw = _fields(payload['local'][ref], ('version', 'revision', 'paths'))
-        expected = verify_local_source(configuration.manifests[ref].source, repository, revision)
-        if (raw['version'] != catalog.sources[ref].version or raw['revision'] != revision
-                or raw['paths'] != [[path, digest] for path, digest in sorted(expected.items())]):
-            raise SelectionError('frozen local source provenance mismatch: ' + ref)
-    return FrozenBootstrapSelection(configuration, catalog, operations, record['sha256'])
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Frozen selection recovery", f"content-bound selection and recorded provenance at {revision}; no fresh discovery or upstream verification"):
+        _fields(record, ('schema_version', 'sha256', 'payload'))
+        if type(record['schema_version']) is not int or record['schema_version'] != 1:
+            raise SelectionError('unsupported frozen Bootstrap selection schema')
+        _digest(record['sha256'])
+        payload = _fields(record['payload'], ('revision', 'frozen_at', 'configuration_sha256', 'catalog', 'upstream', 'local'))
+        actual_digest = selection_sha256(payload)
+        p.observed(f"selection SHA-256 {actual_digest}; declared {record['sha256']}")
+        if actual_digest != record['sha256']:
+            raise SelectionError('frozen Bootstrap selection digest mismatch')
+        p.observed(f"recorded revision {payload['revision']}")
+        if payload['revision'] != revision:
+            raise SelectionError('frozen Bootstrap revision mismatch')
+        frozen_at = payload['frozen_at']
+        _bounded_integer(frozen_at, int(time.time()))
+        configuration = load_bootstrap_configuration(repository, revision)
+        if payload['configuration_sha256'] != dict(configuration.configuration_sha256):
+            raise SelectionError('frozen Bootstrap configuration identity mismatch')
+        catalog = parse_source_catalog(payload['catalog'], configuration.manifests)
+        if payload['catalog'] != _catalog_document(catalog):
+            raise SelectionError('noncanonical frozen catalog')
+        operations = bind_bootstrap_operations(configuration, catalog)
+        p.observed(f"revision {revision}; {len(catalog.sources)} sources; {len(catalog.supplements)} supplements")
+        local_names = set(configuration.local_versions)
+        refs = set(catalog.sources) - local_names | set(catalog.supplements)
+        if not isinstance(payload['upstream'], dict) or set(payload['upstream']) != refs:
+            raise SelectionError('incomplete frozen upstream provenance')
+        if not isinstance(payload['local'], dict) or set(payload['local']) != local_names:
+            raise SelectionError('incomplete frozen local provenance')
+        observations = {}
+        for ref in sorted(refs):
+            if ref in catalog.sources:
+                pin = catalog.sources[ref]
+                source = configuration.manifests[pin.package].source
+            else:
+                pin = catalog.supplements[ref]
+                source = configuration.manifests[pin.package].supplements[pin.name]
+            with p.check(f"Frozen source {ref} {pin.version}", "recorded correspondence, exact pin and configured verification provenance"):
+                raw = payload['upstream'][ref]
+                _upstream(ref, pin, source, raw, frozen_at, observations)
+                proof = raw['verification']
+                installed = raw['observation']['installed']
+                p.observed(f"recorded {installed['name']} {installed['full_version']}; {proof['method']}; SHA-256 {pin.checksum}")
+                if proof['signature'] is not None:
+                    for exception in proof['signature']['exceptions']:
+                        p.status("WARN", f"recorded authorized reduced assurance: {exception}")
+        for ref in sorted(local_names):
+            with p.check(f"Frozen local source {ref}", "exact committed version and path digests"):
+                raw = _fields(payload['local'][ref], ('version', 'revision', 'paths'))
+                expected = verify_local_source(configuration.manifests[ref].source, repository, revision)
+                if (raw['version'] != catalog.sources[ref].version or raw['revision'] != revision
+                        or raw['paths'] != [[path, digest] for path, digest in sorted(expected.items())]):
+                    raise SelectionError('frozen local source provenance mismatch: ' + ref)
+                p.observed(f"{raw['version']}; revision {revision}; {len(expected)} verified paths")
+                for path, digest in sorted(expected.items()):
+                    p.observed(f"{path}; SHA-256 {digest}")
+        return FrozenBootstrapSelection(configuration, catalog, operations, record['sha256'])

@@ -1,5 +1,7 @@
 """Verified archive acquisition and safe extraction for Build."""
 from __future__ import annotations
+
+from presentation import Presenter
 import errno
 import hashlib
 from http.client import IncompleteRead
@@ -87,22 +89,27 @@ def stream_https(url: str, out, *, limit: int | None = None, deadline: int = 360
             time.sleep(delay)
 
 
-def fetch_verified(source: Source, version: str, destination: Path, checksum: str) -> Path:
+def fetch_verified(source: Source, version: str, destination: Path, checksum: str, *, presenter=None) -> Path:
     """Download only HTTPS bytes, verify before publication, never accept a stale file."""
-    url = source.archive_url(version)
-    if source.verification != 'sha256' or urlsplit(url).scheme != 'https' or not re.fullmatch(r'[0-9a-fA-F]{64}', checksum):
-        raise SelectionError('unverified or non-HTTPS source')
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + '.partial')
-    try:
-        with temporary.open('wb') as out:
-            _, _, digest, _ = stream_https(url, out)
-        if digest != checksum.lower():
-            raise SelectionError('source SHA-256 mismatch')
-        temporary.replace(destination)
-        return destination
-    finally:
-        temporary.unlink(missing_ok=True)
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Acquire exact source", f"HTTPS archive; SHA-256 {checksum}"):
+        url = source.archive_url(version)
+        p.observed(f"requested archive {url}")
+        if source.verification != 'sha256' or urlsplit(url).scheme != 'https' or not re.fullmatch(r'[0-9a-fA-F]{64}', checksum):
+            raise SelectionError('unverified or non-HTTPS source')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + '.partial')
+        try:
+            with temporary.open('wb') as out:
+                final_url, size, digest, _ = stream_https(url, out)
+            p.observed(f"received {final_url}; {size} bytes; SHA-256 {digest}")
+            if digest != checksum.lower():
+                raise SelectionError('source SHA-256 mismatch')
+            temporary.replace(destination)
+            p.observed(f"newly verified archive {destination}")
+            return destination
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def _safe_tar_members(members: list[tarfile.TarInfo]) -> None:

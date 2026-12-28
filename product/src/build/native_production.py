@@ -6,6 +6,8 @@ construction from ordinary verified Manage packages has succeeded.
 """
 from __future__ import annotations
 
+from presentation import presentation_options, legacy_line
+
 from pathlib import Path
 import subprocess
 import sys
@@ -29,15 +31,14 @@ from manage.repository import (verify_repository, verified_publication_records,
 
 
 @contextmanager
-def _phase(label: str):
+def _phase(label: str, *, presenter=None):
     """Expose expensive I/O and construction phases without changing authority."""
     start = time.monotonic()
-    print(f'[distro-buildroot] START {label}', flush=True)
+    legacy_line(presenter, f'[distro-buildroot] START {label}')
     try:
         yield
     finally:
-        print(f'[distro-buildroot] END {label}: {time.monotonic() - start:.1f}s',
-              flush=True)
+        legacy_line(presenter, f'[distro-buildroot] END {label}: {time.monotonic() - start:.1f}s')
 
 
 def _separate(workspace: Path, source: Path, publication: Path, archive: Path) -> None:
@@ -79,11 +80,12 @@ def materialize_general_selection(frozen, repository: Path, destination: Path):
     return catalog_file, operations_file
 
 
-def run_package_production(workspace: Path, archive: Path, publication: Path) -> None:
+def run_package_production(workspace: Path, archive: Path, publication: Path, *, presenter=None) -> None:
     """Produce selected packages and verify the independent production buildroot."""
     if sys.platform != 'linux':
         raise SelectionError('native package production requires Linux')
-    qualify_host()
+    options = presentation_options(presenter)
+    qualify_host(**options)
     workspace = Path(workspace).absolute()
     archive = Path(archive).absolute()
     publication = Path(publication).absolute()
@@ -94,7 +96,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         raise SelectionError('invalid selected source repository')
     if archive.is_symlink() or not archive.is_file():
         raise SelectionError('cross-chroot handoff must be a real archive')
-    with _phase('Manage repository initial full verification'):
+    with _phase('Manage repository initial full verification', **options):
         records = verified_publication_records(publication)
     _separate(workspace, source, publication, archive)
     manage = source / 'product/scripts/manage'
@@ -103,8 +105,8 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     revision = subprocess.check_output(
         ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
         text=True, timeout=30).strip()
-    with _phase('cross-chroot verify and restore / native selection'):
-        plan = prepare_collection(workspace, archive, source, revision)
+    with _phase('cross-chroot verify and restore / native selection', **options):
+        plan = prepare_collection(workspace, archive, source, revision, **options)
     all_selections = {}
     for operation in plan.selection.operations:
         record = selection_record(operation)
@@ -115,7 +117,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
         publication.mkdir()
     for mount in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(plan.bootstrap_root, mount)
-    with _phase('snapshot verified cross-chroot construction root'):
+    with _phase('snapshot verified cross-chroot construction root', **options):
         bootstrap_baseline = snapshot_imported_root(plan.bootstrap_root)
 
     def guard_bootstrap() -> None:
@@ -128,11 +130,11 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     exchange.mkdir()
     context = NativeOutput(source, revision, exchange, guard_bootstrap, publication,
                            reuse_publication=True)
-    with _phase('common native construction'):
+    with _phase('common native construction', **options):
         construct(ConstructionRequest(plan.selection, build, plan.bootstrap_root, cache,
                                       TARGET, _host_jobs(), 'native', 'imported',
-                                      'staged', 'package', context))
-    with _phase('Manage repository final full verification'):
+                                      'staged', 'package', context, presenter=presenter))
+    with _phase('Manage repository final full verification', **options):
         final_records = match_selected_records(verify_repository(publication)['packages'],
                                                all_selections, require_all=True)
 
@@ -141,14 +143,14 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
     # authenticates that root and rebuilds Sed without access to cross-chroot.
     # Both proof paths live in the Build workspace, never in --publish.
     from build.native_closure import build_package
-    with _phase('independent Manage-installed Sed r1 rebuild'):
+    with _phase('independent Manage-installed Sed r1 rebuild', **options):
         proof_work = Path(tempfile.mkdtemp(prefix='fs004-proof-work-', dir=workspace))
         proof_repo = Path(tempfile.mkdtemp(prefix='fs004-proof-publish-', dir=workspace))
         baseline_index = repository_index_digest(publication)
         explicit = Path(tempfile.mkdtemp(prefix='fs006-proof-selection-', dir=workspace))
         catalog_file, operations_file = materialize_general_selection(plan.frozen, source, explicit)
         build_package('sed', proof_work, publication, proof_repo,
-                      source_catalog=catalog_file, operations=operations_file)
+                      source_catalog=catalog_file, operations=operations_file, **options)
         proof_records = verify_repository(proof_repo)['packages']
         if (len(proof_records) != 1 or proof_records[0]['identity'] != all_selections['sed'][0]):
             raise SelectionError('independent proof repository must contain only selected Sed')
@@ -159,6 +161,6 @@ def run_package_production(workspace: Path, archive: Path, publication: Path) ->
             raise SelectionError('production proof changed the input package repository index')
         verify_repository(publication)
 
-    print('[distro-buildroot] PASS: selected ordinary packages verified; '
-          'fresh Manage-installed native Sed r1 rebuild published and verified.', flush=True)
-    print(f'[distro-buildroot] Independent proof repository: {proof_repo}', flush=True)
+    legacy_line(presenter, '[distro-buildroot] PASS: selected ordinary packages verified; '
+          'fresh Manage-installed native Sed r1 rebuild published and verified.')
+    legacy_line(presenter, f'[distro-buildroot] Independent proof repository: {proof_repo}')

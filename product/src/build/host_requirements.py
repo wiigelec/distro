@@ -1,6 +1,8 @@
 """Qualification of observed host capabilities against explicit static policy."""
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -160,85 +162,143 @@ def _capture(args: list[str]) -> str:
     return (cp.stdout + "\n" + cp.stderr).strip()
 
 
-def _executable(command: str, policy: HostPolicy) -> Path:
+def _executable(command: str, policy: HostPolicy, *, presenter=None) -> Path:
+    p = Presenter.silent() if presenter is None else presenter
     exe = shutil.which(command, path=HOST_TOOL_PATH)
     if not exe:
         raise HostRequirementsError(f'missing required host command: {command}')
+    p.observed(f"located {exe}")
     try:
         resolved = Path(exe).resolve(strict=True)
     except OSError as exc:
         raise HostRequirementsError(f'cannot resolve host command: {command}') from exc
+    p.observed(f"resolved {resolved}")
     if not resolved.is_file() or not any(resolved.is_relative_to(Path(prefix))
                                          for prefix in policy.allowed_locations):
         raise HostRequirementsError(f'host command outside sandbox mounts: {command}: {resolved}')
     return Path(exe)
 
 
-def _check_tools(policy: HostPolicy) -> tuple[tuple[ToolObservation, ...], tuple[tuple[str, Path], ...]]:
+def _check_tools(policy: HostPolicy, *, presenter=None) -> tuple[tuple[ToolObservation, ...], tuple[tuple[str, Path], ...]]:
+    p = Presenter.silent() if presenter is None else presenter
     observed = []
+    locations = ", ".join(policy.allowed_locations)
     for tool in policy.tools:
-        exe = _executable(tool.command, policy)
-        output = (_capture([str(exe), '-e', 'printf "%vd\n", $^V']) if tool.name == 'perl'
-                  else _capture([str(exe), '--version']))
-        banner = output.splitlines()[0] if output else ''
-        if not banner:
-            raise HostRequirementsError(f'empty version output: {tool.name}')
-        minimum = (tool.uutils_minimum if tool.name == 'coreutils' and 'uutils' in banner.lower()
-                   else tool.minimum)
-        if not _at_least(banner, minimum):
-            raise HostRequirementsError(f'{tool.name} below required {minimum}: {banner}')
-        observed.append(ToolObservation(tool.name, exe, banner, minimum))
-    commands = tuple((command, _executable(command, policy)) for command in policy.required_commands)
-    return tuple(observed), commands
+        floors = f"minimum {tool.minimum}"
+        if tool.uutils_minimum is not None:
+            floors = f"GNU minimum {tool.minimum}; uutils minimum {tool.uutils_minimum}"
+        with p.check(f"{tool.name} ({tool.command})", f"executable under {locations}; {floors}"):
+            exe = _executable(tool.command, policy, **presentation_options(presenter))
+            p.observed(f"executable {exe}")
+            output = (_capture([str(exe), '-e', 'printf "%vd\n", $^V']) if tool.name == 'perl'
+                      else _capture([str(exe), '--version']))
+            banner = output.splitlines()[0] if output else ''
+            p.observed(banner or "(empty version output)")
+            if not banner:
+                raise HostRequirementsError(f'empty version output: {tool.name}')
+            minimum = (tool.uutils_minimum if tool.name == 'coreutils' and 'uutils' in banner.lower()
+                       else tool.minimum)
+            p.line(f"  Evaluated minimum: {minimum}")
+            if not _at_least(banner, minimum):
+                raise HostRequirementsError(f'{tool.name} below required {minimum}: {banner}')
+            observed.append(ToolObservation(tool.name, exe, banner, minimum))
+    commands = []
+    for command in policy.required_commands:
+        with p.check(f"Required command {command}", f"executable under {locations}"):
+            exe = _executable(command, policy, **presentation_options(presenter))
+            p.observed(exe)
+            commands.append((command, exe))
+    return tuple(observed), tuple(commands)
 
 
-def _check_shell_tools(policy: HostPolicy) -> None:
+def _check_shell_tools(policy: HostPolicy, *, presenter=None) -> None:
+    p = Presenter.silent() if presenter is None else presenter
     shell, bash = map(Path, policy.shell)
-    if not bash.is_file() or not shell.exists() or shell.resolve() != bash.resolve():
-        raise HostRequirementsError('/bin/sh must resolve to /bin/bash for this baseline')
+    with p.check("Shell compatibility", f"{shell} resolves to {bash}"):
+        if not bash.is_file():
+            p.observed(f"{bash} missing or not a file")
+            raise HostRequirementsError('/bin/sh must resolve to /bin/bash for this baseline')
+        if not shell.exists():
+            p.observed(f"{shell} missing or dangling")
+            raise HostRequirementsError('/bin/sh must resolve to /bin/bash for this baseline')
+        actual, expected = shell.resolve(), bash.resolve()
+        p.observed(f"{shell} -> {actual}; {bash} -> {expected}")
+        if actual != expected:
+            raise HostRequirementsError('/bin/sh must resolve to /bin/bash for this baseline')
     awk, gawk = map(Path, policy.awk)
-    if not awk.exists() or not gawk.is_file() or awk.resolve() != gawk.resolve():
-        raise HostRequirementsError('/usr/bin/awk must resolve to gawk')
+    with p.check("Awk compatibility", f"{awk} resolves to {gawk}"):
+        if not awk.exists():
+            p.observed(f"{awk} missing or dangling")
+            raise HostRequirementsError('/usr/bin/awk must resolve to gawk')
+        if not gawk.is_file():
+            p.observed(f"{gawk} missing or not a file")
+            raise HostRequirementsError('/usr/bin/awk must resolve to gawk')
+        actual, expected = awk.resolve(), gawk.resolve()
+        p.observed(f"{awk} -> {actual}; {gawk} -> {expected}")
+        if actual != expected:
+            raise HostRequirementsError('/usr/bin/awk must resolve to gawk')
     yacc = Path(policy.yacc)
-    if not yacc.is_file():
-        raise HostRequirementsError('/usr/bin/yacc must be available')
-    _capture([str(yacc), '--version'])
+    with p.check("Yacc compatibility", f"{yacc} available and --version succeeds"):
+        if not yacc.is_file():
+            raise HostRequirementsError('/usr/bin/yacc must be available')
+        output = _capture([str(yacc), '--version'])
+        p.observed(f"{yacc}: {output.splitlines()[0] if output else '(empty version output)'}")
 
 
-def _check_native_compilers(policy: HostPolicy) -> str:
-    gcc = str(_executable('gcc', policy))
-    gxx = str(_executable('g++', policy))
-    if not gcc or not gxx:
-        raise HostRequirementsError('native C and C++ compilers required')
-    machine = _capture([gcc, '-dumpmachine']).splitlines()[0]
-    if not machine.startswith(policy.machine + '-'):
-        raise HostRequirementsError(f'unsupported native GCC host triplet: {machine}')
+def _check_native_compilers(policy: HostPolicy, *, presenter=None) -> str:
+    p = Presenter.silent() if presenter is None else presenter
+    with p.check("Native compiler triplet", f"C/C++ executables; GCC triplet begins {policy.machine}-"):
+        gcc = str(_executable('gcc', policy, **presentation_options(presenter)))
+        gxx = str(_executable('g++', policy, **presentation_options(presenter)))
+        p.observed(f"GCC {gcc}; G++ {gxx}")
+        if not gcc or not gxx:
+            raise HostRequirementsError('native C and C++ compilers required')
+        output = _capture([gcc, '-dumpmachine']).splitlines()
+        machine = output[0] if output else ''
+        p.observed(machine or "(empty triplet)")
+        if not machine.startswith(policy.machine + '-'):
+            raise HostRequirementsError(f'unsupported native GCC host triplet: {machine}')
     for compiler, suffix, source in (
         ('gcc', '.c', '#include <stdio.h>\nint main(void){puts("host-c-ok");return 0;}\n'),
         ('g++', '.cpp', '#include <iostream>\nint main(){std::cout << "host-cxx-ok";return 0;}\n'),
     ):
-        with tempfile.TemporaryDirectory(prefix='distro-host-probe-') as tmp:
-            src = Path(tmp) / ('probe' + suffix)
-            out = Path(tmp) / 'probe'
-            src.write_text(source)
-            _capture([gcc if compiler == 'gcc' else gxx, str(src), '-o', str(out)])
-            result = _capture([str(out)])
-            if result != ('host-c-ok' if compiler == 'gcc' else 'host-cxx-ok'):
-                raise HostRequirementsError(f'{compiler} compiled host executable failed')
+        expected = 'host-c-ok' if compiler == 'gcc' else 'host-cxx-ok'
+        with p.check(f"{compiler} compile/run probe", f"compile native executable and emit {expected}"):
+            with tempfile.TemporaryDirectory(prefix='distro-host-probe-') as tmp:
+                src = Path(tmp) / ('probe' + suffix)
+                out = Path(tmp) / 'probe'
+                src.write_text(source)
+                _capture([gcc if compiler == 'gcc' else gxx, str(src), '-o', str(out)])
+                p.observed("compiler exited successfully")
+                result = _capture([str(out)])
+                p.observed(result or "(empty probe output)")
+                if result != expected:
+                    raise HostRequirementsError(f'{compiler} compiled host executable failed')
     return machine
 
 
-def qualify_host() -> HostQualification:
+def qualify_host(*, presenter=None) -> HostQualification:
     """Fail before workspace mutation; return actual observed capability evidence."""
-    policy = load_host_policy()
-    system, machine, kernel = platform.system(), platform.machine(), platform.release()
-    if (system, machine) != (policy.system, policy.machine):
-        raise HostRequirementsError(f'construction requires {policy.machine} {policy.system} host')
-    if not _at_least(kernel, policy.kernel_minimum):
-        raise HostRequirementsError(f'Linux kernel {policy.kernel_minimum} or later required')
-    if os.geteuid() == 0:
-        raise HostRequirementsError('host construction must run unprivileged')
-    tools, commands = _check_tools(policy)
-    _check_shell_tools(policy)
-    triplet = _check_native_compilers(policy)
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
+    with p.check("Host policy", f"valid maintained policy: {POLICY}"):
+        policy = load_host_policy()
+        p.observed(f"{len(policy.tools)} versioned capabilities; {len(policy.required_commands)} required commands")
+    with p.check("Platform", f"{policy.machine} {policy.system}"):
+        system, machine, kernel = platform.system(), platform.machine(), platform.release()
+        p.observed(f"{machine} {system}; kernel {kernel}")
+        if (system, machine) != (policy.system, policy.machine):
+            raise HostRequirementsError(f'construction requires {policy.machine} {policy.system} host')
+    with p.check("Kernel", f"{policy.kernel_minimum} or later"):
+        p.observed(kernel)
+        if not _at_least(kernel, policy.kernel_minimum):
+            raise HostRequirementsError(f'Linux kernel {policy.kernel_minimum} or later required')
+    with p.check("Privilege", "unprivileged effective UID"):
+        uid = os.geteuid()
+        p.observed(f"effective UID {uid}")
+        if uid == 0:
+            raise HostRequirementsError('host construction must run unprivileged')
+    tools, commands = _check_tools(policy, **options)
+    _check_shell_tools(policy, **options)
+    triplet = _check_native_compilers(policy, **options)
     return HostQualification(system, machine, kernel, triplet, tools, commands)

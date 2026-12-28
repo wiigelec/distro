@@ -5,6 +5,8 @@ Manage-installed packages. This module never creates or publishes packages.
 """
 from __future__ import annotations
 
+from presentation import presentation_options
+
 from build.bootstrap.handoff_selection import read_handoff_json
 import os
 from pathlib import Path
@@ -33,7 +35,7 @@ def _real_empty_directory(destination: Path) -> None:
         current = current.parent
 
 
-def restore_cross_chroot(archive: Path, destination: Path) -> dict:
+def restore_cross_chroot(archive: Path, destination: Path, *, presenter=None) -> dict:
     """Restore a complete cross-chroot handoff to a separate, empty destination.
 
     Verification, including the archive member safety check, precedes extraction.
@@ -49,7 +51,7 @@ def restore_cross_chroot(archive: Path, destination: Path) -> dict:
         raise BuildrootImportError("matching cross-chroot.json is required")
     try:
         metadata = read_handoff_json(metadata_path)
-        validate_cross_chroot_handoff(archive, metadata)
+        validate_cross_chroot_handoff(archive, metadata, **presentation_options(presenter))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, SelectionError) as exc:
         raise BuildrootImportError(f"invalid cross-chroot handoff: {exc}") from exc
     _real_empty_directory(destination)

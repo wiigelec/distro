@@ -1,6 +1,8 @@
 """Cross-chroot: verified cross-toolchain import, cross-chroot build and handoff."""
 from __future__ import annotations
 
+from presentation import presentation_options, legacy_line
+
 from pathlib import Path
 import sys
 
@@ -16,7 +18,7 @@ from build.resolution import resolve_selection, PrerequisiteProvider
 STAGE = Path(__file__).resolve().parent / "cross-chroot"
 
 
-def stage_selection(host_tools: frozenset[str], providers=(), *, frozen):
+def stage_selection(host_tools: frozenset[str], providers=(), *, frozen, presenter=None):
     """Resolve explicit Stage 1B operations against authenticated capabilities."""
     manifests = frozen.configuration.manifests
     operations = frozen.operations['1B']
@@ -27,7 +29,7 @@ def stage_selection(host_tools: frozenset[str], providers=(), *, frozen):
             if op.source.package != 'gcc' or {s.name for s in op.supplements} != {'gmp','mpfr','mpc'}:
                 raise SelectionError('Native GCC requires pinned GMP/MPFR/MPC')
     return resolve_selection(operations, manifests, ordering='prescribed',
-                             providers=providers, host_tools=host_tools)
+                             providers=providers, host_tools=host_tools, **presentation_options(presenter))
 
 
 def authenticated_providers(metadata: dict, installed: Path, *, frozen):
@@ -48,11 +50,12 @@ def authenticated_providers(metadata: dict, installed: Path, *, frozen):
     return tuple(providers)
 
 
-def prepare_stage(root: Path, archive: Path) -> Path:
+def prepare_stage(root: Path, archive: Path, *, presenter=None) -> Path:
     """Validate inputs and construct a verified cross-chroot.
 
     Normal execution publishes only after functional and relocation gates pass.
     """
+    options = presentation_options(presenter)
     if sys.platform != "linux":
         raise RuntimeError("Cross-chroot preparation requires a Linux host")
     root = Path(root).absolute()
@@ -60,23 +63,23 @@ def prepare_stage(root: Path, archive: Path) -> Path:
         raise SelectionError("cross-chroot workspace must be an existing real directory")
     if any(root.iterdir()):
         raise SelectionError("cross-chroot workspace must be empty")
-    print("[cross-chroot] Qualifying host tools", flush=True)
-    qualified = qualify_host()
-    print("[cross-chroot] Checking Bubblewrap isolation", flush=True)
-    probe_bubblewrap(qualified)
+    legacy_line(presenter, "[cross-chroot] Qualifying host tools")
+    qualified = qualify_host(**options)
+    legacy_line(presenter, "[cross-chroot] Checking Bubblewrap isolation")
+    probe_bubblewrap(qualified, **options)
     installed = root / "root"
     build = root / "build"
     installed.mkdir()
     build.mkdir()
-    print("[cross-chroot] Verifying and restoring cross-toolchain handoff", flush=True)
-    metadata = restore_cross_toolchain(archive, installed)
+    legacy_line(presenter, "[cross-chroot] Verifying and restoring cross-toolchain handoff")
+    metadata = restore_cross_toolchain(archive, installed, **options)
     from build.bootstrap.handoff_selection import validate_stage_selection
-    frozen = validate_stage_selection(metadata, "1A")
-    print("[cross-chroot] Verifying imported prerequisites", flush=True)
+    frozen = validate_stage_selection(metadata, "1A", **options)
+    legacy_line(presenter, "[cross-chroot] Verifying imported prerequisites")
     providers = authenticated_providers(metadata, installed, frozen=frozen)
-    print("[cross-chroot] Resolving cross-chroot package selection", flush=True)
-    selection = stage_selection(qualified.capabilities, providers, frozen=frozen)
+    legacy_line(presenter, "[cross-chroot] Resolving cross-chroot package selection")
+    selection = stage_selection(qualified.capabilities, providers, frozen=frozen, **options)
     if metadata["toolchain"]["target"] != TARGET:
         raise SelectionError("invalid cross-chroot target")
-    print(f"[cross-chroot] Selected {len(selection.operations)} steps", flush=True)
-    return run_selected_recipes(root, selection, parent_metadata=metadata, qualified=qualified)
+    legacy_line(presenter, f"[cross-chroot] Selected {len(selection.operations)} steps")
+    return run_selected_recipes(root, selection, parent_metadata=metadata, qualified=qualified, **options)
