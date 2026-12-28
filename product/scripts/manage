@@ -2,7 +2,10 @@
 """Execute Manage from this repository without external PYTHONPATH."""
 from pathlib import Path
 import sys
+import os
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from manage.cli import main
+from presentation import Presenter
 if __name__ == "__main__":
-    raise SystemExit(main())
+    presenter = Presenter(nested=os.environ.get("DISTRO_NESTED_PRESENTATION") == "1")
+    raise SystemExit(presenter.cli_exit(main(presenter=presenter)))

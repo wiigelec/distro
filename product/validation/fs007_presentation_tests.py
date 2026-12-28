@@ -1,0 +1,391 @@
+"""Increment 2 focused tests; not yet registered in canonical Validation."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import threading
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import patch
+
+PRODUCT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PRODUCT / "src"))
+from presentation import Presenter, elapsed
+from build import cli as build
+from manage import cli as manage
+
+
+class Stream(io.StringIO):
+    def __init__(self, *, tty=False):
+        super().__init__()
+        self.tty = tty
+        self.fail_write = False
+        self.fail_flush = False
+        self.attempts = 0
+
+    def isatty(self):
+        return self.tty
+
+    def write(self, value):
+        self.attempts += 1
+        if self.fail_write:
+            raise BrokenPipeError("injected write failure")
+        return super().write(value)
+
+    def flush(self):
+        if self.fail_flush:
+            raise OSError("injected flush failure")
+        return super().flush()
+
+
+class PresenterTests(unittest.TestCase):
+    def make(self, *, tty=False, clock=time.monotonic):
+        out, err = Stream(tty=tty), Stream()
+        p = Presenter(output=out, diagnostic=err, clock=clock,
+                      tty_interval=0.02, pipe_interval=0.04)
+        return p, out, err
+
+    def test_nested_elapsed_and_single_owner(self):
+        now = [0]
+        p, out, err = self.make(tty=True, clock=lambda: now[0])
+        self.assertTrue(p.start("Build", "fixture", [("Workspace", "/fixture")]))
+        p.section(1, "OUTER", total=None)
+        with p.activity("outer"):
+            worker = p._thread
+            now[0] = 2
+            p.subsection("Manage", "verification")
+            with p.activity("inner"):
+                self.assertIs(p._thread, worker)
+                now[0] = 5
+                p.line("Artifact: /fixture/a")
+            now[0] = 6
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(p.finish("PASS"), 0)
+        transcript = out.getvalue()
+        self.assertIn("[01] OUTER", transcript)
+        self.assertIn("PASS inner (00:00:03)", transcript)
+        self.assertIn("PASS outer (00:00:06)", transcript)
+        self.assertIn("Elapsed: 00:00:06", transcript)
+        self.assertIn("Artifact: /fixture/a\n", transcript)
+        self.assertEqual(transcript.count("===== SUMMARY ====="), 1)
+        self.assertTrue(transcript.endswith("DISTRO BUILD: fixture — PASS\n"))
+        self.assertEqual(err.getvalue(), "")
+        self.assertEqual(elapsed(360005), "100:00:05")
+
+    def test_silent_and_failure(self):
+        out, err = Stream(), Stream()
+        p = Presenter(output=out, diagnostic=err, enabled=False)
+        p.start("Build", "silent")
+        with self.assertRaisesRegex(RuntimeError, "domain"):
+            with p.activity("work"):
+                raise RuntimeError("domain")
+        self.assertEqual(p.finish("FAIL"), 1)
+        self.assertIsNone(p.failure)
+        self.assertIsNone(p._thread)
+        self.assertEqual(out.getvalue() + err.getvalue(), "")
+
+    def test_interrupt_stops_worker(self):
+        p, out, _ = self.make(tty=True)
+        p.start("Build", "interrupt")
+        with self.assertRaises(KeyboardInterrupt):
+            with p.activity("work"):
+                worker = p._thread
+                raise KeyboardInterrupt
+        self.assertFalse(worker.is_alive())
+        p.finish("FAIL")
+        self.assertIn("FAIL work", out.getvalue())
+        self.assertTrue(out.getvalue().endswith("— FAIL\n"))
+
+    def test_initial_write_and_flush_fail_before_domain(self):
+        for failure in ("fail_write", "fail_flush"):
+            with self.subTest(failure=failure):
+                p, out, err = self.make()
+                setattr(out, failure, True)
+                with patch.object(build, "run_stage") as run:
+                    status = build.main(["cross-toolchain", "--root", "/work"], presenter=p)
+                self.assertEqual(status, 1)
+                run.assert_not_called()
+                self.assertEqual(out.attempts, 1)
+                self.assertIn("before execution", err.getvalue())
+
+    def test_terminal_loss_does_not_unwind_domain_or_change_facts(self):
+        for failure in ("fail_write", "fail_flush"):
+            with self.subTest(failure=failure):
+                p, out, err = self.make()
+                events = []
+                def publish(*args):
+                    events.append("promote")
+                    setattr(out, failure, True)
+                    p.line("after promotion")
+                    attempts = out.attempts
+                    p.line("no retry")
+                    self.assertEqual(out.attempts, attempts)
+                    events.append("cleanup")
+                    return Path("/published/a.tar.xz")
+                with patch.object(manage, "publish", side_effect=publish):
+                    status = manage.main(["publish", "--package", "a", "--repo", "/r",
+                                          "--build", "/b"], presenter=p)
+                self.assertEqual(status, 1)
+                self.assertEqual(events, ["promote", "cleanup"])
+                self.assertIn("operational outcome: PASS", err.getvalue())
+                self.assertIn("Published: /published/a.tar.xz", err.getvalue())
+                self.assertIsNone(p._thread)
+
+    def test_renderer_failure_in_worker_does_not_unwind(self):
+        p, out, err = self.make(tty=True)
+        p.start("Manage", "fixture")
+        with p.activity("work"):
+            worker = p._thread
+            with patch.object(p, "_refresh", side_effect=RuntimeError("renderer")):
+                self.assertTrue(p._stop.wait(2))
+            self.assertTrue(p.failure)
+            # A real domain error remains the independent result.
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(p.finish("FAIL", error="FAIL domain: integrity"), 1)
+        self.assertIn("operational outcome: FAIL", err.getvalue())
+        self.assertIn("FAIL domain: integrity", err.getvalue())
+        self.assertIn("renderer", err.getvalue())
+
+    def test_diagnostic_sink_failure_falls_back_to_stdout(self):
+        p, out, err = self.make()
+        p.start("Manage", "fixture")
+        err.fail_write = True
+        self.assertEqual(p.finish("FAIL", error="FAIL domain"), 1)
+        self.assertIn("FAIL domain", out.getvalue())
+        self.assertIn("terminal presentation failed", out.getvalue())
+
+
+class NestedSubprocessTests(unittest.TestCase):
+    def test_real_child_drains_after_parent_terminal_failure(self):
+        from build.native_closure import _run_manage
+        with TemporaryDirectory() as tmp:
+            script = Path(tmp) / "child.py"
+            marker = Path(tmp) / "completed"
+            script.write_text(
+                "import os, pathlib, sys\n"
+                "assert os.environ['DISTRO_NESTED_PRESENTATION'] == '1'\n"
+                "print('fixture-begin', flush=True)\n"
+                "for _ in range(2000): print('x' * 512)\n"
+                "pathlib.Path(sys.argv[1]).write_text('completed')\n"
+                "sys.exit(int(sys.argv[2]))\n")
+            out, err = Stream(), Stream()
+            p = Presenter(output=out, diagnostic=err, tty_interval=.02, pipe_interval=.04)
+            p.start("Build", "nested fixture")
+            original_line = p.line
+            def lose_terminal(record):
+                if "fixture-begin" in record:
+                    out.fail_write = True
+                original_line(record)
+            with patch.object(p, "line", side_effect=lose_terminal):
+                with p.activity("outer"):
+                    _run_manage(script, str(marker), "0", presenter=p)
+            self.assertEqual(marker.read_text(), "completed")
+            self.assertEqual(p.finish("PASS"), 1)
+            self.assertIn("operational outcome: PASS", err.getvalue())
+            self.assertIsNone(p._thread)
+            p = Presenter.silent()
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                _run_manage(script, str(marker), "7", presenter=p)
+            self.assertEqual(failure.exception.returncode, 7)
+
+    def test_nested_cli_context_has_no_independent_refresh(self):
+        out, err = Stream(tty=True), Stream()
+        p = Presenter(output=out, diagnostic=err, nested=True)
+        p.start("Manage", "install")
+        with p.activity("installation"):
+            self.assertIsNone(p._thread)
+        self.assertEqual(p.finish("PASS"), 0)
+        self.assertIn("MANAGE: install — START", out.getvalue())
+        self.assertNotIn("===== SUMMARY =====", out.getvalue())
+        self.assertNotIn("\r", out.getvalue())
+
+
+class DispatchTests(unittest.TestCase):
+    def test_all_maintained_forms(self):
+        P = Path
+        cases = [
+            (build, ["cross-toolchain", "--root", "/w"], "run_stage", (P("/w"),), {"certificates": None}, P("/archive")),
+            (build, ["cross-chroot", "--root", "/w", "--cross-toolchain", "/in"], "prepare_stage", (P("/w"), P("/in")), {}, P("/archive")),
+            (build, ["distro-buildroot", "--root", "/w", "--cross-chroot", "/in", "--publish", "/out"], "run_package_production", (P("/w"), P("/in"), P("/out")), {}, None),
+            (build, ["--package", "a", "--root", "/w", "--repo", "/r", "--publish", "/out"], "build_package", ("a", P("/w"), P("/r"), P("/out")), {}, None),
+            (manage, ["create", "--package", "a", "--build", "/w"], "create", ("a", P("/w")), {}, P("/a")),
+            (manage, ["publish", "--package", "a", "--build", "/w", "--repo", "/r"], "publish", ("a", P("/r"), P("/w")), {}, P("/a")),
+            (manage, ["verify", "--artifact", "/a"], "verify", (P("/a"),), {}, {"identity": {"name":"a","version":"1","architecture":"x","revision":1}}),
+            (manage, ["verify-repo", "--repo", "/r"], "verify_repository", (P("/r"),), {}, {"packages":[]}),
+            (manage, ["install", "--root", "/w", "--repo", "/r", "--package", "a"], "install_package", (P("/r"), P("/w"), "a"), {}, P("/w")),
+            (manage, ["verify-installed", "--root", "/w", "--repo", "/r", "--package", "a"], "verify_installed_package", (P("/w"), P("/r"), "a"), {}, type("Result", (), {"identities":[]})()),
+        ]
+        for cli, argv, method, args, kwargs, result in cases:
+            with self.subTest(argv=argv):
+                out, err = Stream(), Stream()
+                presenter = Presenter(output=out, diagnostic=err)
+                with patch.object(cli, method, return_value=result) as call:
+                    status = cli.main(argv, presenter=presenter)
+                self.assertEqual(status, 0)
+                if method == "build_package":
+                    kwargs["presenter"] = presenter
+                call.assert_called_once_with(*args, **kwargs)
+                self.assertIn(" — START\n", out.getvalue())
+                self.assertIn("Outcome: PASS", out.getvalue())
+                self.assertEqual(err.getvalue(), "")
+        out, err = Stream(), Stream()
+        with patch.object(build.sys, "platform", "linux"), patch.object(build, "qualify_host") as qualify, \
+                patch.object(build, "preflight_bootstrap") as preflight, patch.object(build, "probe_bubblewrap") as probe, \
+                patch.object(build, "run_stage") as run:
+            self.assertEqual(build.main(["cross-toolchain", "--check-host"],
+                                         presenter=Presenter(output=out, diagnostic=err)), 0)
+            preflight.assert_called_once_with(qualify.return_value.capabilities)
+            probe.assert_called_once_with(qualify.return_value)
+            run.assert_not_called()
+        self.assertIn("HOST PREFLIGHT", out.getvalue())
+
+    def test_explicit_selections_and_argument_errors(self):
+        argv = ["--package", "a", "--root", "/w", "--repo", "/r", "--publish", "/out",
+                "--source-catalog", "/s"]
+        out, err = Stream(), Stream()
+        p = Presenter(output=out, diagnostic=err)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failure:
+            build.main(argv, presenter=p)
+        self.assertEqual(failure.exception.code, 2)
+        self.assertEqual(out.getvalue(), "")
+        with patch.object(build, "build_package") as run:
+            self.assertEqual(build.main(argv + ["--operations", "/o"], presenter=p), 0)
+            run.assert_called_once_with("a", Path("/w"), Path("/r"), Path("/out"),
+                                        source_catalog=Path("/s"), operations=Path("/o"), presenter=p)
+
+    def test_real_entry_help_invalid_and_closed_pipe(self):
+        for script in ("build", "manage"):
+            for args, expected in [(["--help"], 0), (["--unknown"], 2)]:
+                result = subprocess.run([sys.executable, "-B", str(PRODUCT / "scripts" / script), *args],
+                                        capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, expected)
+                self.assertNotIn(b"===== SUMMARY =====", result.stdout)
+                self.assertIn(b"usage:", result.stdout if expected == 0 else result.stderr)
+        # Close the reader before launching a valid invocation. No domain import
+        # or write should be needed, and CPython must preserve exit status 1.
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            proc = subprocess.Popen([sys.executable, "-B", str(PRODUCT / "scripts" / "manage"),
+                                     "verify", "--artifact", "/unused"],
+                                    stdout=write, stderr=subprocess.PIPE)
+        finally:
+            os.close(write)
+        _, errors = proc.communicate(timeout=10)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn(b"before execution", errors)
+
+
+class LiveTests(unittest.TestCase):
+    def test_pipe_flush_before_blocked_cli_and_live_heartbeat(self):
+        code = f"""
+import sys
+sys.path.insert(0, {str(PRODUCT / 'src')!r})
+from build import cli
+from presentation import Presenter
+def blocked(*args, **kwargs):
+    sys.stdin.read(1)
+cli.run_stage = blocked
+raise SystemExit(cli.main(['cross-toolchain','--root','/work'], presenter=Presenter()))
+"""
+        start = time.monotonic()
+        with subprocess.Popen([sys.executable, "-B", "-c", code],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            records = queue.Queue()
+            def reader():
+                for line in proc.stdout:
+                    records.put((time.monotonic(), line))
+            worker = threading.Thread(target=reader, daemon=True)
+            worker.start()
+            try:
+                when, first = records.get(timeout=1)
+                self.assertLessEqual(when - start, 1)
+                self.assertIn(b"DISTRO BUILD: cross-toolchain", first)
+                self.assertIn(b"START", first)
+                self.assertIsNone(proc.poll())
+                runs = []
+                while len(runs) < 2:
+                    when, line = records.get(timeout=5)
+                    self.assertNotIn(b"\r", line)
+                    if b"RUN cross-toolchain" in line:
+                        runs.append(when)
+                self.assertLessEqual(runs[1] - runs[0], 5)
+                self.assertIsNone(proc.poll())
+                proc.stdin.write(b"x")
+                proc.stdin.flush()
+                self.assertEqual(proc.wait(timeout=5), 0)
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+                residual = b"".join(line for _, line in list(records.queue))
+                self.assertIn(b"Outcome: PASS", residual)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                worker.join(2)
+
+    @unittest.skipUnless(os.name == "posix", "PTY requires POSIX")
+    def test_real_pty_refresh_and_completed_line(self):
+        try:
+            import pty
+            import select
+            master, slave = pty.openpty()
+        except (ImportError, OSError) as exc:
+            self.skipTest(f"PTY unavailable: {exc}")
+        code = f"""
+import sys, time
+sys.path.insert(0, {str(PRODUCT / 'src')!r})
+from presentation import Presenter
+from manage import cli
+def blocked(*args):
+    sys.stdin.read(1)
+    return '/artifact'
+cli.create = blocked
+raise SystemExit(cli.main(['create','--package','fixture','--build','/work'], presenter=Presenter()))
+"""
+        try:
+            with subprocess.Popen([sys.executable, "-B", "-c", code],
+                                  stdin=subprocess.PIPE, stdout=slave, stderr=slave) as proc:
+                os.close(slave)
+                slave = None
+                data = b""
+                deadline = time.monotonic() + 2
+                try:
+                    while data.count(b"RUN create") < 2:
+                        remaining = deadline - time.monotonic()
+                        self.assertGreater(remaining, 0)
+                        ready, _, _ = select.select([master], [], [], remaining)
+                        self.assertTrue(ready)
+                        data += os.read(master, 4096)
+                    self.assertIsNone(proc.poll())
+                    self.assertIn(b"\r  RUN create", data)
+                    proc.stdin.write(b"x")
+                    proc.stdin.flush()
+                    self.assertEqual(proc.wait(timeout=5), 0)
+                    while select.select([master], [], [], 0)[0]:
+                        try:
+                            block = os.read(master, 4096)
+                        except OSError:
+                            break
+                        if not block:
+                            break
+                        data += block
+                    self.assertIn(b"PASS create", data)
+                    self.assertIn(b"Outcome: PASS", data)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+        finally:
+            os.close(master)
+            if slave is not None:
+                os.close(slave)
+
+
+if __name__ == "__main__":
+    unittest.main()

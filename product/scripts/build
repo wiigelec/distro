@@ -5,6 +5,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from build.cli import main
+from presentation import Presenter
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    presenter = Presenter()
+    raise SystemExit(presenter.cli_exit(main(presenter=presenter)))

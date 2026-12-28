@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from presentation import Presenter
 from build.target import TARGET
 from build.host_resources import host_jobs as _host_jobs
 from build.native_managed_provider import authenticate_installed_buildroot
@@ -23,9 +24,29 @@ from manage.repository import verify_repository, verified_publication_records, m
 META_NAME = 'distro-buildroot'
 
 
-def _run_manage(manage: Path, *args: str) -> None:
-    subprocess.run([sys.executable, str(manage), *args], check=True,
-                   env={'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1'})
+def _run_manage(manage: Path, *args: str, presenter: Presenter | None = None) -> None:
+    command = [sys.executable, str(manage), *args]
+    env = {'PATH': '/usr/bin:/bin', 'PYTHONDONTWRITEBYTECODE': '1',
+           'DISTRO_NESTED_PRESENTATION': '1'}
+    p = Presenter.silent() if presenter is None else presenter
+    # Keep the subprocess boundary and its checked exit. The child emits
+    # append-only records into a private pipe; the parent owns refresh.
+    # Always drain, even if the outer human output sink has failed.
+    p.subsection("Manage", "Install provider")
+    with p.activity("Manage install provider"):
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True,
+                              encoding="utf-8", errors="backslashreplace") as child:
+            try:
+                for record in child.stdout:
+                    p.line("    " + record.rstrip("\r\n"))
+                code = child.wait()
+            except BaseException:
+                child.kill()
+                child.wait()
+                raise
+            if code:
+                raise subprocess.CalledProcessError(code, command)
 
 
 def _real_directory(path: Path, *, empty: bool = False) -> Path:
@@ -38,7 +59,8 @@ def _real_directory(path: Path, *, empty: bool = False) -> Path:
 
 
 def build_package(package: str, workspace: Path, repository: Path,
-                  publication: Path, *, source_catalog: Path | None = None, operations: Path | None = None) -> None:
+                  publication: Path, *, source_catalog: Path | None = None, operations: Path | None = None,
+                  presenter: Presenter | None = None) -> None:
     """Produce one selected native package through a fresh managed root.
 
     --repo is read-only input; --publish is the output/reuse authority.
@@ -92,8 +114,12 @@ def build_package(package: str, workspace: Path, repository: Path,
 
     installed = workspace / 'managed-root'
     manage = source / 'product/scripts/manage'
-    _run_manage(manage, 'install', '--package', META_NAME,
-                '--repo', str(repository), '--root', str(installed))
+    manage_args = ('install', '--package', META_NAME, '--repo', str(repository),
+                   '--root', str(installed))
+    if presenter is None:
+        _run_manage(manage, *manage_args)
+    else:
+        _run_manage(manage, *manage_args, presenter=presenter)
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
     initial = authenticate_installed_buildroot(installed, repository)

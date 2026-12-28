@@ -5,10 +5,24 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+import subprocess
 
-from build.native_closure import build_package
-from build.host_requirements import qualify_host
-from build.host_sandbox import probe_bubblewrap
+from presentation import Presenter
+
+
+def build_package(*args, **kwargs):
+    from build.native_closure import build_package as execute
+    return execute(*args, **kwargs)
+
+
+def qualify_host():
+    from build.host_requirements import qualify_host as execute
+    return execute()
+
+
+def probe_bubblewrap(qualified):
+    from build.host_sandbox import probe_bubblewrap as execute
+    return execute(qualified)
 
 
 def run_stage(root: Path, *, certificates: Path | None = None):
@@ -31,7 +45,7 @@ def run_package_production(root: Path, archive: Path, publication: Path):
     return execute(root, archive, publication)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -> int:
     # The ordinary production form has flags only; preserve existing
     # bootstrap subcommands without requiring a redundant "package" token.
     if argv is None:
@@ -61,51 +75,67 @@ def main(argv: list[str] | None = None) -> int:
     package.add_argument('--source-catalog', type=Path, help='explicit exact source selection document')
     package.add_argument('--operations', type=Path, help='explicit general native operations document')
     args = parser.parse_args(argv)
-    if args.operation == 'package':
-        try:
-            if (args.source_catalog is None) != (args.operations is None):
-                package.error('--source-catalog and --operations are required together')
-            if args.source_catalog is None:
-                build_package(args.package, args.root, args.repo, args.publish)
-            else:
-                build_package(args.package, args.root, args.repo, args.publish,
-                              source_catalog=args.source_catalog, operations=args.operations)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f'FAIL build --package {args.package}: {exc}', file=sys.stderr)
-            return 1
-    if args.operation == "distro-buildroot":
-        try:
-            run_package_production(args.root, args.cross_chroot, args.publish)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f"FAIL distro-buildroot: {exc}", file=sys.stderr)
-            return 1
-    if args.operation == "cross-chroot":
-        print("[cross-chroot] Starting verified cross-chroot construction and handoff", flush=True)
-        try:
-            prepare_stage(args.root, args.cross_toolchain)
-            return 0
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f"FAIL cross-chroot: {exc}", file=sys.stderr)
-            return 1
-    if not args.check_host and args.root is None:
+    if args.operation == "package" and (args.source_catalog is None) != (args.operations is None):
+        package.error('--source-catalog and --operations are required together')
+    if args.operation == "cross-toolchain" and not args.check_host and args.root is None:
         cross.error("--root is required for construction")
-    try:
-        if args.check_host:
-            if sys.platform != "linux":
-                raise RuntimeError("Cross-toolchain construction requires a Linux host")
-            qualified = qualify_host()
-            preflight_bootstrap(qualified.capabilities)
-            probe_bubblewrap(qualified)
-            print("Cross-toolchain host preflight: PASS")
-            return 0
-        run_stage(args.root, certificates=args.certificates)
-        return 0
-    except (OSError, RuntimeError, ValueError) as exc:
-        print(f"FAIL cross-toolchain: {exc}", file=sys.stderr)
+
+    p = Presenter.silent() if presenter is None else presenter
+    operation = args.operation
+    if operation == "package":
+        operation = f"package {args.package}"
+    elif operation == "cross-toolchain" and args.check_host:
+        operation = "cross-toolchain --check-host"
+    labels = (
+        ("root", "Workspace"), ("package", "Requested package"),
+        ("repo", "Input repository"), ("publish", "Output repository"),
+        ("cross_toolchain", "Input cross-toolchain archive"),
+        ("cross_chroot", "Input cross-chroot archive"),
+        ("certificates", "Certificate store"),
+        ("source_catalog", "Source catalog"), ("operations", "Operations"),
+    )
+    if not p.start("Build", operation, ((label, getattr(args, key, None))
+                                        for key, label in labels)):
         return 1
+    facts = []
+    error_label = f"build --package {args.package}" if args.operation == "package" else args.operation
+    try:
+        # Legacy domain output is still direct; only append-only enclosing
+        # activity records until the corresponding boundaries are instrumented.
+        if args.operation == "cross-toolchain" and args.check_host:
+            p.section(1, "HOST PREFLIGHT", total=1)
+            with p.activity("Host preflight", redraw=False):
+                if sys.platform != "linux":
+                    raise RuntimeError("Cross-toolchain construction requires a Linux host")
+                qualified = qualify_host()
+                preflight_bootstrap(qualified.capabilities)
+                probe_bubblewrap(qualified)
+        else:
+            p.section(1, "CONSTRUCTION", total=1)
+            with p.activity(operation, redraw=False):
+                if args.operation == "package":
+                    options = {} if presenter is None else {"presenter": p}
+                    if args.source_catalog is not None:
+                        options.update(source_catalog=args.source_catalog, operations=args.operations)
+                    build_package(args.package, args.root, args.repo, args.publish, **options)
+                elif args.operation == "distro-buildroot":
+                    run_package_production(args.root, args.cross_chroot, args.publish)
+                elif args.operation == "cross-chroot":
+                    result = prepare_stage(args.root, args.cross_toolchain)
+                    if isinstance(result, Path):
+                        facts.append(f"Published handoff: {result}")
+                else:
+                    result = run_stage(args.root, certificates=args.certificates)
+                    if isinstance(result, Path):
+                        facts.append(f"Published handoff: {result}")
+        return p.finish("PASS", facts=facts)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        return p.finish("FAIL", error=f"FAIL {error_label}: {exc}", facts=facts)
+    except KeyboardInterrupt:
+        p.finish("FAIL", error=f"FAIL {error_label}: interrupted", facts=facts)
+        raise
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    presenter = Presenter()
+    raise SystemExit(presenter.cli_exit(main(presenter=presenter)))
