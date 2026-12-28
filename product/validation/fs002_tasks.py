@@ -123,8 +123,9 @@ with TemporaryDirectory(prefix='fs002-install-') as d:
     assert ['--setenv','DISTRO_ROOT_DIR','/toolchain'] == cmd[cmd.index('DISTRO_ROOT_DIR')-1:cmd.index('DISTRO_ROOT_DIR')+2]
     assert '/install' not in cmd and cmd[-2:]==['/bin/bash','/recipe/selected.sh']
     assert all(cmd[i]=='--ro-bind' for i in range(len(cmd)-2) if cmd[i+1]==cmd[i+2] and cmd[i+1] in ('/usr','/bin','/etc','/lib','/lib64'))
-    with patch('build.host_sandbox.recipe_command',return_value=cmd),patch('build.host_sandbox.subprocess.run',side_effect=subprocess.CalledProcessError(1,cmd)) as call:
-        try:run_recipe()
+    with patch('build.host_sandbox.recipe_command',return_value=cmd),patch('build.host_sandbox.run_logged_recipe',side_effect=subprocess.CalledProcessError(1,cmd)) as call:
+        from build.recipe_log import RecipeLog
+        try:run_recipe(log=RecipeLog(base/"logs",1,"bash","bash","5.3"))
         except SandboxError:pass
         else:raise AssertionError('failed sandbox accepted')
         assert call.call_count==1

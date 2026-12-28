@@ -54,6 +54,7 @@ class Presenter:
         self._stop = threading.Event()
         self._thread = None
         self._activities = []
+        self._facts = []
         self._bad = set()
         self.failure = None
         self._width = 0
@@ -113,6 +114,12 @@ class Presenter:
             with self._lock:
                 self._line(value)
 
+    def remember(self, fact):
+        """Retain a domain fact for the summary and terminal-failure fallback."""
+        if self.enabled:
+            with self._lock:
+                self._facts.append(fact)
+
     def start(self, component, operation, context=()):
         if not self.enabled:
             return True
@@ -138,10 +145,10 @@ class Presenter:
             self.line(_SEPARATOR)
             self.line(f"[{ordinal}] {title}")
 
-    def subsection(self, owner, title):
+    def subsection(self, owner, title=None):
         with self._lock:
             self.line("  " + _SUBSEPARATOR)
-            self.line(f"  {owner}: {title}")
+            self.line(f"  {owner}" if title is None else f"  {owner}: {title}")
 
     def status(self, status, label, *, seconds=None):
         suffix = "" if seconds is None else f" ({elapsed(seconds)})"
@@ -271,6 +278,7 @@ class Presenter:
                 self._line("===== SUMMARY =====")
             self._line(f"Operational outcome: {outcome}")
             self._line(f"Elapsed: {duration}")
+            facts = tuple(facts) + tuple(self._facts)
             for fact in facts:
                 self._line(fact)
             if self.failure is None:

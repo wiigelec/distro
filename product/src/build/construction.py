@@ -7,14 +7,15 @@ Native outputs use Manage and independently verify the provider and staged paylo
 """
 from __future__ import annotations
 
-from presentation import Presenter, presentation_options, legacy_line
+from presentation import Presenter, presentation_options
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 import re
 import time
 
+from build.recipe_log import RecipeLog
 from build.resolution import ResolvedSelection, PackageIdentity
 from build.configuration import OperationSelection
 from build.selection import SelectionError, Step, _name, _version, _DIGEST
@@ -42,6 +43,7 @@ class ConstructionRequest:
     # Never supplied by user configuration or interpreted as a verification result.
     verify_host_output: Callable[[], None] | None = None
     presenter: Presenter | None = None
+    log_directory: Path = field(kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class CompletedOperation:
     build_dir: Path | None
     artifact: Path | None = None
     reused: bool = False
+    log_path: Path | None = None
 
 
 def _real_directory(path: Path) -> Path:
@@ -102,6 +105,10 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
     if (build == root or build.is_relative_to(root) or root.is_relative_to(build)
             or cache != build / 'sources'):
         raise SelectionError('invalid construction workspace separation')
+    logs = request.log_directory
+    if (not isinstance(logs, Path) or logs != build.parent / 'logs'
+            or logs.is_relative_to(root) or root.is_relative_to(logs)):
+        raise SelectionError('construction requires a separate invocation logs directory')
     if request.provider == 'fresh' and any(root.iterdir()):
         raise SelectionError('fresh construction root must be empty')
     if not request.selection.operations or bool(request.selection.installed_order) != native:
@@ -110,7 +117,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         context = request.native
         exchange_root = _real_directory(context.exchange_root)
         repository = _real_directory(context.source_repository)
-        paths = [build, root, exchange_root, repository]
+        paths = [build, root, exchange_root, repository, logs]
         if context.publication is not None:
             paths.append(_real_directory(context.publication))
         for i, one in enumerate(paths):
@@ -185,58 +192,68 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         if context.reuse_publication:
             matched = match_selected_records(verified_publication_records(context.publication), wanted)
     completed = []
+    p = Presenter.silent() if request.presenter is None else request.presenter
     for index, resolved in enumerate(request.selection.operations, 1):
         op = resolved.selection
         started = time.monotonic()
-        prefix = f'[build] [{index}/{len(request.selection.operations)}] {op.id} ({op.source.package} {op.source.version})'
-        legacy_line(request.presenter, f'{prefix}: Preparing verified sources')
+        label = f'{op.id} — {op.source.package} {op.source.version}'
+        if native:
+            label += f' {op.output.architecture} r{op.output.revision}'
+        p.subsection(f'[{index:02d}/{len(request.selection.operations):02d}] {label}')
         artifact = None
+        log = None
         try:
-            if native:
-                context.verify_provider()
-                verify_recipe(resolved, context)
-                if op.source.package in matched:
-                    from manage.repository import match_selected_records, verified_publication_records
-                    current = match_selected_records(
-                        verified_publication_records(context.publication),
-                        {op.source.package: wanted[op.source.package]}, require_all=True)
-                    artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
-                    legacy_line(request.presenter, f'{prefix}: Reusing Manage-verified publication')
-                    completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
-                                                        None, None, artifact, True))
-                    continue
-                if op.output.payload_policy == 'empty' and context.publication is not None:
-                    from manage.repository import match_selected_records, verified_publication_records
-                    required = {i.name: wanted[i.name] for i in resolved.installed_relationships
-                                if i.name in wanted}
-                    match_selected_records(verified_publication_records(context.publication),
-                                           required, require_all=True)
-            if resolved.manifest.source.kind == 'local':
-                source, work = prepare_local(resolved, build)
-            else:
-                source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache,
-                                            **presentation_options(request.presenter))
-            legacy_line(request.presenter, f"{prefix}: Source ready; Starting recipe")
-            if native:
-                exchange = exchange_root / op.id
-                exchange.mkdir(exist_ok=False)
-                stage = exchange / 'payload'
-                stage.mkdir()
-                execute_staged(resolved, build, root, stage, source, work,
-                               target=request.target, jobs=request.jobs)
-                artifact = manage_output(resolved, exchange, context)
-            else:
-                run_recipe(build, root, op.recipe,
-                           source_dir='/work/' + source.relative_to(build).as_posix(),
-                           build_dir='/work/' + work.relative_to(build).as_posix(),
-                           package=op.source.package, version=op.source.version, step_id=op.id,
-                           target=request.target, jobs=request.jobs,
-                           qualified=request.qualified_host)
+            with p.activity(f'Construction operation {op.id}', redraw=False):
+                if native:
+                    context.verify_provider()
+                    verify_recipe(resolved, context)
+                    if op.source.package in matched:
+                        from manage.repository import match_selected_records, verified_publication_records
+                        current = match_selected_records(
+                            verified_publication_records(context.publication),
+                            {op.source.package: wanted[op.source.package]}, require_all=True)
+                        artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
+                        p.status('REUSED', f'{artifact}; no new recipe log')
+                        p.remember(f'Reused {op.id}: {artifact}; no new recipe log')
+                        completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
+                                                            None, None, artifact, True))
+                        continue
+                    if op.output.payload_policy == 'empty' and context.publication is not None:
+                        from manage.repository import match_selected_records, verified_publication_records
+                        required = {i.name: wanted[i.name] for i in resolved.installed_relationships
+                                    if i.name in wanted}
+                        match_selected_records(verified_publication_records(context.publication),
+                                               required, require_all=True)
+                with p.activity(f'Prepare verified sources for {op.id}'):
+                    if resolved.manifest.source.kind == 'local':
+                        source, work = prepare_local(resolved, build)
+                    else:
+                        source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache,
+                                                    **presentation_options(request.presenter))
+                log = RecipeLog(logs, index, op.id, op.source.package, op.source.version)
+                if native:
+                    exchange = exchange_root / op.id
+                    exchange.mkdir(exist_ok=False)
+                    stage = exchange / 'payload'
+                    stage.mkdir()
+                    execute_staged(resolved, build, root, stage, source, work,
+                                   target=request.target, jobs=request.jobs, log=log, presenter=p)
+                    with p.activity(f'Verify and produce package {op.id}', redraw=False):
+                        artifact = manage_output(resolved, exchange, context)
+                else:
+                    run_recipe(build, root, op.recipe,
+                               source_dir='/work/' + source.relative_to(build).as_posix(),
+                               build_dir='/work/' + work.relative_to(build).as_posix(),
+                               package=op.source.package, version=op.source.version, step_id=op.id,
+                               target=request.target, jobs=request.jobs,
+                               qualified=request.qualified_host, log=log, presenter=p)
         except Exception as exc:
-            legacy_line(request.presenter, f"{prefix}: FAILED after {time.monotonic()-started:.1f}s: {exc}")
+            if log is None:
+                p.status('NOT RUN', f'{op.id} recipe; no new log created')
+            p.status('FAIL', f'{label}: {exc}', seconds=time.monotonic()-started)
             raise RuntimeError(f'{op.id} failed: {exc}') from exc
-        legacy_line(request.presenter, f"{prefix}: Operation complete ({time.monotonic()-started:.1f}s)")
-        completed.append(CompletedOperation(op.id, op.source.package, op.source.version, source, work, artifact))
+        completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
+                                            source, work, artifact, log_path=log.path))
     if not native:
         # A failed required functional check propagates before handoff publication.
         request.verify_host_output()

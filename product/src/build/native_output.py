@@ -12,6 +12,8 @@ import json
 from build.filesystem_inventory import snapshot_imported_root
 from build.local_provenance import verify_local_source
 from build.native_sandbox import run_native_recipe
+from build.recipe_log import RecipeLog
+from presentation import Presenter
 from build.resolution import ResolvedOperation
 from build.selection import SelectionError, Source
 
@@ -64,23 +66,27 @@ def selection_record(op: ResolvedOperation) -> dict:
 
 
 def execute_staged(op: ResolvedOperation, build: Path, root: Path, stage: Path,
-                   source: Path, work: Path, *, target: str, jobs: int) -> None:
+                   source: Path, work: Path, *, target: str, jobs: int, log: RecipeLog, presenter=None) -> None:
     """Read-only native provider, independent writable stage, mandatory integrity."""
     choice = op.selection
     # Coordinators establish required mountpoints before provider authentication.
-    baseline = snapshot_imported_root(root)
+    p = Presenter.silent() if presenter is None else presenter
+    with p.activity(f'Snapshot native provider for {choice.id}'):
+        baseline = snapshot_imported_root(root)
     try:
         run_native_recipe(build, root, stage, choice.recipe,
                           source_dir='/work/' + source.relative_to(build).as_posix(),
                           build_dir='/work/' + work.relative_to(build).as_posix(),
                           package=choice.source.package, version=choice.source.version,
-                          step_id=choice.id, target=target, jobs=jobs)
+                          step_id=choice.id, target=target, jobs=jobs, log=log, presenter=presenter)
     finally:
-        if snapshot_imported_root(root) != baseline:
-            raise SelectionError('native construction provider changed')
-    inventory = snapshot_imported_root(stage)
-    if bool(inventory) != (choice.output.payload_policy == 'required'):
-        raise SelectionError('native staged payload disagrees with selected policy')
+        with p.activity(f'Check native provider integrity for {choice.id}'):
+            if snapshot_imported_root(root) != baseline:
+                raise SelectionError('native construction provider changed')
+    with p.activity(f'Check staged payload for {choice.id}'):
+        inventory = snapshot_imported_root(stage)
+        if bool(inventory) != (choice.output.payload_policy == 'required'):
+            raise SelectionError('native staged payload disagrees with selected policy')
 
 
 def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput) -> Path:

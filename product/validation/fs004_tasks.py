@@ -646,7 +646,7 @@ with TemporaryDirectory(prefix='fs004-payload-') as d:
         # and verification. Only provenance and external recipe execution are simulated.
         with patch('build.construction.verify_recipe'), patch('build.native_output.run_native_recipe',side_effect=recipe) as execute:
             try:
-                result,=construct(ConstructionRequest(selection,build,provider,cache,TARGET,1,'native','installed','staged','package',context))
+                result,=construct(ConstructionRequest(selection,build,provider,cache,TARGET,1,'native','installed','staged','package',context,log_directory=work/'logs'))
             except (SelectionError,RuntimeError,ValueError):
                 assert not success
                 assert not (exchange/'sample/selection.json').exists()

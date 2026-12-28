@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import subprocess
 
+from build.recipe_log import run_logged_recipe
+
 from build.host_sandbox import SandboxError, _bwrap, _workspace_mounts
 
 
@@ -86,9 +88,9 @@ def native_recipe_command(work: Path, root: Path, stage: Path, recipe: Path, *,
     return cmd
 
 
-def run_native_recipe(*args, **kwargs) -> None:
+def run_native_recipe(*args, log, presenter=None, **kwargs) -> None:
     cmd = native_recipe_command(*args, **kwargs)
     try:
-        subprocess.run(cmd, check=True, env={"PATH": os.defpath})
+        run_logged_recipe(cmd, env={"PATH": os.defpath}, log=log, presenter=presenter)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"isolated native recipe failed: {exc}") from exc

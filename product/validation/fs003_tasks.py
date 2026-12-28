@@ -98,7 +98,7 @@ with TemporaryDirectory(prefix='fs003-dispatch-') as d:
     with patch('build.construction.verify_recipe'), patch('build.construction.execute_staged') as execute, patch('build.construction.manage_output',return_value=repository/'artifact') as publish:
         # The temporary fixture uses the committed recipe path from the real
         # configuration; the provenance gate is mocked, not the lifecycle.
-        completed,=construct(ConstructionRequest(selection,build,result.bootstrap_root,cache,TARGET,1,'native','imported','staged','package',context))
+        completed,=construct(ConstructionRequest(selection,build,result.bootstrap_root,cache,TARGET,1,'native','imported','staged','package',context,log_directory=work/'logs'))
         stage=exchange/'filesystem/payload'
         assert stage.is_dir() and completed.artifact==repository/'artifact'
         assert execute.call_args.args[:4]==(selection.operations[0],build,result.bootstrap_root,stage)

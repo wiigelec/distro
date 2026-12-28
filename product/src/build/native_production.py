@@ -133,7 +133,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path, *,
     with _phase('common native construction', **options):
         construct(ConstructionRequest(plan.selection, build, plan.bootstrap_root, cache,
                                       TARGET, _host_jobs(), 'native', 'imported',
-                                      'staged', 'package', context, presenter=presenter))
+                                      'staged', 'package', context, presenter=presenter, log_directory=workspace / 'logs'))
     with _phase('Manage repository final full verification', **options):
         final_records = match_selected_records(verify_repository(publication)['packages'],
                                                all_selections, require_all=True)

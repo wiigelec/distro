@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from build.recipe_log import run_logged_recipe
+
 from build.target import TARGET
 from build.host_resources import HOST_TOOL_PATH
 from build.host_requirements import HostQualification
@@ -114,12 +116,12 @@ def recipe_command(host_build: Path, host_root: Path, recipe: Path, *,
     return cmd
 
 
-def run_recipe(*args, **kwargs) -> None:
+def run_recipe(*args, log, presenter=None, **kwargs) -> None:
     cmd = recipe_command(*args, **kwargs)
     qualified = kwargs.get("qualified")
     search_path = qualified.search_path if qualified is not None else HOST_TOOL_PATH
     try:
-        subprocess.run(cmd, check=True, env={"PATH": search_path})
+        run_logged_recipe(cmd, env={"PATH": search_path}, log=log, presenter=presenter)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SandboxError(f"sandboxed recipe did not complete: {exc}") from exc
 

@@ -229,9 +229,10 @@ with TemporaryDirectory(prefix="fs001-native-contract-") as directory:
         else:
             raise AssertionError("missing bwrap accepted")
     # Recipe invocation must use the constructed sandbox command, never bare bash.
-    with patch.object(hs,"recipe_command",return_value=["false"]), patch.object(hs.subprocess,"run",side_effect=subprocess.CalledProcessError(1,"false")) as runner:
+    with patch.object(hs,"recipe_command",return_value=["false"]), patch.object(hs,"run_logged_recipe",side_effect=subprocess.CalledProcessError(1,"false")) as runner:
         try:
-            hs.run_recipe()
+            from build.recipe_log import RecipeLog
+            hs.run_recipe(log=RecipeLog(work.parent/"logs",1,"gcc-pass1","gcc","16.2.0"))
         except hs.SandboxError:
             pass
         else:
@@ -568,6 +569,7 @@ with TemporaryDirectory(prefix='fs005-common-gate-') as tmp:
         step_id = kwargs['step_id']
         assert kwargs['source_dir'] == '/work/steps/'+step_id+'/source'
         assert kwargs['build_dir'] == '/work/steps/'+step_id+'/build'
+        assert kwargs['log'].path == build.parent/'logs'/('001-pass-one.log' if step_id=='pass-one' else '002-pass-two.log')
         events.append(('execute',step_id))
     def verify():
         events.append(('verify',None))
@@ -583,14 +585,14 @@ with TemporaryDirectory(prefix='fs005-common-gate-') as tmp:
         root.mkdir()
         return ConstructionRequest(selection,build,root,cache,TARGET,3,
             'host','fresh','shared-root','archive',qualified_host=qualified,
-            verify_host_output=verifier)
+            verify_host_output=verifier,log_directory=workspace/"logs")
     with patch('build.construction.prepare_step', side_effect=prepare) as prep, \
          patch('build.construction.run_recipe', side_effect=execute) as run:
         initial = request('invalid',verify)
         for invalid in (replace(initial,verify_host_output=None),replace(initial,verify_host_output=True),
                         replace(initial,qualified_host=None),replace(initial,execution='native'),
                         replace(initial,provider='installed'),replace(initial,destination='staged'),
-                        replace(initial,output='package'),replace(initial,jobs=0)):
+                        replace(initial,output='package'),replace(initial,jobs=0),replace(initial,log_directory=None)):
             rejected(lambda: construct(invalid))
         prep.assert_not_called()
         run.assert_not_called()
@@ -636,7 +638,7 @@ with TemporaryDirectory(prefix='fs005-common-gate-') as tmp:
         raise SelectionError('injected provider verification failure')
     context = NativeOutput(source_repository,'0'*40,exchange,failed_provider)
     native_request = ConstructionRequest(resolved,work/'build',root,cache,TARGET,1,
-                    'native','installed','staged','package',context)
+                    'native','installed','staged','package',context,log_directory=work/'logs')
     with patch('build.construction.verify_recipe'), \
          patch('build.construction.prepare_local') as prepare_local, \
          patch('build.construction.execute_staged') as staged, \

@@ -236,7 +236,7 @@ def run_stage(root: Path, *, certificates: Path | None = None, presenter=None):
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'fresh', 'shared-root', 'archive',
                                   qualified_host=qualified,
-                                  verify_host_output=verify_completed, presenter=presenter))
+                                  verify_host_output=verify_completed, presenter=presenter, log_directory=root / 'logs'))
     legacy_line(presenter, f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)")
     legacy_line(presenter, "[cross-toolchain] Archiving and relocation verification")
     published = publish_archive(root, installed, target=TARGET, steps=steps,

@@ -330,7 +330,7 @@ def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'imported', 'shared-root', 'archive',
                                   qualified_host=qualified,
-                                  verify_host_output=verify_completed, presenter=presenter))
+                                  verify_host_output=verify_completed, presenter=presenter, log_directory=workspace / 'logs'))
     legacy_line(presenter, "[cross-chroot] Verifying independent archive restoration")
     verify_native_relocation(installed, verification, python_version=python_version)
     from build.bootstrap.cross_chroot_handoff import publish_cross_chroot

@@ -99,9 +99,14 @@ def build_package(package: str, workspace: Path, repository: Path,
     input_digest = repository_index_digest(repository)
     wanted = {package: selections[package]}
     expected_identity = selections[package][0]
-    if match_selected_records(published, wanted):
-        legacy_line(presenter, f'[build] Skipping verified {package} {expected_identity["version"]} '
-              f'r{expected_identity["revision"]} in --publish')
+    matched = match_selected_records(published, wanted)
+    if matched:
+        artifact = publication / "artifacts" / matched[package]["artifact"]["filename"]
+        message = (f'Reused {package} {expected_identity["version"]} '
+                   f'r{expected_identity["revision"]}: {artifact}; no new recipe log')
+        legacy_line(presenter, message)
+        if presenter is not None:
+            presenter.remember(message)
         return
 
     # No workspace mutation is permitted for an existing verified output.
@@ -143,7 +148,7 @@ def build_package(package: str, workspace: Path, repository: Path,
     context = NativeOutput(source, revision, exchange, before_publication, publication)
     construct(ConstructionRequest(resolved, build, installed, cache,
                                   TARGET, _host_jobs(),
-                                  'native', 'installed', 'staged', 'package', context, presenter=presenter))
+                                  'native', 'installed', 'staged', 'package', context, presenter=presenter, log_directory=workspace / 'logs'))
     before_publication()
     match_selected_records(verify_repository(publication)['packages'], wanted,
                            require_all=True)
