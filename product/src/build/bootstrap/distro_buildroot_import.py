@@ -5,7 +5,7 @@ Manage-installed packages. This module never creates or publishes packages.
 """
 from __future__ import annotations
 
-from presentation import presentation_options
+from presentation import Presenter, presentation_options
 
 from build.bootstrap.handoff_selection import read_handoff_json
 import os
@@ -41,6 +41,7 @@ def restore_cross_chroot(archive: Path, destination: Path, *, presenter=None) ->
     Verification, including the archive member safety check, precedes extraction.
     A failed extraction is not a valid root and must be discarded by the caller.
     """
+    p = Presenter.silent() if presenter is None else presenter
     archive = Path(archive).absolute()
     destination = Path(destination).absolute()
     if (archive.name != ARCHIVE_NAME or archive.is_symlink() or
@@ -67,4 +68,5 @@ def restore_cross_chroot(archive: Path, destination: Path, *, presenter=None) ->
         raise BuildrootImportError(
             f"cross-chroot restoration failed; discard candidate root: {exc}"
         ) from exc
+    p.report(f"Verified handoff restored: {destination}; input {archive}; metadata {metadata_path}")
     return metadata

@@ -1,7 +1,7 @@
 """Cross-toolchain Bootstrap construction and verified artifact handoff."""
 from __future__ import annotations
 
-from presentation import presentation_options, legacy_line
+from presentation import Presenter, presentation_options
 
 import hashlib
 import json
@@ -112,6 +112,7 @@ def _validate_candidate_archive(archive: Path) -> None:
 def publish_archive(root: Path, installed: Path, *, target: str, steps,
                     host_triplet: str, started: float, frozen_selection: dict, presenter=None) -> Path:
     """Publish only a candidate that works after extraction in an isolated workspace."""
+    p = Presenter.silent() if presenter is None else presenter
     artifacts = root / "artifacts"
     if artifacts.is_symlink():
         raise RuntimeError("artifact directory must not be a symlink")
@@ -125,45 +126,51 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
     with tempfile.TemporaryDirectory(dir=artifacts, prefix="handoff-") as candidate_dir:
         candidate = Path(candidate_dir) / ARCHIVE_NAME
         # POSIX pax format, relative paths, symlinks, hardlinks and modes preserved.
-        subprocess.run(["tar", "--format=posix", "-cJf", str(candidate),
-                        "-C", str(installed), "."], check=True, env={"PATH": os.defpath})
-        _validate_candidate_archive(candidate)
-        legacy_line(presenter, "[cross-toolchain] Candidate archive created; verifying relocation")
+        with p.activity("Create and check handoff candidate archive"):
+            subprocess.run(["tar", "--format=posix", "-cJf", str(candidate),
+                            "-C", str(installed), "."], check=True, env={"PATH": os.defpath})
+            _validate_candidate_archive(candidate)
+            p.line(f"  Verified temporary candidate archive: {candidate}")
         # This independent host workspace is NOT mounted when the restored toolchain
         # executes. The original build/root filesystem is also NOT mounted.
-        with tempfile.TemporaryDirectory(prefix="distro-cross-relocated-") as tmp:
-            relocated = Path(tmp)
-            scratch = relocated / "build"
-            restored = relocated / "root"
-            scratch.mkdir()
-            restored.mkdir()
-            # Validated entries have no symlinked ancestor; restored is fresh.
-            # GNU tar creates absolute symlinks without dereferencing them.
-            subprocess.run(["tar", "-xJf", str(candidate), "-C", str(restored),
-                            "--no-same-owner", "--no-overwrite-dir"],
-                           check=True, env={"PATH": os.defpath})
-            verify_cross_toolchain(scratch, restored, target=target,
-                                   original_workspace=root)
+        with p.activity("Restore candidate independently and verify relocated toolchain"):
+            with tempfile.TemporaryDirectory(prefix="distro-cross-relocated-") as tmp:
+                relocated = Path(tmp)
+                scratch = relocated / "build"
+                restored = relocated / "root"
+                scratch.mkdir()
+                restored.mkdir()
+                # Validated entries have no symlinked ancestor; restored is fresh.
+                # GNU tar creates absolute symlinks without dereferencing them.
+                subprocess.run(["tar", "-xJf", str(candidate), "-C", str(restored),
+                                "--no-same-owner", "--no-overwrite-dir"],
+                               check=True, env={"PATH": os.defpath})
+                verify_cross_toolchain(scratch, restored, target=target,
+                                       original_workspace=root)
         # Metadata becomes the completion marker after full relocation verification.
-        metadata = make_metadata(candidate, steps, target=target,
-                                 host_triplet=host_triplet,
-                                 duration_seconds=time.monotonic() - started,
-                                 frozen_selection=frozen_selection)
-        validate_handoff(candidate, metadata)
-        candidate_meta = Path(candidate_dir) / METADATA_NAME
-        candidate_meta.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n",
-                                  encoding="utf-8")
-        # Metadata last: a lone archive must never be treated as published.
-        try:
-            candidate.replace(final)
-            candidate_meta.replace(final_metadata)
-            validate_published_handoff(artifacts)
-        except Exception:
-            # Neither file may survive a failed handoff publication.
-            final_metadata.unlink(missing_ok=True)
-            final.unlink(missing_ok=True)
-            raise
-    legacy_line(presenter, f"[cross-toolchain] Published {final}")
+        with p.activity("Validate metadata and publish metadata-last handoff"):
+            metadata = make_metadata(candidate, steps, target=target,
+                                     host_triplet=host_triplet,
+                                     duration_seconds=time.monotonic() - started,
+                                     frozen_selection=frozen_selection)
+            validate_handoff(candidate, metadata)
+            candidate_meta = Path(candidate_dir) / METADATA_NAME
+            candidate_meta.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n",
+                                      encoding="utf-8")
+            p.line(f"  Temporary completion metadata created: {candidate_meta}")
+            # Metadata last: a lone archive must never be treated as published.
+            try:
+                candidate.replace(final)
+                candidate_meta.replace(final_metadata)
+                validate_published_handoff(artifacts)
+            except Exception:
+                # Neither file may survive a failed handoff publication.
+                final_metadata.unlink(missing_ok=True)
+                final.unlink(missing_ok=True)
+                p.report(f"Unpublished handoff: final archive and metadata removed from {artifacts}")
+                raise
+    p.report(f"Published handoff: {final}; {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
+    p.report(f"Completion metadata: {final_metadata}")
     return final
 
 
@@ -180,67 +187,71 @@ def _qualify_certificate_store(certificates: Path, *, create: bool) -> None:
 
 def run_stage(root: Path, *, certificates: Path | None = None, presenter=None):
     """Construct and verify a relocatable cross-toolchain archive."""
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "HOST QUALIFICATION", total=5)
     if sys.platform != "linux":
         raise RuntimeError("Cross-toolchain construction requires a Linux host")
     options = presentation_options(presenter)
     started = time.monotonic()
-    legacy_line(presenter, "[cross-toolchain] Selecting package definitions")
     # Qualify host binaries before probing sandbox or altering workspace.
-    legacy_line(presenter, "[cross-toolchain] Host qualification")
-    qualified = qualify_host(**options)
-    legacy_line(presenter, "[cross-toolchain] Sandbox preflight")
-    probe_bubblewrap(qualified, **options)
-    legacy_line(presenter, "[cross-toolchain] Preflight complete")
-    jobs = _host_jobs()
-    legacy_line(presenter, f"[cross-toolchain] Parallel compilation: nproc={jobs} (make -j{jobs})")
-    root = Path(root).absolute()
-    if root.is_symlink() or not root.is_dir():
-        raise SelectionError("workspace must be an existing real directory")
-    if root.resolve() != root:
-        raise SelectionError("workspace must not contain symlinked parents")
-    build, installed = root / "build", root / "root"
-    if build.exists() or installed.exists():
-        raise SelectionError("a fresh workspace without build/ or root/ is required")
-    from build.bootstrap.arch_discovery import qualify_discovery_tools
-    from build.bootstrap.selection import resolve_bootstrap_inputs
-    from build.bootstrap.frozen_selection import freeze_bootstrap_selection, restore_bootstrap_selection
-    repository = PACKAGES.parents[3]
-    default_store = certificates is None
-    certificates = Path.home() / ".local/state/distro/bootstrap-certificates" if default_store else Path(certificates).absolute()
-    if any(root == p or root.is_relative_to(p) or p.is_relative_to(root)
-           for p in (repository, certificates)) or certificates.is_relative_to(repository) or repository.is_relative_to(certificates):
-        raise SelectionError("dynamic Bootstrap workspace and certificate store must be separate")
-    if certificates.resolve() != certificates or certificates.is_symlink():
-        raise SelectionError("certificate store must be a canonical directory")
-    if any(root.iterdir()):
-        raise SelectionError("dynamic Bootstrap workspace must be empty")
-    identity = repository_revision()
-    if identity["working_tree_clean"] is not True:
-        raise SelectionError("dynamic Bootstrap requires a clean source revision")
-    qualify_discovery_tools(**options)
-    _qualify_certificate_store(certificates, create=default_store)
-    build.mkdir()
-    installed.mkdir()
-    cache = build / "sources"
-    cache.mkdir()
-    inputs = resolve_bootstrap_inputs(repository, identity["revision"], cache=cache,
-                                      certificates=certificates, **options)
-    frozen_record = freeze_bootstrap_selection(inputs, repository, **options)
-    frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"], **options)
-    _, selection = stage_selection(qualified.capabilities, frozen=frozen, **options)
-    steps = tuple(upstream_step(op.selection) for op in selection.operations)
+    with p.activity("Qualify host, isolation and resources"):
+        qualified = qualify_host(**options)
+        probe_bubblewrap(qualified, **options)
+        jobs = _host_jobs()
+        p.observed(f"Target {TARGET}; parallel jobs {jobs}")
+    p.section(2, "INPUT AND SOURCE SELECTION", total=5)
+    with p.activity("Validate workspace, acquire and resolve exact sources"):
+        root = Path(root).absolute()
+        if root.is_symlink() or not root.is_dir():
+            raise SelectionError("workspace must be an existing real directory")
+        if root.resolve() != root:
+            raise SelectionError("workspace must not contain symlinked parents")
+        build, installed = root / "build", root / "root"
+        if build.exists() or installed.exists():
+            raise SelectionError("a fresh workspace without build/ or root/ is required")
+        from build.bootstrap.arch_discovery import qualify_discovery_tools
+        from build.bootstrap.selection import resolve_bootstrap_inputs
+        from build.bootstrap.frozen_selection import freeze_bootstrap_selection, restore_bootstrap_selection
+        repository = PACKAGES.parents[3]
+        default_store = certificates is None
+        certificates = Path.home() / ".local/state/distro/bootstrap-certificates" if default_store else Path(certificates).absolute()
+        if any(root == p or root.is_relative_to(p) or p.is_relative_to(root)
+               for p in (repository, certificates)) or certificates.is_relative_to(repository) or repository.is_relative_to(certificates):
+            raise SelectionError("dynamic Bootstrap workspace and certificate store must be separate")
+        if certificates.resolve() != certificates or certificates.is_symlink():
+            raise SelectionError("certificate store must be a canonical directory")
+        if any(root.iterdir()):
+            raise SelectionError("dynamic Bootstrap workspace must be empty")
+        identity = repository_revision()
+        if identity["working_tree_clean"] is not True:
+            raise SelectionError("dynamic Bootstrap requires a clean source revision")
+        qualify_discovery_tools(**options)
+        _qualify_certificate_store(certificates, create=default_store)
+        p.report(f"Qualified certificate store: {certificates}")
+        build.mkdir()
+        installed.mkdir()
+        cache = build / "sources"
+        cache.mkdir()
+        inputs = resolve_bootstrap_inputs(repository, identity["revision"], cache=cache,
+                                          certificates=certificates, **options)
+        frozen_record = freeze_bootstrap_selection(inputs, repository, **options)
+        frozen = restore_bootstrap_selection(frozen_record, repository, identity["revision"], **options)
+        _, selection = stage_selection(qualified.capabilities, frozen=frozen, **options)
+        steps = tuple(upstream_step(op.selection) for op in selection.operations)
     def verify_completed() -> None:
-        legacy_line(presenter, "[cross-toolchain] Functional verification")
-        verify_cross_toolchain(build, installed, target=TARGET)
+        p.section(4, "FUNCTIONAL VERIFICATION", total=5)
+        with p.activity("Verify constructed cross-toolchain"):
+            verify_cross_toolchain(build, installed, target=TARGET)
+        p.observed(f"Functional toolchain verified: {installed}")
+
+    p.section(3, "CONSTRUCTION", total=5)
 
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'fresh', 'shared-root', 'archive',
                                   qualified_host=qualified,
                                   verify_host_output=verify_completed, presenter=presenter, log_directory=root / 'logs'))
-    legacy_line(presenter, f"[cross-toolchain] Verification complete ({time.monotonic() - started:.1f}s total)")
-    legacy_line(presenter, "[cross-toolchain] Archiving and relocation verification")
+    p.section(5, "HANDOFF CREATION, RELOCATION VERIFICATION AND PUBLICATION", total=5)
     published = publish_archive(root, installed, target=TARGET, steps=steps,
                                 host_triplet=qualified.host_triplet, started=started,
                                 frozen_selection=frozen_record, **options)
-    legacy_line(presenter, f"[cross-toolchain] Construction complete ({time.monotonic() - started:.1f}s): {published}")
     return published

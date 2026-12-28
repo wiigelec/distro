@@ -118,13 +118,14 @@ def validate_published_cross_chroot(artifacts: Path) -> dict:
 
 def publish_cross_chroot(
     workspace: Path, staging: Path, candidate: Path, steps,
-    parent_metadata: dict,
+    parent_metadata: dict, *, presenter=None,
 ) -> Path:
     """Publish preverified relocation archive, with completion metadata last.
 
     Preconditions are checked again immediately before copying. Every failure
     removes files bearing the final names. Other artifacts are never touched.
     """
+    p = Presenter.silent() if presenter is None else presenter
     workspace, staging, candidate = map(
         lambda p: Path(p).absolute(), (workspace, staging, candidate)
     )
@@ -190,8 +191,10 @@ def publish_cross_chroot(
         temp_archive = Path(tempdir) / ARCHIVE_NAME
         temp_metadata = Path(tempdir) / METADATA_NAME
         shutil.copyfile(source_archive, temp_archive)
-        validate_cross_chroot_handoff(temp_archive, metadata)
+        p.line(f"  Temporary handoff archive copied: {temp_archive}")
+        validate_cross_chroot_handoff(temp_archive, metadata, **presentation_options(presenter))
         temp_metadata.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        p.line(f"  Temporary completion metadata created: {temp_metadata}")
         try:
             temp_archive.replace(final_archive)
             temp_metadata.replace(final_metadata)
@@ -199,5 +202,8 @@ def publish_cross_chroot(
         except Exception:
             final_metadata.unlink(missing_ok=True)
             final_archive.unlink(missing_ok=True)
+            p.report(f"Unpublished handoff: final archive and metadata removed from {artifacts}")
             raise
+    p.report(f"Published handoff: {final_archive}; {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
+    p.report(f"Completion metadata: {final_metadata}")
     return final_archive

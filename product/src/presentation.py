@@ -54,7 +54,11 @@ class Presenter:
         self._stop = threading.Event()
         self._thread = None
         self._activities = []
+        self._section_depth = 0
+        self._section_index = 0
+        self._section_total = None
         self._facts = []
+        self._fact_positions = {}
         self._bad = set()
         self.failure = None
         self._width = 0
@@ -114,11 +118,31 @@ class Presenter:
             with self._lock:
                 self._line(value)
 
-    def remember(self, fact):
+    def remember(self, fact, *, key=None):
         """Retain a domain fact for the summary and terminal-failure fallback."""
         if self.enabled:
             with self._lock:
-                self._facts.append(fact)
+                identity = fact if key is None else key
+                if identity in self._fact_positions:
+                    self._facts[self._fact_positions[identity]] = fact
+                else:
+                    self._fact_positions[identity] = len(self._facts)
+                    self._facts.append(fact)
+
+    def report(self, fact, *, key=None):
+        """Emit and retain an established operator-relevant domain fact."""
+        self.remember(fact, key=key)
+        self.line(f"  {fact}")
+
+    @contextmanager
+    def subordinate(self, owner, title):
+        """Nested public component calls share the current timer and summary."""
+        self.subsection(owner, title)
+        self._section_depth += 1
+        try:
+            yield
+        finally:
+            self._section_depth -= 1
 
     def start(self, component, operation, context=()):
         if not self.enabled:
@@ -141,6 +165,10 @@ class Presenter:
     def section(self, index, title, *, total=None):
         ordinal = f"{index:02d}" if total is None else f"{index:02d}/{total:02d}"
         with self._lock:
+            if self._section_depth or self.nested:
+                self.subsection(f"[{ordinal}] {title}")
+                return
+            self._section_index, self._section_total = index, total
             self.line("")
             self.line(_SEPARATOR)
             self.line(f"[{ordinal}] {title}")
@@ -279,6 +307,8 @@ class Presenter:
             self._line(f"Operational outcome: {outcome}")
             self._line(f"Elapsed: {duration}")
             facts = tuple(facts) + tuple(self._facts)
+            if outcome == "FAIL" and self._section_total is not None and self._section_index < self._section_total:
+                facts += (f"NOT RUN: {self._section_total - self._section_index} later functional section(s)",)
             for fact in facts:
                 self._line(fact)
             if self.failure is None:
@@ -313,11 +343,3 @@ class Presenter:
 def presentation_options(presenter):
     """Pass explicit contexts only; preserve legacy non-CLI call shape."""
     return {} if presenter is None else {"presenter": presenter}
-
-
-def legacy_line(presenter, value):
-    """Route retained coordinator prose while its section mapping is migrated."""
-    if presenter is None:
-        print(value, flush=True)
-    else:
-        presenter.line(value)

@@ -1,7 +1,7 @@
 """Ordered direct cross-chroot construction and independent verification."""
 from __future__ import annotations
 
-from presentation import Presenter, presentation_options, legacy_line
+from presentation import Presenter, presentation_options
 
 from pathlib import Path
 import json
@@ -19,7 +19,7 @@ from build.filesystem_inventory import snapshot_imported_root
 from build.selection import SelectionError
 
 
-def verify_native_root(candidate: Path, staging_root: Path, *, python_version: str) -> dict:
+def verify_native_root(candidate: Path, staging_root: Path, *, python_version: str, presenter=None) -> dict:
     """Smoke-test target-native utilities and C/C++ inside the candidate root.
 
     Bubblewrap exposes NO host /usr, /bin, /lib, /lib64 or /etc. A read-only
@@ -32,6 +32,7 @@ def verify_native_root(candidate: Path, staging_root: Path, *, python_version: s
 
     if not isinstance(python_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", python_version):
         raise SelectionError("selected Python release must be an exact numeric version")
+    p = Presenter.silent() if presenter is None else presenter
     candidate = Path(candidate).absolute()
     staging_root = Path(staging_root).absolute()
     if not candidate.is_dir() or candidate.is_symlink():
@@ -167,6 +168,7 @@ printf 'NATIVE_BASH_UTILITIES_C_CPP_OK\n'
         from build.bootstrap.cross_chroot_elf_audit import audit_native_elf
         audit_report = staging_root / "native-gcc-elf-dependencies.json"
         audit = audit_native_elf(candidate, scratch, audit_report)
+        p.report(f"ELF verification evidence: {audit_report}; success={audit['success']}")
         payload["elf_dependencies"] = {
             "success": audit["success"],
             "dependency_graph_sha256": audit["dependency_graph_sha256"],
@@ -183,6 +185,7 @@ printf 'NATIVE_BASH_UTILITIES_C_CPP_OK\n'
     with report.open("x", encoding="utf-8") as output:
         json.dump(payload, output, indent=2, sort_keys=True)
         output.write("\n")
+    p.report(f"Functional verification evidence: {report}; success={success}")
     if not success:
         raise SelectionError(f"native GCC candidate functional smoke failed; inspect {report}")
     shutil.rmtree(verification_root)
@@ -190,7 +193,7 @@ printf 'NATIVE_BASH_UTILITIES_C_CPP_OK\n'
 
 
 
-def verify_native_relocation(candidate: Path, staging_root: Path, *, python_version: str) -> dict:
+def verify_native_relocation(candidate: Path, staging_root: Path, *, python_version: str, presenter=None) -> dict:
     """Verify a candidate archive through independent restoration and native smoke tests.
 
     This MUST NOT publish an artifact or a completion marker. The restored root
@@ -202,6 +205,7 @@ def verify_native_relocation(candidate: Path, staging_root: Path, *, python_vers
     import tempfile
     from build.bootstrap.cross_toolchain import _validate_candidate_archive
 
+    p = Presenter.silent() if presenter is None else presenter
     candidate, staging_root = map(lambda p: Path(p).absolute(), (candidate, staging_root))
     if not candidate.is_dir() or candidate.is_symlink():
         raise SelectionError("missing native GCC relocation candidate")
@@ -229,6 +233,7 @@ def verify_native_relocation(candidate: Path, staging_root: Path, *, python_vers
             ["tar", "--format=posix", "-cJf", str(archive), "-C", str(candidate), "."],
             check=True, env={"PATH": os.defpath}, timeout=600,
         )
+        p.report(f"Retained relocation candidate archive (not published): {archive}")
         _validate_candidate_archive(archive)
         digest = hashlib.sha256()
         with archive.open("rb") as stream:
@@ -236,6 +241,7 @@ def verify_native_relocation(candidate: Path, staging_root: Path, *, python_vers
                 digest.update(block)
         payload.update({"archive_size": archive.stat().st_size,
                         "archive_sha256": digest.hexdigest()})
+        p.observed(f"Candidate: {payload['archive_size']} bytes; SHA-256 {payload['archive_sha256']}")
         # tmpdir is outside staging; neither construction nor original root is
         # available inside the sandbox used by verify_native_root().
         with tempfile.TemporaryDirectory(prefix="distro-cross-chroot-relocation-", dir=staging_root.parent.parent) as tmp:
@@ -273,6 +279,7 @@ def verify_native_relocation(candidate: Path, staging_root: Path, *, python_vers
         with report.open("x", encoding="utf-8") as output:
             json.dump(payload, output, sort_keys=True, indent=2)
             output.write("\n")
+        p.report(f"Relocation verification evidence: {report}; success={payload['success']}")
     return payload
 
 
@@ -318,22 +325,25 @@ def run_selected_recipes(workspace: Path, selection: ResolvedSelection,
     cache = build / "sources"
     cache.mkdir(exist_ok=False)
     jobs = _host_jobs()
-    legacy_line(presenter, f"[cross-chroot] Recipe runner ready: {len(steps)} steps, make -j{jobs}")
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(4, "CONSTRUCTION", total=5)
+    p.observed(f"Selected {len(steps)} operations; target {TARGET}; parallel jobs {jobs}")
     verification = workspace / "verification"
 
     def verify_completed() -> None:
         verification.mkdir()
-        legacy_line(presenter, "[cross-chroot] Verifying completed native tools")
-        verify_native_binutils_structure(installed)
-        verify_native_root(installed, verification, python_version=python_version)
+        p.section(5, "FUNCTIONAL VERIFICATION AND HANDOFF PUBLICATION", total=5)
+        with p.activity("Verify native Binutils structure and isolated native tool functionality"):
+            verify_native_binutils_structure(installed)
+            verify_native_root(installed, verification, python_version=python_version, **presentation_options(presenter))
 
     construct(ConstructionRequest(selection, build, installed, cache, TARGET, jobs,
                                   'host', 'imported', 'shared-root', 'archive',
                                   qualified_host=qualified,
                                   verify_host_output=verify_completed, presenter=presenter, log_directory=workspace / 'logs'))
-    legacy_line(presenter, "[cross-chroot] Verifying independent archive restoration")
-    verify_native_relocation(installed, verification, python_version=python_version)
+    with p.activity("Create relocation candidate and verify independent restoration"):
+        verify_native_relocation(installed, verification, python_version=python_version, **presentation_options(presenter))
     from build.bootstrap.cross_chroot_handoff import publish_cross_chroot
-    result = publish_cross_chroot(workspace, verification, installed, steps, parent_metadata)
-    legacy_line(presenter, f"[cross-chroot] Verified handoff published: {result}")
+    with p.activity("Verify candidate and publish metadata-last handoff"):
+        result = publish_cross_chroot(workspace, verification, installed, steps, parent_metadata, **presentation_options(presenter))
     return result

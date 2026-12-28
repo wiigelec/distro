@@ -25,6 +25,7 @@ def _archive(source, version, checksum, cache: Path, *, presenter=None):
             p.observed(f"cache {destination}; SHA-256 {actual}")
             if actual == checksum.lower():
                 p.status("REUSED", "verified exact cache bytes")
+                p.remember(f"Reused verified exact source cache: {destination.absolute()}; SHA-256 {actual}")
                 return destination
             p.status("WARN", "cache digest mismatch; existing policy replaces invalid bytes")
             destination.unlink()

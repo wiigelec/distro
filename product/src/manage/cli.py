@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from presentation import Presenter
+from presentation import Presenter, presentation_options
 
 
 def create(*args, **kwargs):
@@ -70,33 +70,37 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
     labels = (("package", "Requested package"), ("build", "Build exchange"),
               ("artifact", "Input artifact"), ("repo", "Repository"),
               ("root", "Installation root"))
-    if not p.start("Manage", args.operation, ((label, getattr(args, key, None))
-                                             for key, label in labels)):
+    if not p.start("Manage", args.operation, ((label, value.absolute() if isinstance(value, Path) else value)
+                                             for key, label in labels
+                                        for value in (getattr(args, key, None),))):
         return 1
     facts = []
+    options = presentation_options(presenter)
     try:
-        p.section(1, {"create": "PACKAGE CREATION", "publish": "PUBLICATION",
-                      "install": "INSTALLATION"}.get(args.operation, "VERIFICATION"), total=1)
+        single = {"verify": "PACKAGE VERIFICATION",
+                  "verify-repo": "REPOSITORY VERIFICATION",
+                  "verify-installed": "INSTALLED STATE AND REPOSITORY VERIFICATION"}
+        if args.operation in single:
+            p.section(1, single[args.operation], total=1)
         with p.activity(args.operation):
             if args.operation == "install":
-                root = install_package(args.repo, args.root, args.package)
-                facts.append(f"Installed {args.package} and dependencies into {root}")
+                install_package(args.repo, args.root, args.package, **options)
             elif args.operation == "verify-installed":
-                result = verify_installed_package(args.root, args.repo, args.package)
-                facts.append(f"Verified {len(result.identities)} installed package(s)")
+                result = verify_installed_package(args.root, args.repo, args.package, **options)
+                facts.append(f"Verified {len(result.identities)} installed package(s): {args.root.absolute()}")
             elif args.operation == "create":
-                artifact = create(args.package, args.build)
-                facts.append(f"Created and verified: {artifact}")
+                create(args.package, args.build, **options)
             elif args.operation == "publish":
-                artifact = publish(args.package, args.repo, args.build)
-                facts.append(f"Published: {artifact}")
+                publish(args.package, args.repo, args.build, **options)
             elif args.operation == "verify-repo":
-                index = verify_repository(args.repo)
-                facts.append(f"Verified {len(index['packages'])} repository package(s)")
+                index = verify_repository(args.repo, **options)
+                from manage.repository import INDEX
+                facts.append(f"Verified {len(index['packages'])} repository package(s); index {args.repo.absolute() / INDEX}")
             else:
+                p.line("  Required: regular archive, canonical manifest and exact payload inventory, content and modes")
                 metadata = verify(args.artifact)
                 ident = metadata["identity"]
-                facts.append(f"Verified {ident['name']} {ident['version']} {ident['architecture']} r{ident['revision']}")
+                facts.append(f"Verified {ident['name']} {ident['version']} {ident['architecture']} r{ident['revision']}: {args.artifact.absolute()}")
         return p.finish("PASS", facts=facts)
     except (OSError, ValueError) as exc:
         return p.finish("FAIL", error=f"FAIL manage: {exc}", facts=facts)

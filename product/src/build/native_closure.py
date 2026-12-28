@@ -6,11 +6,12 @@ an inferred dependency graph or the contents of the repository index.
 """
 from __future__ import annotations
 
+from collections import deque
 from pathlib import Path
 import subprocess
 import sys
 
-from presentation import Presenter, presentation_options, legacy_line
+from presentation import Presenter, presentation_options
 from build.target import TARGET
 from build.host_resources import host_jobs as _host_jobs
 from build.native_managed_provider import authenticate_installed_buildroot
@@ -37,14 +38,21 @@ def _run_manage(manage: Path, *args: str, presenter: Presenter | None = None) ->
         with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True,
                               encoding="utf-8", errors="backslashreplace") as child:
+            tail = deque(maxlen=16)
             try:
                 for record in child.stdout:
-                    p.line("    " + record.rstrip("\r\n"))
+                    line = record.rstrip("\r\n")
+                    tail.append(line)
+                    p.line("    " + line)
                 code = child.wait()
             except BaseException:
                 child.kill()
                 child.wait()
                 raise
+            if p.failure:
+                p.remember(f"Manage child exit {code}; ending human records (reported by child):")
+                for line in tail:
+                    p.remember("    " + line)
             if code:
                 raise subprocess.CalledProcessError(code, command)
 
@@ -67,57 +75,64 @@ def build_package(package: str, workspace: Path, repository: Path,
     Neither this path nor its result promotes a separate collection selector.
     """
     options = presentation_options(presenter)
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "INPUT QUALIFICATION AND REPOSITORY/SELECTION VERIFICATION")
     if sys.platform != 'linux':
         raise SelectionError('native production Build requires Linux')
-    if not isinstance(package, str) or not package or '/' in package or package.startswith('.'):
-        raise SelectionError('invalid selected package name')
-    source = _real_directory(Path(__file__).resolve().parents[3])
-    repository = _real_directory(repository)
-    workspace = _real_directory(Path(workspace).absolute(), empty=True)
-    publication = Path(publication).absolute()
+    with p.activity("Qualify inputs, repository and exact selection"):
+        if not isinstance(package, str) or not package or '/' in package or package.startswith('.'):
+            raise SelectionError('invalid selected package name')
+        source = _real_directory(Path(__file__).resolve().parents[3])
+        repository = _real_directory(repository)
+        workspace = _real_directory(Path(workspace).absolute(), empty=True)
+        publication = Path(publication).absolute()
 
-    # A simple pairwise disjointness rule prevents publication into source,
-    # workspace or --repo, and prevents ever mutating the input repository.
-    roots = (source, workspace, repository, publication)
-    for i, one in enumerate(roots):
-        for two in roots[i + 1:]:
-            if one == two or one.is_relative_to(two) or two.is_relative_to(one):
-                raise SelectionError('source, workspace, input and output repositories must be separate')
-    published = verified_publication_records(publication)
+        # A simple pairwise disjointness rule prevents publication into source,
+        # workspace or --repo, and prevents ever mutating the input repository.
+        roots = (source, workspace, repository, publication)
+        for i, one in enumerate(roots):
+            for two in roots[i + 1:]:
+                if one == two or one.is_relative_to(two) or two.is_relative_to(one):
+                    raise SelectionError('source, workspace, input and output repositories must be separate')
+        published = verified_publication_records(publication, **options)
 
-    revision = subprocess.check_output(
-        ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
-        text=True, timeout=30).strip()
-    if source_catalog is None and operations is None:
-        request = load_native_request(source, revision, **options)
-    else:
-        request = load_native_request(source, revision, source_catalog=source_catalog, operations=operations, **options)
-    selections = repository_selections(request)
-    if package not in selections or package == META_NAME:
-        raise SelectionError(f'unselected native package: {package}')
-    match_selected_records(verify_repository(repository)['packages'], selections, require_all=True)
-    input_digest = repository_index_digest(repository)
+        revision = subprocess.check_output(
+            ['git', '-C', str(source), 'rev-parse', '--verify', 'HEAD^{commit}'],
+            text=True, timeout=30).strip()
+        if source_catalog is None and operations is None:
+            request = load_native_request(source, revision, **options)
+        else:
+            request = load_native_request(source, revision, source_catalog=source_catalog, operations=operations, **options)
+        selections = repository_selections(request)
+        if package not in selections or package == META_NAME:
+            raise SelectionError(f'unselected native package: {package}')
+        match_selected_records(verify_repository(repository, **options)['packages'], selections, require_all=True)
+        input_digest = repository_index_digest(repository)
     wanted = {package: selections[package]}
     expected_identity = selections[package][0]
-    matched = match_selected_records(published, wanted)
+    p.section(2, 'OUTPUT REUSE EVALUATION')
+    with p.activity('Match existing verified output against exact selection'):
+        matched = match_selected_records(published, wanted)
     if matched:
         artifact = publication / "artifacts" / matched[package]["artifact"]["filename"]
         message = (f'Reused {package} {expected_identity["version"]} '
                    f'r{expected_identity["revision"]}: {artifact}; no new recipe log')
-        legacy_line(presenter, message)
-        if presenter is not None:
-            presenter.remember(message)
+        p.report(message)
+        p.report("SKIP: host qualification, installation and construction; verified reuse")
         return
 
     # No workspace mutation is permitted for an existing verified output.
     # Otherwise require the caller's explicitly fresh workspace.
-    from build.host_requirements import qualify_host
-    qualify_host(**options)
-    from build.host_sandbox import probe_bubblewrap
-    probe_bubblewrap(**options)
+    p.section(3, "HOST QUALIFICATION AND ISOLATION")
+    with p.activity("Qualify host and isolation"):
+        from build.host_requirements import qualify_host
+        qualify_host(**options)
+        from build.host_sandbox import probe_bubblewrap
+        probe_bubblewrap(**options)
     if not publication.exists():
         publication.mkdir()
 
+    p.section(4, 'MANAGED BUILDROOT INSTALLATION AND AUTHENTICATION')
     installed = workspace / 'managed-root'
     manage = source / 'product/scripts/manage'
     manage_args = ('install', '--package', META_NAME, '--repo', str(repository),
@@ -126,14 +141,17 @@ def build_package(package: str, workspace: Path, repository: Path,
         _run_manage(manage, *manage_args)
     else:
         _run_manage(manage, *manage_args, presenter=presenter)
+    from manage.install import STATE_DIR, STATE_NAME
+    p.report(f"Manage installation completed: {installed}; installed state {installed / STATE_DIR / STATE_NAME}")
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
-    initial = authenticate_installed_buildroot(installed, repository)
+    with p.activity("Authenticate installed provider and selected closure"):
+        initial = authenticate_installed_buildroot(installed, repository, **options)
     if repository_index_digest(repository) != input_digest:
         raise SelectionError('input repository changed during provider installation')
+    p.report(f'Manage-installed provider verified: {installed}; {len(initial.identities)} package(s)')
     resolved = resolve_installed_request(request, initial, evidence=input_digest, package=package, **options)
     operation, = resolved.operations
-    choice = operation.selection
     build = workspace / 'build'
     cache = build / 'sources'
     exchange = workspace / 'exchange'
@@ -141,16 +159,20 @@ def build_package(package: str, workspace: Path, repository: Path,
     exchange.mkdir()
 
     def before_publication() -> None:
-        after = authenticate_installed_buildroot(installed, repository)
+        with p.activity("Reauthenticate installed provider"):
+            after = authenticate_installed_buildroot(installed, repository, **options)
         if (after != initial or repository_index_digest(repository) != input_digest):
             raise SelectionError('Manage-installed provider changed during production')
 
     context = NativeOutput(source, revision, exchange, before_publication, publication)
+    p.section(5, "CONSTRUCTION AND PACKAGE PUBLICATION")
     construct(ConstructionRequest(resolved, build, installed, cache,
                                   TARGET, _host_jobs(),
                                   'native', 'installed', 'staged', 'package', context, presenter=presenter, log_directory=workspace / 'logs'))
-    before_publication()
-    match_selected_records(verify_repository(publication)['packages'], wanted,
-                           require_all=True)
-    legacy_line(presenter, f'[build] Published independently produced {package} {choice.source.version} r{choice.output.revision}')
-    legacy_line(presenter, '[build] Native package publication verified; repository Acceptance remains separate')
+    p.section(6, 'FINAL VERIFICATION')
+    with p.activity('Verify preserved provider and published package selection'):
+        before_publication()
+        final = match_selected_records(verify_repository(publication, **options)['packages'], wanted,
+                                       require_all=True)
+    p.report(f"Verified independently produced package: {publication / 'artifacts' / final[package]['artifact']['filename']}")
+    p.line('  Native package publication verified; repository Acceptance remains separate')

@@ -1,7 +1,7 @@
 """Cross-chroot: verified cross-toolchain import, cross-chroot build and handoff."""
 from __future__ import annotations
 
-from presentation import presentation_options, legacy_line
+from presentation import Presenter, presentation_options
 
 from pathlib import Path
 import sys
@@ -56,30 +56,32 @@ def prepare_stage(root: Path, archive: Path, *, presenter=None) -> Path:
     Normal execution publishes only after functional and relocation gates pass.
     """
     options = presentation_options(presenter)
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "WORKSPACE AND HOST QUALIFICATION", total=5)
     if sys.platform != "linux":
         raise RuntimeError("Cross-chroot preparation requires a Linux host")
-    root = Path(root).absolute()
-    if root.is_symlink() or not root.is_dir() or root.resolve() != root:
-        raise SelectionError("cross-chroot workspace must be an existing real directory")
-    if any(root.iterdir()):
-        raise SelectionError("cross-chroot workspace must be empty")
-    legacy_line(presenter, "[cross-chroot] Qualifying host tools")
-    qualified = qualify_host(**options)
-    legacy_line(presenter, "[cross-chroot] Checking Bubblewrap isolation")
-    probe_bubblewrap(qualified, **options)
+    with p.activity("Validate workspace and qualify host"):
+        root = Path(root).absolute()
+        if root.is_symlink() or not root.is_dir() or root.resolve() != root:
+            raise SelectionError("cross-chroot workspace must be an existing real directory")
+        if any(root.iterdir()):
+            raise SelectionError("cross-chroot workspace must be empty")
+        qualified = qualify_host(**options)
+        probe_bubblewrap(qualified, **options)
     installed = root / "root"
     build = root / "build"
     installed.mkdir()
     build.mkdir()
-    legacy_line(presenter, "[cross-chroot] Verifying and restoring cross-toolchain handoff")
-    metadata = restore_cross_toolchain(archive, installed, **options)
-    from build.bootstrap.handoff_selection import validate_stage_selection
-    frozen = validate_stage_selection(metadata, "1A", **options)
-    legacy_line(presenter, "[cross-chroot] Verifying imported prerequisites")
-    providers = authenticated_providers(metadata, installed, frozen=frozen)
-    legacy_line(presenter, "[cross-chroot] Resolving cross-chroot package selection")
-    selection = stage_selection(qualified.capabilities, providers, frozen=frozen, **options)
-    if metadata["toolchain"]["target"] != TARGET:
-        raise SelectionError("invalid cross-chroot target")
-    legacy_line(presenter, f"[cross-chroot] Selected {len(selection.operations)} steps")
+    p.section(2, "HANDOFF VERIFICATION AND RESTORATION", total=5)
+    with p.activity("Verify and restore cross-toolchain handoff"):
+        metadata = restore_cross_toolchain(archive, installed, **options)
+        from build.bootstrap.handoff_selection import validate_stage_selection
+        frozen = validate_stage_selection(metadata, "1A", **options)
+    p.section(3, "IMPORTED CAPABILITIES AND SELECTION", total=5)
+    with p.activity("Authenticate imported capabilities and resolve selection"):
+        providers = authenticated_providers(metadata, installed, frozen=frozen)
+        selection = stage_selection(qualified.capabilities, providers, frozen=frozen, **options)
+        if metadata["toolchain"]["target"] != TARGET:
+            raise SelectionError("invalid cross-chroot target")
+        p.observed(f"Selected {len(selection.operations)} operations for {TARGET}")
     return run_selected_recipes(root, selection, parent_metadata=metadata, qualified=qualified, **options)

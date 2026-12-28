@@ -5,6 +5,8 @@ Acceptance. No host package installer or extraction into an existing root is use
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 import json
 import hashlib
 import os
@@ -13,7 +15,7 @@ import stat
 import tarfile
 import tempfile
 
-from manage.package import PackageError, _json_bytes, _parse_json, _regular_directory, verify
+from manage.package import PackageError, _json_bytes, _parse_json, _regular_directory, verify, identity_label
 from manage.repository import ARTIFACTS, _digest, _sync_dir, verify_repository
 from manage.layout import LINKS, canonical_path, canonical_claims
 
@@ -26,13 +28,15 @@ def _identity_key(record: dict) -> tuple:
     return (identity['name'], identity['version'], identity['architecture'], identity['revision'])
 
 
-def resolve_package(repo: Path, package: str) -> tuple[dict, ...]:
+def resolve_package(repo: Path, package: str, *, presenter=None) -> tuple[dict, ...]:
     """Resolve one unambiguous package and its declared installed closure.
 
     Repository integrity, versions, architectures, cycles and ownership are
     checked before installation. Dependencies precede their dependents.
     """
-    index = verify_repository(repo)
+    p = Presenter.silent() if presenter is None else presenter
+    with p.activity("Verify repository and resolve requested closure"):
+        index = verify_repository(repo, **presentation_options(presenter))
     records = index['packages']
     by_name: dict[str, list[dict]] = {}
     for record in records:
@@ -65,6 +69,8 @@ def resolve_package(repo: Path, package: str) -> tuple[dict, ...]:
 
     visit(package, root_record['identity']['version'])
     canonical_claims(order)  # Preflight all ownership before a private root exists.
+    p.observed(f"Resolved {len(order)} package(s) for {package}: " +
+               ", ".join(identity_label(record["identity"]) for record in order))
     return tuple(order)
 
 
@@ -166,13 +172,14 @@ def _install_payload(archive: Path, records: list[dict], root: Path,
 
 
 def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
-                      *, selection: str) -> Path:
+                      *, selection: str, presenter=None) -> Path:
     """Install a previously resolved, verified package selection privately.
 
     The destination must not exist. Nothing is exposed on partial failure; a
     persistent lock rejects concurrent installers and requires manual cleanup
     after interruption. This is intentionally NOT a completed-collection gate.
     """
+    p = Presenter.silent() if presenter is None else presenter
     repo = _regular_directory(repo)
     destination = Path(destination).absolute()
     parent = _regular_directory(destination.parent)
@@ -202,7 +209,7 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             # Snapshot all intended canonical ownership before any writes.
             canonical_claims(list(records))
             merged_usr = any(r['identity']['name'] == 'filesystem' for r in records)
-            for record in records:
+            for ordinal, record in enumerate(records, 1):
                 key = _identity_key(record)
                 artifact = repo / ARTIFACTS / record['artifact']['filename']
                 expected_metadata = {
@@ -213,16 +220,17 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
                 # in the archive; the index inventory is bound to those bytes.
                 if not record['paths']:
                     expected_metadata['payload_policy'] = 'empty'
-                _install_payload(artifact, record['paths'], root, modes, leaves, key,
-                                 filesystem=record['identity']['name'] == 'filesystem',
-                                 merged_usr=merged_usr, expected_metadata=expected_metadata)
-                # Compressed SHA-256 binds the installed bytes to the exact
-                # previously verified Manage artifact. Never accept an archive
-                # that was replaced between repository verification and install.
-                if (_digest(artifact) != record['artifact']['sha256'] or
-                        artifact.stat().st_size != record['artifact']['size_bytes'] or
-                        artifact.is_symlink()):
-                    raise PackageError('install artifact changed since repository verification')
+                with p.activity(f"Install {ordinal}/{len(records)} {identity_label(record['identity'])}"):
+                    _install_payload(artifact, record['paths'], root, modes, leaves, key,
+                                     filesystem=record['identity']['name'] == 'filesystem',
+                                     merged_usr=merged_usr, expected_metadata=expected_metadata)
+                    # Compressed SHA-256 binds the installed bytes to the exact
+                    # previously verified Manage artifact. Never accept an archive
+                    # that was replaced between repository verification and install.
+                    if (_digest(artifact) != record['artifact']['sha256'] or
+                            artifact.stat().st_size != record['artifact']['size_bytes'] or
+                            artifact.is_symlink()):
+                        raise PackageError('install artifact changed since repository verification')
             # Implicit ancestors of older packages default to 0755;
             # explicitly owned directories retain their selected exact modes.
             for walk_base, dirs, _files in os.walk(root, followlinks=False):
@@ -254,12 +262,15 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
                 output.write(_json_bytes(state))
                 output.flush()
                 os.fsync(output.fileno())
+            p.line(f"  Private installed state created: {state_file}")
             _sync_dir(state_dir)
             _sync_dir(root)
             if destination.exists() or destination.is_symlink():
                 raise PackageError('installation destination became occupied')
             root.rename(destination)
             published = True
+            p.report(f"Installation root promoted: {destination}; state {destination / STATE_DIR / STATE_NAME}; "+
+                     f"{len(records)} package(s); durability/cleanup pending", key=("install", destination))
             _sync_dir(parent)
     except Exception as exc:
         if published:
@@ -273,10 +284,17 @@ def _install_selected(repo: Path, destination: Path, records: tuple[dict, ...],
             if published:
                 raise PackageError('installation promoted but install lock cleanup failed') from exc
             raise
+    p.report(f"Installed {selection} and dependencies into {destination}; "+
+             f"{len(records)} package(s); installed state {destination / STATE_DIR / STATE_NAME}", key=("install", destination))
     return destination
 
 
-def install_package(repo: Path, destination: Path, package: str) -> Path:
+def install_package(repo: Path, destination: Path, package: str, *, presenter=None) -> Path:
     """Install the requested package and its dependencies into an absent root."""
-    records = resolve_package(repo, package)
-    return _install_selected(repo, destination, records, selection=package)
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "REPOSITORY AND DEPENDENCY VERIFICATION", total=2)
+    with p.activity("Resolve verified dependency closure"):
+        records = resolve_package(repo, package, **presentation_options(presenter))
+    p.section(2, "INSTALLATION", total=2)
+    with p.activity("Install and promote selected root"):
+        return _install_selected(repo, destination, records, selection=package, **presentation_options(presenter))

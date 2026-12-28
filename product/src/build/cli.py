@@ -94,21 +94,20 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
         ("certificates", "Certificate store"),
         ("source_catalog", "Source catalog"), ("operations", "Operations"),
     )
-    if not p.start("Build", operation, ((label, getattr(args, key, None))
-                                        for key, label in labels)):
+    if not p.start("Build", operation, ((label, value.absolute() if isinstance(value, Path) else value)
+                                        for key, label in labels
+                                        for value in (getattr(args, key, None),))):
         return 1
     facts = []
     pending_preflight = []
     options = presentation_options(presenter)
     error_label = f"build --package {args.package}" if args.operation == "package" else args.operation
     try:
-        # Legacy domain output is still direct; only append-only enclosing
-        # activity records until the corresponding boundaries are instrumented.
         if args.operation == "cross-toolchain" and args.check_host:
             pending_preflight.extend(("Bootstrap discovery preflight", "Isolation preflight"))
             facts.extend(("NOT RUN: source acquisition and upstream archive verification",
                           "NOT RUN: construction"))
-            p.section(1, "HOST PREFLIGHT", total=3)
+            p.section(1, "HOST QUALIFICATION", total=3)
             with p.activity("Host qualification"):
                 with p.check("Execution platform", "Linux"):
                     p.observed(sys.platform)
@@ -116,16 +115,15 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
                         raise RuntimeError("Cross-toolchain construction requires a Linux host")
                 qualified = qualify_host(**options)
             pending_preflight.pop(0)
-            p.section(2, "BOOTSTRAP DISCOVERY PREFLIGHT", total=3)
+            p.section(2, "BOOTSTRAP PREFLIGHT", total=3)
             with p.activity("Read-only discovery preflight"):
                 preflight_bootstrap(qualified.capabilities, **options)
             pending_preflight.pop(0)
-            p.section(3, "ISOLATION PREFLIGHT", total=3)
+            p.section(3, "ISOLATION VERIFICATION", total=3)
             with p.activity("Isolation preflight"):
                 probe_bubblewrap(qualified, **options)
         else:
-            p.section(1, "CONSTRUCTION", total=1)
-            with p.activity(operation, redraw=False):
+            with p.activity(operation):
                 if args.operation == "package":
                     if args.source_catalog is not None:
                         options.update(source_catalog=args.source_catalog, operations=args.operations)
@@ -133,13 +131,9 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
                 elif args.operation == "distro-buildroot":
                     run_package_production(args.root, args.cross_chroot, args.publish, **options)
                 elif args.operation == "cross-chroot":
-                    result = prepare_stage(args.root, args.cross_toolchain, **options)
-                    if isinstance(result, Path):
-                        facts.append(f"Published handoff: {result}")
+                    prepare_stage(args.root, args.cross_toolchain, **options)
                 else:
-                    result = run_stage(args.root, certificates=args.certificates, **options)
-                    if isinstance(result, Path):
-                        facts.append(f"Published handoff: {result}")
+                    run_stage(args.root, certificates=args.certificates, **options)
         return p.finish("PASS", facts=facts)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         facts.extend(f"NOT RUN: {item}" for item in pending_preflight)

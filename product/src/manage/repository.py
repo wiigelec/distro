@@ -6,13 +6,15 @@ No remote transport, installation, or dependency resolution is implied.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 import hashlib
 import os
 from pathlib import Path
 import shutil
 import tempfile
 
-from manage.package import PackageError, _identity, _json_bytes, _parse_json, _regular_directory, verify
+from manage.package import PackageError, _identity, _json_bytes, _parse_json, _regular_directory, verify, identity_label
 from manage.layout import canonical_claims
 
 INDEX = "index.json"
@@ -60,8 +62,10 @@ def _validate_record(record: dict, directory: Path) -> None:
             raise PackageError("repository record differs from verified artifact")
 
 
-def verify_repository(repo: Path) -> dict:
+def verify_repository(repo: Path, *, presenter=None) -> dict:
     """Re-verify all authoritative selections from repository files alone."""
+    p = Presenter.silent() if presenter is None else presenter
+    p.line(f"  Repository: {Path(repo).absolute()}")
     repo = _regular_directory(repo)
     index = repo / INDEX
     if index.is_symlink():
@@ -74,44 +78,53 @@ def verify_repository(repo: Path) -> dict:
     artifacts = _regular_directory(repo / ARTIFACTS)
     records = data["packages"]
     identities: set[tuple] = set()
-    for record in records:
-        _validate_record(record, repo)
+    p.line(f"  Required: authoritative index schema, exact artifact identity, size, SHA-256 and verified package metadata; {index}")
+    for ordinal, record in enumerate(records, 1):
+        with p.activity(f"Verify repository record {ordinal}/{len(records)}"):
+            _validate_record(record, repo)
         ident = record['identity']
         key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
         if key in identities:
             raise PackageError('duplicate published identity')
         identities.add(key)
+        p.observed(f"{identity_label(ident)}; {artifacts / record['artifact']['filename']}; "+
+                   f"{record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}")
     canonical_claims(records)
     if records != sorted(records, key=lambda r: (r['identity']['name'], r['identity']['version'], r['identity']['architecture'], r['identity']['revision'])):
         raise PackageError("repository records are not canonically ordered")
+    p.observed(f"Verified {len(records)} repository package(s); index {index}")
     return data
 
 
-def publish(package: str, repo: Path, exchange: Path) -> Path:
+def publish(package: str, repo: Path, exchange: Path, *, presenter=None) -> Path:
     """Publish a verified Manage-created artifact through a single-writer index.
 
     The explicit Build exchange is a transport refinement to DP-004's
     create/publish operations; it never changes the selected package identity.
     """
-    repo = _regular_directory(repo)
-    exchange = _regular_directory(exchange)
-    if repo == exchange or repo in exchange.parents or exchange in repo.parents:
-        raise PackageError("repository and Build exchange must be separate roots")
-    selected = exchange / "selection.json"
-    if selected.is_symlink() or not selected.is_file():
-        raise PackageError("missing Build selection.json")
-    selection = _parse_json(selected.read_bytes())
-    ident = _identity(selection)
-    if package != ident["name"]:
-        raise PackageError("publish package differs from selected identity")
-    name = f"{ident['name']}-{ident['version']}-{ident['architecture']}-r{ident['revision']}.tar.xz"
-    source = exchange / name
-    if source.is_symlink() or not source.is_file():
-        raise PackageError("verified package artifact is missing from Build exchange")
-    metadata = verify(source)
-    if (metadata['identity'] != ident or metadata['relationships'] != selection['relationships']
-            or metadata.get('payload_policy', 'required') != selection.get('payload_policy', 'required')):
-        raise PackageError("artifact identity, relationships or payload policy differ from Build selection")
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "INPUT AND REPOSITORY VERIFICATION", total=2)
+    with p.activity("Verify selected exchange artifact"):
+        repo = _regular_directory(repo)
+        exchange = _regular_directory(exchange)
+        if repo == exchange or repo in exchange.parents or exchange in repo.parents:
+            raise PackageError("repository and Build exchange must be separate roots")
+        selected = exchange / "selection.json"
+        if selected.is_symlink() or not selected.is_file():
+            raise PackageError("missing Build selection.json")
+        selection = _parse_json(selected.read_bytes())
+        ident = _identity(selection)
+        if package != ident["name"]:
+            raise PackageError("publish package differs from selected identity")
+        name = f"{ident['name']}-{ident['version']}-{ident['architecture']}-r{ident['revision']}.tar.xz"
+        source = exchange / name
+        if source.is_symlink() or not source.is_file():
+            raise PackageError("verified package artifact is missing from Build exchange")
+        metadata = verify(source)
+        if (metadata['identity'] != ident or metadata['relationships'] != selection['relationships']
+                or metadata.get('payload_policy', 'required') != selection.get('payload_policy', 'required')):
+            raise PackageError("artifact identity, relationships or payload policy differ from Build selection")
+    p.observed(f"Verified exchange artifact: {source} — {identity_label(ident)}")
     # A lock is exclusive, persistent on interruption, and deliberately
     # requires manual resolution if stale; no unsafe automatic lock takeover.
     try:
@@ -129,9 +142,11 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
         if index.is_symlink():
             raise PackageError("repository index is a symlink")
         if index.exists():
-            data = verify_repository(repo)
+            with p.activity("Verify existing repository under publish lock"):
+                data = verify_repository(repo, **presentation_options(presenter))
         else:
             data = {'schema_version': 1, 'packages': []}
+        p.section(2, 'PUBLICATION', total=2)
         key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
         if any((r['identity']['name'], r['identity']['version'],
                 r['identity']['architecture'], r['identity']['revision']) == key
@@ -164,7 +179,9 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
             candidate = verification
             if verify(candidate) != metadata:
                 raise PackageError("published candidate differs from verified package")
+            p.line(f"  Verified temporary candidate: {candidate}")
             os.link(candidate, target)
+            p.report(f"Repository artifact bytes retained: {target} (not yet indexed)", key=("publish", target))
             with target.open('rb') as f:
                 os.fsync(f.fileno())
             _sync_dir(artifacts)
@@ -182,6 +199,8 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
             # All referenced bytes are complete before the index promotion.
             candidate_index.replace(index)
             index_promoted = True
+            p.report(f"Repository index promoted: {index}; durability/cleanup pending", key=("index", index))
+            p.remember(f"Repository artifact indexed: {target}; durability/cleanup pending", key=("publish", target))
             _sync_dir(repo)
         finally:
             candidate_index.unlink(missing_ok=True)
@@ -207,16 +226,21 @@ def publish(package: str, repo: Path, exchange: Path) -> Path:
             ) from failure
         raise failure
     assert result is not None
+    p.report(f"Published: {result} — {identity_label(ident)}; index {index}; "+
+             f"{record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}", key=("publish", target))
+    p.remember(f"Repository index: {index}", key=("index", index))
     return result
 
 
-def verified_publication_records(repo: Path) -> list[dict]:
+def verified_publication_records(repo: Path, *, presenter=None) -> list[dict]:
     """Inspect an output repository without creating or repairing it."""
+    p = Presenter.silent() if presenter is None else presenter
     repo = Path(repo).absolute()
     _regular_directory(repo.parent)
     if repo.is_symlink():
         raise PackageError('publication repository is a symlink')
     if not repo.exists():
+        p.observed(f"No existing publication repository: {repo}")
         return []
     _regular_directory(repo)
     lock = repo / LOCK
@@ -224,9 +248,10 @@ def verified_publication_records(repo: Path) -> list[dict]:
         raise PackageError('publication lock exists; manual recovery required')
     index = repo / INDEX
     if index.exists() or index.is_symlink():
-        return verify_repository(repo)['packages']
+        return verify_repository(repo, **presentation_options(presenter))['packages']
     if any(repo.iterdir()):
         raise PackageError('nonempty publication has no authoritative index')
+    p.observed(f'Empty output repository: {repo}; no published index')
     return []
 
 

@@ -123,7 +123,8 @@ def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Pa
         if source.discovery.verification.method == 'openpgp':
             with p.check("Certificate acquisition", f"authorized primary {source.discovery.verification.primary_fingerprint}; store {certificates}"):
                 key_material, records = _certificate(source, certificates, work)
-                p.observed(f"merged certificate retained; {len(records)} acquisition records")
+                p.report(f"Retained merged certificate: {certificates / (source.discovery.verification.primary_fingerprint + '.gpg')}; "
+                         f"{len(records)} acquisition records; SHA-256 {hashlib.sha256(key_material).hexdigest()}")
         archive = work / 'verified-archive'
         result = verify_upstream(url, version, source.discovery.verification,
                                  archive, key_material=key_material, **options)
@@ -143,10 +144,10 @@ def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Pa
             p.observed(f"existing cache {destination}; SHA-256 {actual}")
             if actual != result.sha256:
                 raise SelectionError('conflicting verified source cache entry')
-            p.observed(f"matching existing cache bytes: {destination}; SHA-256 {result.sha256}")
+            p.report(f"matching existing cache bytes: {destination}; SHA-256 {result.sha256}")
         else:
             archive.replace(destination)
-            p.observed(f"newly verified cache bytes: {destination}; SHA-256 {result.sha256}")
+            p.report(f"newly verified cache bytes: {destination}; SHA-256 {result.sha256}")
         return UpstreamProvenance(observation, result, records)
 
 

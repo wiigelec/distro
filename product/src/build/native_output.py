@@ -13,7 +13,7 @@ from build.filesystem_inventory import snapshot_imported_root
 from build.local_provenance import verify_local_source
 from build.native_sandbox import run_native_recipe
 from build.recipe_log import RecipeLog
-from presentation import Presenter
+from presentation import Presenter, presentation_options
 from build.resolution import ResolvedOperation
 from build.selection import SelectionError, Source
 
@@ -87,18 +87,24 @@ def execute_staged(op: ResolvedOperation, build: Path, root: Path, stage: Path,
         inventory = snapshot_imported_root(stage)
         if bool(inventory) != (choice.output.payload_policy == 'required'):
             raise SelectionError('native staged payload disagrees with selected policy')
+    p.report(f"Verified staged payload: {stage}; {len(inventory)} entries; policy {choice.output.payload_policy}")
 
 
-def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput) -> Path:
+def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput, *, presenter=None) -> Path:
     """Use public Manage operations; verify even when retaining without publication."""
+    p = Presenter.silent() if presenter is None else presenter
+    options = presentation_options(presenter)
     from manage.package import create, verify
     data = selection_record(op)
     with (exchange / 'selection.json').open('x', encoding='ascii') as stream:
         json.dump(data, stream, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
         stream.write('\n')
+    p.report(f"Created Build selection record: {exchange / 'selection.json'}")
     context.verify_provider()
-    artifact = create(op.selection.source.package, exchange)
-    metadata = verify(artifact)
+    with p.subordinate('Manage', 'Create and independently verify package'):
+        artifact = create(op.selection.source.package, exchange, **options)
+        with p.activity(f'Independently verify {artifact}'):
+            metadata = verify(artifact)
     if (metadata['identity'] != data['identity'] or metadata['relationships'] != data['relationships']
             or metadata.get('payload_policy', 'required') != data.get('payload_policy', 'required')):
         raise SelectionError('Manage-created package differs from resolved selection')
@@ -106,8 +112,11 @@ def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput) 
     if context.publication is None:
         return artifact
     from manage.repository import publish, verify_repository, match_selected_records
-    published = publish(op.selection.source.package, context.publication, exchange)
+    with p.subordinate("Manage", "Publish and verify repository selection"):
+        published = publish(op.selection.source.package, context.publication, exchange, **options)
     wanted = {op.selection.source.package: (data['identity'], data['relationships'],
                                             data.get('payload_policy', 'required'))}
-    match_selected_records(verify_repository(context.publication)['packages'], wanted, require_all=True)
+    with p.activity('Verify published repository selection'):
+        match_selected_records(verify_repository(context.publication, **options)['packages'], wanted, require_all=True)
+    p.observed(f'Published package selection verified: {published}')
     return published

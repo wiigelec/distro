@@ -1,7 +1,7 @@
 """Verified cross-toolchain filesystem import (not a stage runner)."""
 from __future__ import annotations
 
-from presentation import presentation_options
+from presentation import Presenter, presentation_options
 
 from pathlib import Path
 from build.bootstrap.handoff_selection import read_handoff_json
@@ -22,6 +22,7 @@ def restore_cross_toolchain(archive: Path, installed: Path, *, presenter=None) -
     The directory must already exist, be empty, and have no symlinked parents.
     Does not run any recipe, change host paths, or claim cross-chroot completion.
     """
+    p = Presenter.silent() if presenter is None else presenter
     archive, installed = Path(archive).absolute(), Path(installed).absolute()
     if archive.name != ARCHIVE_NAME or archive.is_symlink() or not archive.is_file():
         raise CrossChrootImportError("expected a regular cross-toolchain.tar.xz")
@@ -52,4 +53,5 @@ def restore_cross_toolchain(archive: Path, installed: Path, *, presenter=None) -
     except (OSError, subprocess.CalledProcessError) as exc:
         # Callers must discard the destination after any extraction failure.
         raise CrossChrootImportError(f"cross-toolchain extraction failed (discard destination): {exc}") from exc
+    p.report(f"Verified handoff restored: {installed}; input {archive}; metadata {metadata_path}")
     return metadata

@@ -5,6 +5,8 @@ Repository publication and installation are separate Manage operations.
 """
 from __future__ import annotations
 
+from presentation import Presenter
+
 import hashlib
 import io
 import json
@@ -153,56 +155,70 @@ def _tarinfo(name: str, mode: int, *, size: int = 0, type_: bytes = tarfile.REGT
     return info
 
 
-def create(package: str, exchange: Path) -> Path:
-    exchange = _regular_directory(exchange)
-    selection_path = exchange / "selection.json"
-    if selection_path.is_symlink() or not selection_path.is_file():
-        raise PackageError("Build selection.json is missing")
-    selection = _parse_json(selection_path.read_bytes())
-    ident = _identity(selection)
-    if package != ident["name"]:
-        raise PackageError("CLI package differs from selected identity")
-    payload = _regular_directory(exchange / "payload")
-    entries = inventory(payload)
-    _check_payload_policy(selection, entries)
-    basename = f"{ident['name']}-{ident['version']}-{ident['architecture']}-r{ident['revision']}.tar.xz"
-    destination = exchange / basename
-    if destination.exists() or destination.is_symlink():
-        raise PackageError("refusing to replace an existing package candidate")
-    metadata = {"schema_version": 1, "identity": ident, "relationships": selection["relationships"], "paths": entries}
-    if selection.get("payload_policy") == "empty":
-        metadata["payload_policy"] = "empty"
-    manifest_bytes = _json_bytes(metadata)
-    with tempfile.NamedTemporaryFile(dir=exchange, prefix=".package-", suffix=".tar.xz", delete=False) as tmp:
-        candidate = Path(tmp.name)
-    try:
-        with tarfile.open(candidate, "w:xz", format=tarfile.PAX_FORMAT) as tar:
-            control = _tarinfo("control/manifest.json", 0o644, size=len(manifest_bytes))
-            tar.addfile(control, io.BytesIO(manifest_bytes))
-            for entry in entries:
-                src = payload / entry["path"]
-                arc = "payload/" + entry["path"]
-                if entry["type"] == "directory":
-                    if src.is_symlink() or not src.is_dir() or stat.S_IMODE(src.stat().st_mode) != entry["mode"]:
-                        raise PackageError("staged directory changed during packaging")
-                    tar.addfile(_tarinfo(arc, entry["mode"], type_=tarfile.DIRTYPE))
-                elif entry["type"] == "symlink":
-                    if not src.is_symlink() or os.readlink(src) != entry["target"]:
-                        raise PackageError("staged symlink changed while packaging")
-                    tar.addfile(_tarinfo(arc, entry["mode"], type_=tarfile.SYMTYPE, linkname=entry["target"]))
-                else:
-                    if src.is_symlink() or not src.is_file():
-                        raise PackageError("staged regular file changed type")
-                    with src.open("rb") as handle:
-                        tar.addfile(_tarinfo(arc, entry["mode"], size=entry["size"]), handle)
-        if inventory(payload) != entries:
-            raise PackageError("staged filesystem changed during packaging")
-        verified = verify(candidate)
-        if verified != metadata:
-            raise PackageError("candidate metadata differs from selection")
-        candidate.replace(destination)
-    finally:
-        candidate.unlink(missing_ok=True)
+def identity_label(ident: dict) -> str:
+    return f"{ident['name']} {ident['version']} {ident['architecture']} r{ident['revision']}"
+
+
+def create(package: str, exchange: Path, *, presenter=None) -> Path:
+    p = Presenter.silent() if presenter is None else presenter
+    p.section(1, "INPUT AND SELECTION VERIFICATION", total=2)
+    p.line(f"  Build exchange: {Path(exchange).absolute()}")
+    with p.activity("Verify selection and staged payload"):
+        exchange = _regular_directory(exchange)
+        selection_path = exchange / "selection.json"
+        if selection_path.is_symlink() or not selection_path.is_file():
+            raise PackageError("Build selection.json is missing")
+        selection = _parse_json(selection_path.read_bytes())
+        ident = _identity(selection)
+        if package != ident["name"]:
+            raise PackageError("CLI package differs from selected identity")
+        payload = _regular_directory(exchange / "payload")
+        entries = inventory(payload)
+        _check_payload_policy(selection, entries)
+    p.observed(f"{identity_label(ident)}; {len(entries)} staged paths; selection {selection_path}")
+    p.section(2, "PACKAGE CREATION AND VERIFICATION", total=2)
+    with p.activity("Create and independently verify package archive"):
+        basename = f"{ident['name']}-{ident['version']}-{ident['architecture']}-r{ident['revision']}.tar.xz"
+        destination = exchange / basename
+        if destination.exists() or destination.is_symlink():
+            raise PackageError("refusing to replace an existing package candidate")
+        metadata = {"schema_version": 1, "identity": ident, "relationships": selection["relationships"], "paths": entries}
+        if selection.get("payload_policy") == "empty":
+            metadata["payload_policy"] = "empty"
+        manifest_bytes = _json_bytes(metadata)
+        with tempfile.NamedTemporaryFile(dir=exchange, prefix=".package-", suffix=".tar.xz", delete=False) as tmp:
+            candidate = Path(tmp.name)
+        try:
+            with tarfile.open(candidate, "w:xz", format=tarfile.PAX_FORMAT) as tar:
+                control = _tarinfo("control/manifest.json", 0o644, size=len(manifest_bytes))
+                tar.addfile(control, io.BytesIO(manifest_bytes))
+                for entry in entries:
+                    src = payload / entry["path"]
+                    arc = "payload/" + entry["path"]
+                    if entry["type"] == "directory":
+                        if src.is_symlink() or not src.is_dir() or stat.S_IMODE(src.stat().st_mode) != entry["mode"]:
+                            raise PackageError("staged directory changed during packaging")
+                        tar.addfile(_tarinfo(arc, entry["mode"], type_=tarfile.DIRTYPE))
+                    elif entry["type"] == "symlink":
+                        if not src.is_symlink() or os.readlink(src) != entry["target"]:
+                            raise PackageError("staged symlink changed while packaging")
+                        tar.addfile(_tarinfo(arc, entry["mode"], type_=tarfile.SYMTYPE, linkname=entry["target"]))
+                    else:
+                        if src.is_symlink() or not src.is_file():
+                            raise PackageError("staged regular file changed type")
+                        with src.open("rb") as handle:
+                            tar.addfile(_tarinfo(arc, entry["mode"], size=entry["size"]), handle)
+            if inventory(payload) != entries:
+                raise PackageError("staged filesystem changed during packaging")
+            p.line(f"  Temporary package candidate created: {candidate}")
+            verified = verify(candidate)
+            if verified != metadata:
+                raise PackageError("candidate metadata differs from selection")
+            candidate.replace(destination)
+            p.report(f"Created and verified package: {destination} — {identity_label(ident)}")
+        finally:
+            candidate.unlink(missing_ok=True)
+            p.line(f"  Temporary candidate path released: {candidate}")
     return destination
 
 

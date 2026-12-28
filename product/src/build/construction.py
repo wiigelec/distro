@@ -190,9 +190,10 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
             wanted[resolved.selection.source.package] = (record['identity'], record['relationships'],
                                              record.get('payload_policy', 'required'))
         if context.reuse_publication:
-            matched = match_selected_records(verified_publication_records(context.publication), wanted)
+            matched = match_selected_records(verified_publication_records(context.publication, **presentation_options(request.presenter)), wanted)
     completed = []
     p = Presenter.silent() if request.presenter is None else request.presenter
+    total = len(request.selection.operations)
     for index, resolved in enumerate(request.selection.operations, 1):
         op = resolved.selection
         started = time.monotonic()
@@ -203,14 +204,14 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         artifact = None
         log = None
         try:
-            with p.activity(f'Construction operation {op.id}', redraw=False):
+            with p.activity(f'Construction operation {op.id}'):
                 if native:
                     context.verify_provider()
                     verify_recipe(resolved, context)
                     if op.source.package in matched:
                         from manage.repository import match_selected_records, verified_publication_records
                         current = match_selected_records(
-                            verified_publication_records(context.publication),
+                            verified_publication_records(context.publication, **presentation_options(request.presenter)),
                             {op.source.package: wanted[op.source.package]}, require_all=True)
                         artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
                         p.status('REUSED', f'{artifact}; no new recipe log')
@@ -222,7 +223,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                         from manage.repository import match_selected_records, verified_publication_records
                         required = {i.name: wanted[i.name] for i in resolved.installed_relationships
                                     if i.name in wanted}
-                        match_selected_records(verified_publication_records(context.publication),
+                        match_selected_records(verified_publication_records(context.publication, **presentation_options(request.presenter)),
                                                required, require_all=True)
                 with p.activity(f'Prepare verified sources for {op.id}'):
                     if resolved.manifest.source.kind == 'local':
@@ -238,8 +239,8 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                     stage.mkdir()
                     execute_staged(resolved, build, root, stage, source, work,
                                    target=request.target, jobs=request.jobs, log=log, presenter=p)
-                    with p.activity(f'Verify and produce package {op.id}', redraw=False):
-                        artifact = manage_output(resolved, exchange, context)
+                    with p.activity(f'Verify and produce package {op.id}'):
+                        artifact = manage_output(resolved, exchange, context, **presentation_options(request.presenter))
                 else:
                     run_recipe(build, root, op.recipe,
                                source_dir='/work/' + source.relative_to(build).as_posix(),
@@ -247,13 +248,21 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                                package=op.source.package, version=op.source.version, step_id=op.id,
                                target=request.target, jobs=request.jobs,
                                qualified=request.qualified_host, log=log, presenter=p)
-        except Exception as exc:
+        except (Exception, KeyboardInterrupt) as exc:
             if log is None:
                 p.status('NOT RUN', f'{op.id} recipe; no new log created')
             p.status('FAIL', f'{label}: {exc}', seconds=time.monotonic()-started)
+            p.report(f'Construction: {sum(not item.reused for item in completed)} constructed, '
+                       f'{sum(item.reused for item in completed)} reused, 1 failed ({op.id}), {total-index} not run')
+            if isinstance(exc, KeyboardInterrupt):
+                raise
             raise RuntimeError(f'{op.id} failed: {exc}') from exc
         completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
                                             source, work, artifact, log_path=log.path))
+    p.report(f"Construction: {sum(not item.reused for item in completed)} constructed, "
+             f"{sum(item.reused for item in completed)} reused; {len(completed)}/{total} operations completed")
+    if any(item.log_path is not None for item in completed):
+        p.report(f"Construction logs: {logs}")
     if not native:
         # A failed required functional check propagates before handoff publication.
         request.verify_host_output()

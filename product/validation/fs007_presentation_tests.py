@@ -117,7 +117,7 @@ class PresenterTests(unittest.TestCase):
             with self.subTest(failure=failure):
                 p, out, err = self.make()
                 events = []
-                def publish(*args):
+                def publish(*args, presenter=None):
                     events.append("promote")
                     setattr(out, failure, True)
                     p.line("after promotion")
@@ -125,6 +125,7 @@ class PresenterTests(unittest.TestCase):
                     p.line("no retry")
                     self.assertEqual(out.attempts, attempts)
                     events.append("cleanup")
+                    presenter.report("Published: /published/a.tar.xz")
                     return Path("/published/a.tar.xz")
                 with patch.object(manage, "publish", side_effect=publish):
                     status = manage.main(["publish", "--package", "a", "--repo", "/r",
@@ -226,7 +227,7 @@ class DispatchTests(unittest.TestCase):
                 with patch.object(cli, method, return_value=result) as call:
                     status = cli.main(argv, presenter=presenter)
                 self.assertEqual(status, 0)
-                if cli is build:
+                if cli is build or method != "verify":
                     kwargs["presenter"] = presenter
                 call.assert_called_once_with(*args, **kwargs)
                 self.assertIn(" — START\n", out.getvalue())
@@ -242,7 +243,7 @@ class DispatchTests(unittest.TestCase):
             preflight.assert_called_once_with(qualify.return_value.capabilities, presenter=presenter)
             probe.assert_called_once_with(qualify.return_value, presenter=presenter)
             run.assert_not_called()
-        self.assertIn("HOST PREFLIGHT", out.getvalue())
+        self.assertIn("HOST QUALIFICATION", out.getvalue())
 
     def test_explicit_selections_and_argument_errors(self):
         argv = ["--package", "a", "--root", "/w", "--repo", "/r", "--publish", "/out",
@@ -343,7 +344,7 @@ import sys, time
 sys.path.insert(0, {str(PRODUCT / 'src')!r})
 from presentation import Presenter
 from manage import cli
-def blocked(*args):
+def blocked(*args, **kwargs):
     sys.stdin.read(1)
     return '/artifact'
 cli.create = blocked

@@ -5,6 +5,8 @@ This gate does not perform repository-level Acceptance or prove runtime closure.
 """
 from __future__ import annotations
 
+from presentation import Presenter, presentation_options
+
 from dataclasses import dataclass
 import hashlib
 import os
@@ -31,12 +33,15 @@ def _hash_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def verify_installed_package(root: Path, repository: Path, package: str) -> VerifiedInstallation:
+def verify_installed_package(root: Path, repository: Path, package: str, *, presenter=None) -> VerifiedInstallation:
     """Verify installed state, selected closure, and every selected leaf.
 
     Verification is read-only. Use this gate immediately before construction;
     This is not an ELF/runtime proof.
     """
+    p = Presenter.silent() if presenter is None else presenter
+    p.line(f"  Installed root: {Path(root).absolute()}; repository: {Path(repository).absolute()}")
+    p.line("  Required: authenticated installed state, verified dependency closure and exact owned filesystem contents")
     try:
         root = _regular_directory(root)
         repository = _regular_directory(repository)
@@ -54,7 +59,7 @@ def verify_installed_package(root: Path, repository: Path, package: str) -> Veri
         if (state['schema_version'] != 1 or state['status'] != 'installed'
                 or state['selection'] != package):
             raise PackageError('not an authenticated Manage-installed package selection')
-        selected = resolve_package(repository, package)
+        selected = resolve_package(repository, package, **presentation_options(presenter))
         expected = [
             {'identity': rec['identity'], 'relationships': rec['relationships'],
              'artifact': rec['artifact'], 'owned_paths': rec['paths']}
@@ -133,6 +138,7 @@ def verify_installed_package(root: Path, repository: Path, package: str) -> Veri
         identities = tuple((r['identity']['name'], r['identity']['version'],
                             r['identity']['architecture'], r['identity']['revision'])
                            for r in selected)
+        p.observed(f"Verified {len(identities)} installed package(s); state {state_path}; repository {repository}")
         return VerifiedInstallation(root, repository, identities)
     except (PackageError, OSError, ValueError, TypeError, KeyError) as exc:
         raise PackageError(f'installed package verification failed: {exc}') from exc
