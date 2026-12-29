@@ -42,13 +42,15 @@ from fs004_tasks import (
 from fs006_tasks import (suite as fs006_suite,
                          qualified_host_evidence_contract as fs006_qualified_host_evidence)
 
-from fs007_tasks import suite as fs007_suite
+from fs007_tasks import (suite as fs007_suite,
+                         qualified_host_evidence_contract as fs007_qualified_host_evidence)
 
 TASKS: dict[str, Callable[[], bool | None]] = {
     "fs007-presentation": lambda: fs007_suite("presentation"),
     "fs007-observation": lambda: fs007_suite("observation"),
     "fs007-construction-log": lambda: fs007_suite("construction_log"),
     "fs007-workflow": lambda: fs007_suite("workflow"),
+    "fs007-qualified-host-evidence": fs007_qualified_host_evidence,
     "product-mechanical-coverage": lambda: mechanical_coverage_contract(),
     "fs006-discovery": lambda: fs006_suite('discovery'),
     "fs006-verification": lambda: fs006_suite('verification'),
