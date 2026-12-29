@@ -93,12 +93,21 @@ by supplied input and destination context. Numbered functional headings divide
 the transcript by actual purpose (qualification, source selection,
 construction, verification, publication, installation). Conditional workflows
 may use ordinal-only headings; the order follows executed operations.
-Subordinate Build/Manage activities share the enclosing timer. Each top-level
-invocation ends with one summary, elapsed time and explicit outcome.
+All major, subsection, check and summary rules begin in column one and
+are preceded by one blank line. Indentation follows the displayed functional
+scope (section, package operation, nested component), not the internal
+activity stack. Observations and completion records use the same scope.
+Subordinate Build/Manage activities share the enclosing timer. A nested
+Manage subprocess emits distinct activity announcements and durable
+results; its parent owns the live timer. Each top-level invocation ends
+with one summary, elapsed time and explicit outcome.
 
 The primary terminal shows the active operation and monotonic elapsed time in
-HH:MM:SS. Interactive refresh normally occurs every half second; redirected
-output uses append-only heartbeat records approximately every four seconds.
+HH:MM:SS. Interactive refresh normally occurs every half second on the same
+active line; redirected output uses append-only heartbeat records approximately
+every four seconds.
+A new activity is announced immediately; returning to a parent does not
+append an extra timer record before the next redirected heartbeat.
 Neither means a compiler is necessarily making progress. Help and argument
 errors retain normal CLI behavior.
 

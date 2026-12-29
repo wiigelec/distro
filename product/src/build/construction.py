@@ -200,65 +200,65 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
         label = f'{op.id} — {op.source.package} {op.source.version}'
         if native:
             label += f' {op.output.architecture} r{op.output.revision}'
-        p.subsection(f'[{index:02d}/{len(request.selection.operations):02d}] {label}')
-        artifact = None
-        log = None
-        try:
-            with p.activity(f'Construction operation {op.id}'):
-                if native:
-                    context.verify_provider()
-                    verify_recipe(resolved, context)
-                    if op.source.package in matched:
-                        from manage.repository import match_selected_records, verified_publication_records
-                        current = match_selected_records(
-                            verified_publication_records(context.publication, **presentation_options(request.presenter)),
-                            {op.source.package: wanted[op.source.package]}, require_all=True)
-                        artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
-                        p.status('REUSED', f'{artifact}; no new recipe log')
-                        p.remember(f'Reused {op.id}: {artifact}; no new recipe log')
-                        completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
-                                                            None, None, artifact, True))
-                        continue
-                    if op.output.payload_policy == 'empty' and context.publication is not None:
-                        from manage.repository import match_selected_records, verified_publication_records
-                        required = {i.name: wanted[i.name] for i in resolved.installed_relationships
-                                    if i.name in wanted}
-                        match_selected_records(verified_publication_records(context.publication, **presentation_options(request.presenter)),
-                                               required, require_all=True)
-                with p.activity(f'Prepare verified sources for {op.id}'):
-                    if resolved.manifest.source.kind == 'local':
-                        source, work = prepare_local(resolved, build)
+        with p.subordinate(f'[{index:02d}/{len(request.selection.operations):02d}] {label}'):
+            artifact = None
+            log = None
+            try:
+                with p.activity(f'Construction operation {op.id}'):
+                    if native:
+                        context.verify_provider()
+                        verify_recipe(resolved, context)
+                        if op.source.package in matched:
+                            from manage.repository import match_selected_records, verified_publication_records
+                            current = match_selected_records(
+                                verified_publication_records(context.publication, **presentation_options(request.presenter)),
+                                {op.source.package: wanted[op.source.package]}, require_all=True)
+                            artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
+                            p.status('REUSED', f'{artifact}; no new recipe log')
+                            p.remember(f'Reused {op.id}: {artifact}; no new recipe log')
+                            completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
+                                                                None, None, artifact, True))
+                            continue
+                        if op.output.payload_policy == 'empty' and context.publication is not None:
+                            from manage.repository import match_selected_records, verified_publication_records
+                            required = {i.name: wanted[i.name] for i in resolved.installed_relationships
+                                        if i.name in wanted}
+                            match_selected_records(verified_publication_records(context.publication, **presentation_options(request.presenter)),
+                                                   required, require_all=True)
+                    with p.activity(f'Prepare verified sources for {op.id}'):
+                        if resolved.manifest.source.kind == 'local':
+                            source, work = prepare_local(resolved, build)
+                        else:
+                            source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache,
+                                                        **presentation_options(request.presenter))
+                    log = RecipeLog(logs, index, op.id, op.source.package, op.source.version)
+                    if native:
+                        exchange = exchange_root / op.id
+                        exchange.mkdir(exist_ok=False)
+                        stage = exchange / 'payload'
+                        stage.mkdir()
+                        execute_staged(resolved, build, root, stage, source, work,
+                                       target=request.target, jobs=request.jobs, log=log, presenter=p)
+                        with p.activity(f'Verify and produce package {op.id}'):
+                            artifact = manage_output(resolved, exchange, context, **presentation_options(request.presenter))
                     else:
-                        source, work = prepare_step(upstream_step(op), resolved.manifest, build, cache,
-                                                    **presentation_options(request.presenter))
-                log = RecipeLog(logs, index, op.id, op.source.package, op.source.version)
-                if native:
-                    exchange = exchange_root / op.id
-                    exchange.mkdir(exist_ok=False)
-                    stage = exchange / 'payload'
-                    stage.mkdir()
-                    execute_staged(resolved, build, root, stage, source, work,
-                                   target=request.target, jobs=request.jobs, log=log, presenter=p)
-                    with p.activity(f'Verify and produce package {op.id}'):
-                        artifact = manage_output(resolved, exchange, context, **presentation_options(request.presenter))
-                else:
-                    run_recipe(build, root, op.recipe,
-                               source_dir='/work/' + source.relative_to(build).as_posix(),
-                               build_dir='/work/' + work.relative_to(build).as_posix(),
-                               package=op.source.package, version=op.source.version, step_id=op.id,
-                               target=request.target, jobs=request.jobs,
-                               qualified=request.qualified_host, log=log, presenter=p)
-        except (Exception, KeyboardInterrupt) as exc:
-            if log is None:
-                p.status('NOT RUN', f'{op.id} recipe; no new log created')
-            p.status('FAIL', f'{label}: {exc}', seconds=time.monotonic()-started)
-            p.report(f'Construction: {sum(not item.reused for item in completed)} constructed, '
-                       f'{sum(item.reused for item in completed)} reused, 1 failed ({op.id}), {total-index} not run')
-            if isinstance(exc, KeyboardInterrupt):
-                raise
-            raise RuntimeError(f'{op.id} failed: {exc}') from exc
-        completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
-                                            source, work, artifact, log_path=log.path))
+                        run_recipe(build, root, op.recipe,
+                                   source_dir='/work/' + source.relative_to(build).as_posix(),
+                                   build_dir='/work/' + work.relative_to(build).as_posix(),
+                                   package=op.source.package, version=op.source.version, step_id=op.id,
+                                   target=request.target, jobs=request.jobs,
+                                   qualified=request.qualified_host, log=log, presenter=p)
+            except (Exception, KeyboardInterrupt) as exc:
+                if log is None:
+                    p.status('NOT RUN', f'{op.id} recipe; no new log created')
+                p.status('FAIL', f'{label}: {exc}', seconds=time.monotonic()-started)
+                p.report(f'Construction: {sum(not item.reused for item in completed)} constructed, '
+                           f'{sum(item.reused for item in completed)} reused, 1 failed ({op.id}), {total-index} not run')
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                raise RuntimeError(f'{op.id} failed: {exc}') from exc
+            completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
+                                                source, work, artifact, log_path=log.path))
     p.report(f"Construction: {sum(not item.reused for item in completed)} constructed, "
              f"{sum(item.reused for item in completed)} reused; {len(completed)}/{total} operations completed")
     if any(item.log_path is not None for item in completed):

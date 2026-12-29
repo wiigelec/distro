@@ -33,28 +33,28 @@ def _run_manage(manage: Path, *args: str, presenter: Presenter | None = None) ->
     # Keep the subprocess boundary and its checked exit. The child emits
     # append-only records into a private pipe; the parent owns refresh.
     # Always drain, even if the outer human output sink has failed.
-    p.subsection("Manage", "Install provider")
-    with p.activity("Manage install provider"):
-        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True,
-                              encoding="utf-8", errors="backslashreplace") as child:
-            tail = deque(maxlen=16)
-            try:
-                for record in child.stdout:
-                    line = record.rstrip("\r\n")
-                    tail.append(line)
-                    p.line("    " + line)
-                code = child.wait()
-            except BaseException:
-                child.kill()
-                child.wait()
-                raise
-            if p.failure:
-                p.remember(f"Manage child exit {code}; ending human records (reported by child):")
-                for line in tail:
-                    p.remember("    " + line)
-            if code:
-                raise subprocess.CalledProcessError(code, command)
+    with p.subordinate("Manage", "Install provider"):
+        with p.activity("Manage install provider"):
+            with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True,
+                                  encoding="utf-8", errors="backslashreplace") as child:
+                tail = deque(maxlen=16)
+                try:
+                    for record in child.stdout:
+                        line = record.rstrip("\r\n")
+                        tail.append(line)
+                        p.line("  " + line)
+                    code = child.wait()
+                except BaseException:
+                    child.kill()
+                    child.wait()
+                    raise
+                if p.failure:
+                    p.remember(f"Manage child exit {code}; ending human records (reported by child):")
+                    for line in tail:
+                        p.remember("    " + line)
+                if code:
+                    raise subprocess.CalledProcessError(code, command)
 
 
 def _real_directory(path: Path, *, empty: bool = False) -> Path:

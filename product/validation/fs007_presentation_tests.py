@@ -75,6 +75,86 @@ class PresenterTests(unittest.TestCase):
         self.assertIn("PASS nested check", transcript)
         self.assertIn("FAIL failed check", transcript)
 
+    def test_functional_indentation_and_all_separator_boundaries(self):
+        p, out, err = self.make(clock=lambda: 0)
+        p.start("Build", "fixture")
+        p.section(1, "CONSTRUCTION", total=1)
+        with p.activity("outer"):
+            with p.subordinate("[01/01] package"):
+                with p.activity("construction"):
+                    p.observed("package observation")
+                    with p.activity("internal helper"):
+                        p.report("Package artifact: /fixture/package")
+                    with p.subordinate("Manage", "publish"):
+                        p.section(1, "PUBLICATION")
+                        with p.check("candidate", "exact identity"):
+                            p.observed("candidate observation")
+                        p.line("    additional observation")
+                        # Forwarded child separators and whitespace use the
+                        # same rule; no trailing spaces on an empty line.
+                        p.line("    ")
+                        p.line("    " + "#" * 69)
+                        p.line("  Retained child result")
+            p.observed("collection result")
+        p.finish("PASS")
+        lines = out.getvalue().splitlines()
+        for i, line in enumerate(lines):
+            if line.strip() in ("#" * 69, "#" + "-" * 67 + "#"):
+                self.assertEqual(line, line.strip())
+                self.assertEqual(lines[i-1], "")
+                self.assertNotEqual(lines[i-2], "")
+        for record in ("    Observed: package observation",
+                       "    Package artifact: /fixture/package",
+                       "    PASS internal helper (00:00:00)",
+                       "      Check: candidate",
+                       "      Observed: candidate observation",
+                       "      PASS candidate (00:00:00)",
+                       "        additional observation",
+                       "  Observed: collection result"):
+            self.assertIn(record, lines)
+
+    def test_interactive_refresh_never_appends_run_record(self):
+        out, err = Stream(tty=True), Stream()
+        p = Presenter(output=out, diagnostic=err, tty_interval=60)
+        p.start("Build", "fixture")
+        with p.activity("outer"):
+            worker = p._thread
+            with p.subordinate("Manage", "publish"):
+                with p.activity("inner", redraw=False):
+                    self.assertIs(p._thread, worker)
+                    p._refresh()
+                    p.observed("verified")
+                    p._refresh()
+            p._refresh()
+        p.finish("PASS")
+        transcript = out.getvalue()
+        self.assertIn("\r    RUN inner", transcript)
+        self.assertIn("\r  RUN outer", transcript)
+        for row in transcript.split("\n"):
+            # The visible final state of each completed row is the content
+            # after the last carriage return (erase-line is a TTY control).
+            visible = row.split("\r")[-1].removeprefix("\x1b[2K")
+            self.assertFalse(visible.lstrip().startswith("RUN "))
+        self.assertIn("    PASS inner", transcript)
+        self.assertFalse(worker.is_alive())
+
+    def test_redirected_parent_does_not_repeat_immediately_on_child_exit(self):
+        now = [0]
+        out, err = Stream(), Stream()
+        p = Presenter(output=out, diagnostic=err, clock=lambda: now[0],
+                      tty_interval=60, pipe_interval=60)
+        p.start("Build", "fixture")
+        with p.activity("outer"):
+            with p.activity("inner"):
+                now[0] = 1
+            self.assertEqual(out.getvalue().count("RUN outer"), 1)
+            # A real periodic heartbeat can resume the parent later.
+            p._refresh()
+            self.assertEqual(out.getvalue().count("RUN outer"), 2)
+        p.finish("PASS")
+        self.assertNotIn("\r", out.getvalue())
+        self.assertNotIn("\x1b", out.getvalue())
+
     def test_nested_elapsed_and_single_owner(self):
         now = [0]
         p, out, err = self.make(tty=True, clock=lambda: now[0])
@@ -229,6 +309,8 @@ class NestedSubprocessTests(unittest.TestCase):
         self.assertIn("MANAGE: install — START", out.getvalue())
         self.assertNotIn("===== SUMMARY =====", out.getvalue())
         self.assertNotIn("\r", out.getvalue())
+        self.assertIn("Activity: installation", out.getvalue())
+        self.assertNotIn("RUN installation", out.getvalue())
 
 
 class DispatchTests(unittest.TestCase):

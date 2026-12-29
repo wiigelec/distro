@@ -29,8 +29,7 @@ def _plain(value: object) -> str:
 class _Activity:
     label: str
     started: float
-    redraw: bool
-    depth: int
+    indent: str
 
 
 class Presenter:
@@ -62,6 +61,8 @@ class Presenter:
         self._bad = set()
         self.failure = None
         self._width = 0
+        self._last_blank = False
+        self._last_refresh = None
         self._started = None
         self._heading = None
         self._finished = False
@@ -96,14 +97,17 @@ class Presenter:
 
     def _clear(self):
         if self._width:
-            width, self._width = self._width, 0
-            self._write(self.output, "\r" + " " * width + "\r")
+            self._width = 0
+            self._write(self.output, "\r\x1b[2K")
 
     def _line(self, value, *, diagnostic=False):
         self._clear()
         stream = self.diagnostic if diagnostic else self.output
         try:
-            self._write(stream, _plain(value) + "\n")
+            rendered = _plain(value)
+            self._write(stream, rendered + "\n")
+            if stream is self.output:
+                self._last_blank = not rendered.strip()
         except Exception as exc:
             self._record_failure(stream, exc)
 
@@ -112,11 +116,33 @@ class Presenter:
         if id(self.diagnostic) in self._bad and self.diagnostic is not self.output:
             self._line(value)
 
+    def _indent(self):
+        return "  " * (self._section_depth + 1)
+
+    def _rule(self, rule):
+        # All separators have identical spacing and begin in column one.
+        if not self._last_blank:
+            self._line("")
+        self._line(rule)
+
     def line(self, value):
-        """Durable, flushed human record, serialized with active refreshes."""
+        """Durable record; supplied indentation is relative to functional scope."""
         if self.enabled:
             with self._lock:
-                self._line(value)
+                try:
+                    value = str(value)
+                    stripped = value.strip()
+                    if stripped in (_SEPARATOR, _SUBSEPARATOR):
+                        self._rule(stripped)
+                    elif not stripped:
+                        if not self._last_blank:
+                            self._line("")
+                    else:
+                        relative = len(value) - len(value.lstrip(" "))
+                        self._line(self._indent() + " " * max(0, relative - 2)
+                                   + value.lstrip(" "))
+                except Exception as exc:
+                    self._record_failure(self.output, exc)
 
     def remember(self, fact, *, key=None):
         """Retain a domain fact for the summary and terminal-failure fallback."""
@@ -135,14 +161,16 @@ class Presenter:
         self.line(f"  {fact}")
 
     @contextmanager
-    def subordinate(self, owner, title):
-        """Nested public component calls share the current timer and summary."""
-        self.subsection(owner, title)
-        self._section_depth += 1
+    def subordinate(self, owner, title=None):
+        """A functional operation or nested component, not a call-stack level."""
+        with self._lock:
+            self.subsection(owner, title)
+            self._section_depth += 1
         try:
             yield
         finally:
-            self._section_depth -= 1
+            with self._lock:
+                self._section_depth -= 1
 
     def start(self, component, operation, context=()):
         if not self.enabled:
@@ -169,14 +197,13 @@ class Presenter:
                 self.subsection(f"[{ordinal}] {title}")
                 return
             self._section_index, self._section_total = index, total
-            self.line("")
-            self.line(_SEPARATOR)
-            self.line(f"[{ordinal}] {title}")
+            self._rule(_SEPARATOR)
+            self._line(f"[{ordinal}] {title}")
 
     def subsection(self, owner, title=None):
         with self._lock:
-            self.line("  " + _SUBSEPARATOR)
-            self.line(f"  {owner}" if title is None else f"  {owner}: {title}")
+            self._rule(_SUBSEPARATOR)
+            self._line(self._indent() + (str(owner) if title is None else f"{owner}: {title}"))
 
     def status(self, status, label, *, seconds=None):
         suffix = "" if seconds is None else f" ({elapsed(seconds)})"
@@ -186,8 +213,7 @@ class Presenter:
     def check(self, label, required):
         """Report an existing check, without interpreting its result as authority."""
         with self._lock:
-            self.line("")
-            self.line(_SUBSEPARATOR)
+            self._rule(_SUBSEPARATOR)
             self.line(f"  Check: {label}")
             self.line(f"  Required: {required}")
         with self.activity(label):
@@ -204,12 +230,20 @@ class Presenter:
         if not self._activities or self.failure:
             return
         activity = self._activities[-1]
-        value = ("  " * (activity.depth + 1) + "RUN " + activity.label
-                 + "  " + elapsed(self.clock() - activity.started))
-        if self._interactive and activity.redraw:
+        now = self.clock()
+        value = (activity.indent + "RUN " + activity.label
+                 + "  " + elapsed(now - activity.started))
+        self._last_refresh = now
+        if self._interactive:
             self._clear()
             # Leave one column free to avoid terminal autowrap. Preserve time.
-            width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns - 1)
+            try:
+                columns = os.get_terminal_size(self.output.fileno()).columns
+            except (AttributeError, OSError, ValueError):
+                columns = 0
+            if columns <= 0:
+                columns = shutil.get_terminal_size(fallback=(80, 24)).columns
+            width = max(1, columns - 1)
             value = _plain(value)
             if len(value) > width:
                 timer = elapsed(self.clock() - activity.started)
@@ -230,24 +264,16 @@ class Presenter:
             self._record_failure(self.output, exc)
 
     def _tick(self):
-        # Wake at interactive cadence so a nested redrawing activity can
-        # take ownership immediately, but throttle legacy append-only records.
-        try:
-            last = self.clock()
-        except Exception as exc:
-            with self._lock:
-                self._record_failure(self.output, exc)
-            return
-        while not self._stop.wait(self.tty_interval if self._interactive
-                                  else self.pipe_interval):
+        # Interactive refreshes never append lines. Redirected heartbeats
+        # are spaced from the last actual RUN, including a new child activity.
+        interval = self.tty_interval if self._interactive else min(self.tty_interval, self.pipe_interval)
+        while not self._stop.wait(interval):
             with self._lock:
                 try:
                     now = self.clock()
-                    if (not self._interactive or (self._activities and self._interactive and
-                         self._activities[-1].redraw)
-                            or now - last >= self.pipe_interval):
+                    if (self._interactive or self._last_refresh is None
+                            or now - self._last_refresh >= self.pipe_interval):
                         self._refresh_safely()
-                        last = now
                 except Exception as exc:
                     self._record_failure(self.output, exc)
 
@@ -255,17 +281,21 @@ class Presenter:
     def activity(self, label, *, redraw=True):
         """Time actual work, not child output. One worker for the active stack.
 
-        redraw=False is a migration boundary for legacy code still writing
-        directly to the terminal. Its enclosing RUN records are append-only.
+        Display indentation follows functional scope, not activity nesting.
+        The legacy redraw argument is retained for callers; interactive mode
+        always redraws the one active line.
         """
         if not self.enabled:
             yield
             return
         with self._lock:
-            activity = _Activity(label, self.clock(), redraw, len(self._activities))
+            activity = _Activity(label, self.clock(), self._indent())
             self._activities.append(activity)
             owner = len(self._activities) == 1
-            self._refresh_safely()
+            if self.nested:
+                self._line(activity.indent + "Activity: " + label)
+            else:
+                self._refresh_safely()
             if owner and not self.failure and not self.nested:
                 try:
                     self._stop.clear()
@@ -288,9 +318,9 @@ class Presenter:
                     self._thread = None
             with self._lock:
                 self._activities.pop()
-                self._line("  " * (activity.depth + 1) + f"{outcome} {label} "
+                self._line(activity.indent + f"{outcome} {label} "
                            f"({elapsed(self.clock() - activity.started)})")
-                if self._activities:
+                if self._activities and self._interactive:
                     self._refresh_safely()
 
     def finish(self, outcome, *, error=None, facts=()):
@@ -305,7 +335,7 @@ class Presenter:
                 self._diagnose(error)
             duration = elapsed(self.clock() - self._started)
             if not self.nested:
-                self._line(_SEPARATOR)
+                self._rule(_SEPARATOR)
                 self._line("===== SUMMARY =====")
             self._line(f"Operational outcome: {outcome}")
             self._line(f"Elapsed: {duration}")
