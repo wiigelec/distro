@@ -46,6 +46,19 @@ class HostTests(unittest.TestCase):
         stack.enter_context(patch.object(host, "load_host_policy", return_value=self.policy))
         return stack
 
+    def test_discovery_version_banner_skips_blank_lines(self):
+        def version(args, **kwargs):
+            banner = b"\n  \nPacman v7.0.0\n" if args[0].endswith("/pacman") else b"\n"
+            return subprocess.CompletedProcess(args, 0, stdout=banner, stderr=b"")
+        with patch.object(Path, "is_file", return_value=True), \
+                patch.object(arch.os, "access", return_value=True), \
+                patch.object(arch.subprocess, "run", side_effect=version) as probe:
+            arch.qualify_discovery_tools(presenter=self.p)
+            self.assertEqual(probe.call_count, 3)
+        self.assertIn("Pacman v7.0.0", self.out.getvalue())
+        self.assertIn("no stdout banner", self.out.getvalue())
+        self.assertNotIn("Observed: \n", self.out.getvalue())
+
     def test_actual_host_tools_and_compiler_observations(self):
         # The configured policy is real; process outcomes and host identity are controlled.
         with TemporaryDirectory() as tmp:
@@ -227,8 +240,8 @@ class SourceTests(unittest.TestCase):
         text = out.getvalue()
         for expected in ("host-demo 1.2-1", "host-extra 3.4-1", "upstream release 3.4",
                          "Distro-owned version 7", "sha256-list", "(not acquired)",
-                         "NOT RUN: source acquisition and upstream archive verification", "NOT RUN: construction"):
-            self.assertIn(expected, text)
+                         "Scope: read-only host check; acquisition, upstream archive verification and construction excluded"):
+            self.assertIn(expected, " ".join(text.split()))
         self.assertEqual(list(f.cache.iterdir()), [])
         self.assertEqual(list(f.store.iterdir()), [])
 
@@ -276,7 +289,8 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(f.calls), 4)
         self.assertIn("no fresh discovery or upstream verification", out.getvalue())
         self.assertIn("recorded host-demo", out.getvalue())
-        self.assertIn("declared " + "0"*64, out.getvalue())
+        self.assertEqual(out.getvalue().count("Check: Frozen source demo 1.2"), 1)
+        self.assertIn("declared " + "0"*64, " ".join(out.getvalue().split()))
         self.assertIn("FAIL Frozen selection recovery", out.getvalue())
 
     def test_selection_reports_actual_provider_without_rechecking(self):
@@ -351,12 +365,15 @@ class UpstreamTests(unittest.TestCase):
             p, out, _ = transcript()
             with patch("build.sources.urlopen", side_effect=lambda url,timeout: f.Response(f.DATA, url)), \
                     patch("build.upstream_verification.verify_openpgp", return_value=proof) as signature:
-                result = verify_upstream(f.ARCHIVE, "1.2", policy, Path(tmp)/"archive", presenter=p)
+                result = verify_upstream(f.ARCHIVE, "1.2", policy, Path(tmp)/"archive", presenter=p, source_ref="fixture")
                 signature.assert_called_once()
             self.assertIs(result.signature, proof)
             self.assertIn("WARN authorized reduced assurance: legacy-sha1", out.getvalue())
             self.assertIn(proof.primary, out.getvalue())
             self.assertIn("PASS Upstream archive verification", out.getvalue())
+            p.finish("PASS")
+            self.assertIn("WARN authorized reduced assurance: legacy-sha1 — fixture 1.2",
+                          out.getvalue().split("===== SUMMARY =====")[1])
 
 
 if __name__ == "__main__":

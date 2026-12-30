@@ -215,7 +215,7 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                                 {op.source.package: wanted[op.source.package]}, require_all=True)
                             artifact = context.publication / 'artifacts' / current[op.source.package]['artifact']['filename']
                             p.status('REUSED', f'{artifact}; no new recipe log')
-                            p.remember(f'Reused {op.id}: {artifact}; no new recipe log')
+                            p.remember(f'Reused {op.id}: {artifact}; no new recipe log', summary=False)
                             completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
                                                                 None, None, artifact, True))
                             continue
@@ -259,10 +259,11 @@ def construct(request: ConstructionRequest) -> tuple[CompletedOperation, ...]:
                 raise RuntimeError(f'{op.id} failed: {exc}') from exc
             completed.append(CompletedOperation(op.id, op.source.package, op.source.version,
                                                 source, work, artifact, log_path=log.path))
-    p.report(f"Construction: {sum(not item.reused for item in completed)} constructed, "
+    scope = "Nested construction" if p.in_subordinate else "Construction"
+    p.report(f"{scope}: {sum(not item.reused for item in completed)} constructed, "
              f"{sum(item.reused for item in completed)} reused; {len(completed)}/{total} operations completed")
     if any(item.log_path is not None for item in completed):
-        p.report(f"Construction logs: {logs}")
+        p.report(f"{scope} logs: {logs}")
     if not native:
         # A failed required functional check propagates before handoff publication.
         request.verify_host_output()

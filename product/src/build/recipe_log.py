@@ -102,7 +102,7 @@ def run_logged_recipe(command, *, env, log: RecipeLog, presenter=None):
         p.line(message)
         raise RecipeLogError(message) from exc
 
-    p.remember(f'Recipe log: {log.path}')
+    p.remember(f'Recipe log: {log.path}', summary=False)
     p.line(f'  Log: {log.path}')
     p.line(f'  Watch: tail -f -- {shlex.quote(str(log.path))}')
     child = None
@@ -150,11 +150,11 @@ def run_logged_recipe(command, *, env, log: RecipeLog, presenter=None):
             if isinstance(pending, KeyboardInterrupt):
                 raise pending
             raise RecipeLogError(message) from pending
-        p.remember(f'Recipe {log.operation_id}: child {status}')
+        p.remember(f'Recipe {log.operation_id}: child {status}', summary=False)
         if pending is not None:
             p.line(f'  Recipe interrupted or not completed; child {status}; log retained: {log.path}')
             raise pending
         if child.returncode:
             p.line(f'  Recipe failed: {status}; log retained: {log.path}')
             raise subprocess.CalledProcessError(child.returncode, command)
-        p.line(f'  Recipe completed: {status}; log retained: {log.path}')
+        p.line(f'  Recipe child {status}; log retained')

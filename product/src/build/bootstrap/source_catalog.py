@@ -112,7 +112,7 @@ def _certificate(source: Source, certificates: Path, work: Path):
     return material, records
 
 
-def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Path, certificates: Path, *, presenter=None):
+def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Path, certificates: Path, *, presenter=None, source_ref=None):
     p = Presenter.silent() if presenter is None else presenter
     options = presentation_options(presenter)
     version = observation.upstream_version
@@ -124,10 +124,10 @@ def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Pa
             with p.check("Certificate acquisition", f"authorized primary {source.discovery.verification.primary_fingerprint}; store {certificates}"):
                 key_material, records = _certificate(source, certificates, work)
                 p.report(f"Retained merged certificate: {certificates / (source.discovery.verification.primary_fingerprint + '.gpg')}; "
-                         f"{len(records)} acquisition records; SHA-256 {hashlib.sha256(key_material).hexdigest()}")
+                         f"{len(records)} acquisition records; SHA-256 {hashlib.sha256(key_material).hexdigest()}", summary=False)
         archive = work / 'verified-archive'
         result = verify_upstream(url, version, source.discovery.verification,
-                                 archive, key_material=key_material, **options)
+                                 archive, key_material=key_material, **options, **({"source_ref": source_ref} if source_ref else {}))
         if (result.version != version or result.archive_url != url
                 or not _DIGEST.fullmatch(result.sha256) or result.sha256 != result.sha256.lower()
                 or not archive.is_file() or archive.is_symlink()):
@@ -144,10 +144,10 @@ def _resolve_upstream(source: Source, observation: ReleaseObservation, cache: Pa
             p.observed(f"existing cache {destination}; SHA-256 {actual}")
             if actual != result.sha256:
                 raise SelectionError('conflicting verified source cache entry')
-            p.report(f"matching existing cache bytes: {destination}; SHA-256 {result.sha256}")
+            p.report(f"matching existing cache bytes: {destination}; SHA-256 {result.sha256}", summary=False)
         else:
             archive.replace(destination)
-            p.report(f"newly verified cache bytes: {destination}; SHA-256 {result.sha256}")
+            p.report(f"newly verified cache bytes: {destination}; SHA-256 {result.sha256}", summary=False)
         return UpstreamProvenance(observation, result, records)
 
 
@@ -201,20 +201,21 @@ def resolve_catalog(requests: Iterable[SourceRequirement], manifests: Mapping[st
                 if policy.verification.authorization_pending:
                     raise SelectionError('signer authorization pending review: ' + ref)
                 p.observed(f"enabled {policy.verification.method}; counterpart {policy.host_package}")
-                observation = resolve_release(policy, inventory, **options)
+                observation = resolve_release(policy, inventory, **options, **({"within_check": True} if presenter is not None else {}))
                 # Validate resolved archive identity before any network activity.
                 url = source.archive_url(observation.upstream_version)
                 p.observed(f"{ref} {observation.upstream_version}: {url}")
                 pending[ref] = (name, supplement, source, observation)
     for ref, (name, supplement, source, observation) in pending.items():
         with p.check(f"Acquire and verify {ref} {observation.upstream_version}", f"configured upstream evidence; cache {cache}"):
-            evidence = _resolve_upstream(source, observation, cache, certificates, **options)
+            evidence = _resolve_upstream(source, observation, cache, certificates, **options, **({"source_ref": ref} if presenter is not None else {}))
         version, checksum = observation.upstream_version, evidence.verification.sha256
         upstream[ref] = evidence
         if supplement is None:
             sources[ref] = SourcePin(name, version, checksum)
         else:
             supplements[ref] = SupplementPin(name, supplement, version, checksum)
+    p.report(f"Verified source selection: {len(sources)} sources, {len(supplements)} supplements; cache {cache}")
     return ResolvedBootstrapCatalog(
         SourceCatalog(MappingProxyType(sources), MappingProxyType(supplements)),
         MappingProxyType(upstream), MappingProxyType(local))

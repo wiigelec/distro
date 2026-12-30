@@ -215,7 +215,7 @@ def create(package: str, exchange: Path, *, presenter=None) -> Path:
             if verified != metadata:
                 raise PackageError("candidate metadata differs from selection")
             candidate.replace(destination)
-            p.report(f"Created and verified package: {destination} — {identity_label(ident)}")
+            p.report(f"Created and verified package: {destination} — {identity_label(ident)}", summary=p.is_top_level("Manage", "create"))
         finally:
             candidate.unlink(missing_ok=True)
             p.line(f"  Temporary candidate path released: {candidate}")

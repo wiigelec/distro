@@ -87,7 +87,7 @@ def execute_staged(op: ResolvedOperation, build: Path, root: Path, stage: Path,
         inventory = snapshot_imported_root(stage)
         if bool(inventory) != (choice.output.payload_policy == 'required'):
             raise SelectionError('native staged payload disagrees with selected policy')
-    p.report(f"Verified staged payload: {stage}; {len(inventory)} entries; policy {choice.output.payload_policy}")
+    p.report(f"Verified staged payload: {stage}; {len(inventory)} entries; policy {choice.output.payload_policy}", summary=False)
 
 
 def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput, *, presenter=None) -> Path:
@@ -99,7 +99,7 @@ def manage_output(op: ResolvedOperation, exchange: Path, context: NativeOutput, 
     with (exchange / 'selection.json').open('x', encoding='ascii') as stream:
         json.dump(data, stream, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
         stream.write('\n')
-    p.report(f"Created Build selection record: {exchange / 'selection.json'}")
+    p.report(f"Created Build selection record: {exchange / 'selection.json'}", summary=False)
     context.verify_provider()
     with p.subordinate('Manage', 'Create and independently verify package'):
         artifact = create(op.selection.source.package, exchange, **options)

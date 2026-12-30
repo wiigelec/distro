@@ -69,8 +69,10 @@ def resolve_package(repo: Path, package: str, *, presenter=None) -> tuple[dict, 
 
     visit(package, root_record['identity']['version'])
     canonical_claims(order)  # Preflight all ownership before a private root exists.
-    p.observed(f"Resolved {len(order)} package(s) for {package}: " +
-               ", ".join(identity_label(record["identity"]) for record in order))
+    identity = tuple(_identity_key(record) for record in order)
+    p.observed(f"Resolved {len(order)} package(s) for {package}")
+    if p.first_detail(("installed-closure", repo, package, identity)):
+        p.observed(", ".join(identity_label(record["identity"]) for record in order))
     return tuple(order)
 
 

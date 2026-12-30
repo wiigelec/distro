@@ -142,14 +142,14 @@ def build_package(package: str, workspace: Path, repository: Path,
     else:
         _run_manage(manage, *manage_args, presenter=presenter)
     from manage.install import STATE_DIR, STATE_NAME
-    p.report(f"Manage installation completed: {installed}; installed state {installed / STATE_DIR / STATE_NAME}")
+    p.report(f"Manage installation completed: {installed}; installed state {installed / STATE_DIR / STATE_NAME}", summary=p.is_top_level("Build", f"package {package}"))
     for name in ('dev', 'proc', 'tmp', 'run', 'work', 'install', 'recipe'):
         _mountpoint(installed, name)
     with p.activity("Authenticate installed provider and selected closure"):
         initial = authenticate_installed_buildroot(installed, repository, **options)
     if repository_index_digest(repository) != input_digest:
         raise SelectionError('input repository changed during provider installation')
-    p.report(f'Manage-installed provider verified: {installed}; {len(initial.identities)} package(s)')
+    p.report(f'Manage-installed provider verified: {installed}; {len(initial.identities)} package(s)', summary=p.is_top_level("Build", f"package {package}"))
     resolved = resolve_installed_request(request, initial, evidence=input_digest, package=package, **options)
     operation, = resolved.operations
     build = workspace / 'build'
@@ -174,5 +174,5 @@ def build_package(package: str, workspace: Path, repository: Path,
         before_publication()
         final = match_selected_records(verify_repository(publication, **options)['packages'], wanted,
                                        require_all=True)
-    p.report(f"Verified independently produced package: {publication / 'artifacts' / final[package]['artifact']['filename']}")
+    p.report(f"Verified independently produced package: {publication / 'artifacts' / final[package]['artifact']['filename']}", summary=not p.in_subordinate)
     p.line('  Native package publication verified; repository Acceptance remains separate')

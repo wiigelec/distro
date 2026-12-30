@@ -147,6 +147,7 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
                                check=True, env={"PATH": os.defpath})
                 verify_cross_toolchain(scratch, restored, target=target,
                                        original_workspace=root)
+                p.observed("Relocated compiler/sysroot, merged-/usr, headers, C/C++ links and target ELF verified; target binaries not run")
         # Metadata becomes the completion marker after full relocation verification.
         with p.activity("Validate metadata and publish metadata-last handoff"):
             metadata = make_metadata(candidate, steps, target=target,
@@ -169,7 +170,8 @@ def publish_archive(root: Path, installed: Path, *, target: str, steps,
                 final.unlink(missing_ok=True)
                 p.report(f"Unpublished handoff: final archive and metadata removed from {artifacts}")
                 raise
-    p.report(f"Published handoff: {final}; {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
+    p.report(f"Published handoff: {final}")
+    p.report(f"Handoff integrity: {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
     p.report(f"Completion metadata: {final_metadata}")
     return final
 
@@ -243,6 +245,7 @@ def run_stage(root: Path, *, certificates: Path | None = None, presenter=None):
         with p.activity("Verify constructed cross-toolchain"):
             verify_cross_toolchain(build, installed, target=TARGET)
         p.observed(f"Functional toolchain verified: {installed}")
+        p.observed(f"Target {TARGET}; tools, compiler/sysroot, merged-/usr, target headers and fortified limits probe, C/C++ links and ELF verified; target binaries not run")
 
     p.section(3, "CONSTRUCTION", total=5)
 

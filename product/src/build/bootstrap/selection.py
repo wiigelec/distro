@@ -147,6 +147,7 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
     from build.bootstrap.cross_toolchain_metadata import repository_revision
     p = Presenter.silent() if presenter is None else presenter
     options = presentation_options(presenter)
+    p.subsection("Discovery tools and configuration")
     qualify_discovery_tools(**options)
     repository = Path(__file__).resolve().parents[4]
     with p.check("Bootstrap revision and configuration", "clean revision; committed manifests and recipes"):
@@ -157,6 +158,7 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
         configuration = load_bootstrap_configuration(repository, identity['revision'])
         p.observed(f"{len(configuration.configuration_sha256)} committed configuration paths")
     inventory = read_installed_inventory(**options)
+    p.subsection("Installed-to-upstream source correspondence")
     for name, supplements in _required_sources(configuration.requirements, configuration.manifests).items():
         manifest = configuration.manifests[name]
         if manifest.source.kind == 'local':
@@ -173,13 +175,16 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
                 if policy is None or policy.verification is None or policy.verification.authorization_pending:
                     raise SelectionError('missing enabled source discovery for ' + name)
                 p.observed(f"enabled {policy.verification.method}; counterpart {policy.host_package}")
-                observation = resolve_release(policy, inventory, **options)
+                observation = resolve_release(policy, inventory, **options, **({"within_check": True} if presenter is not None else {}))
                 url = source.archive_url(observation.upstream_version)
                 p.observed(f"resolved archive URL {url} (not acquired)")
+    p.subsection("Selected operation host capabilities")
     for stage in ('1A', '1B'):
         for op in configuration.templates[stage]:
             required = set(configuration.manifests[op.source].host_tools)
             with p.check(f"Host capabilities for {op.id}", ", ".join(sorted(required)) or "(none)"):
-                p.observed(", ".join(sorted(required & host_tools)) or "(none)")
+                missing = required - host_tools
+                p.observed("all required capabilities present" if not missing else
+                           "missing: " + ", ".join(sorted(missing)))
                 if required - host_tools:
                     raise SelectionError('missing Bootstrap host capabilities: ' + ', '.join(sorted(required-host_tools)))

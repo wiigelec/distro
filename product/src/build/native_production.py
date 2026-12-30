@@ -133,7 +133,7 @@ def run_package_production(workspace: Path, archive: Path, publication: Path, *,
     with p.activity('Verify output repository and match complete selection'):
         final_records = match_selected_records(verify_repository(publication, **options)['packages'],
                                                all_selections, require_all=True)
-    p.report(f'Verified selected output repository: {publication}; {len(final_records)} selected package(s)')
+    p.report(f'Verified selected output repository: {publication}; {len(final_records)} selected package(s); artifacts {publication / "artifacts"}')
 
     # Independent production proof uses the ordinary Build package constructor,
     # which verifies/resolves the metapackage, installs a fresh Manage root,

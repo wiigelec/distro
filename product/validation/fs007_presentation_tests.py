@@ -51,7 +51,7 @@ class PresenterTests(unittest.TestCase):
                       tty_interval=0.02, pipe_interval=0.04)
         return p, out, err
 
-    def test_check_separator_before_each_check(self):
+    def test_compact_checks_announce_criteria_and_retain_failure(self):
         p, out, err = self.make()
         self.assertTrue(p.start("Build", "checks"))
         with p.activity("qualify"):
@@ -68,12 +68,47 @@ class PresenterTests(unittest.TestCase):
         for label, criterion in (("outer check", "outer criterion"),
                                  ("nested check", "nested criterion"),
                                  ("failed check", "failure criterion")):
-            self.assertIn(f"\n\n{separator}\n  Check: {label}\n  Required: {criterion}\n",
+            self.assertIn(f"  Check: {label} | Required: {criterion}\n",
                           transcript)
-        self.assertEqual(transcript.count(separator), 3)
+        self.assertEqual(transcript.count(separator), 0)
         self.assertIn("Observed: failed", transcript)
         self.assertIn("PASS nested check", transcript)
         self.assertIn("FAIL failed check", transcript)
+
+    def test_summary_aggregates_success_and_preserves_failure_fallback(self):
+        for outcome in ("PASS", "FAIL"):
+            with self.subTest(outcome=outcome):
+                p, out, err = self.make(clock=lambda: 0)
+                p.start("Build", "fixture")
+                p.report("Individual artifact: /fixture/one", summary=False)
+                p.report("Collection: /fixture", key="collection")
+                p.warning("authorized exception: source 1", key=("source", "exception"))
+                p.warning("repeated verification: source 1", key=("source", "exception"))
+                p.finish(outcome)
+                body, summary = out.getvalue().split("===== SUMMARY =====")
+                self.assertIn("Individual artifact", body)
+                self.assertEqual("Individual artifact" in summary, outcome == "FAIL")
+                self.assertIn("Collection: /fixture", summary)
+                self.assertEqual(body.count("WARN authorized exception"), 1)
+                self.assertEqual(summary.count("WARN authorized exception"), 1)
+                self.assertNotIn("repeated verification", out.getvalue())
+
+    def test_grouped_recheck_reports_failure_and_keeps_long_token(self):
+        p, out, _ = self.make(clock=lambda: 0)
+        p.start("Build", "fixture")
+        self.assertTrue(p.first_detail("same collection"))
+        self.assertFalse(p.first_detail("same collection"))
+        with p.activity("Repeated verification"):
+            with p.check("record one", "exact digest", detail=False):
+                p.observed("accepted")
+            with self.assertRaises(ValueError):
+                with p.check("record two", "exact digest", detail=False):
+                    p.observed("actual SHA-256 " + "a" * 64)
+                    raise ValueError("digest mismatch")
+        self.assertNotIn("PASS record one", out.getvalue())
+        self.assertIn("FAIL record two", out.getvalue())
+        self.assertIn("a" * 64, out.getvalue())
+        self.assertIn("digest mismatch", out.getvalue())
 
     def test_functional_indentation_and_all_separator_boundaries(self):
         p, out, err = self.make(clock=lambda: 0)
@@ -106,9 +141,8 @@ class PresenterTests(unittest.TestCase):
         for record in ("    Observed: package observation",
                        "    Package artifact: /fixture/package",
                        "    PASS internal helper (00:00:00)",
-                       "      Check: candidate",
-                       "      Observed: candidate observation",
-                       "      PASS candidate (00:00:00)",
+                       "      Check: candidate | Required: exact identity",
+                       "      PASS candidate | Observed: candidate observation",
                        "        additional observation",
                        "  Observed: collection result"):
             self.assertIn(record, lines)

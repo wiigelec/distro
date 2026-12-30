@@ -219,7 +219,16 @@ def resolve_selection(operations: tuple[OperationSelection, ...],
             if op.output is not None:
                 identity += f" {op.output.architecture} r{op.output.revision}"
             reporter.line(f"  Selected: {op.id} — {identity}")
+            groups = {}
             for binding in item.prerequisites:
-                reporter.line(f"    Required {binding.name}; provider {binding.origin}: {binding.reference}"
-                       + (f" ({binding.version})" if binding.version is not None else ""))
+                groups.setdefault((binding.origin, binding.reference), []).append(binding)
+            for (origin, reference), bindings in groups.items():
+                if len(bindings) == 1:
+                    binding = bindings[0]
+                    reporter.line(f"    Required {binding.name}; provider {origin}: {reference}"
+                                  + (f" ({binding.version})" if binding.version is not None else ""))
+                else:
+                    reporter.observed(f"Provider {origin}: {reference}")
+                    reporter.observed("Required: " + ", ".join(
+                        b.name + (f" {b.version}" if b.version is not None else "") for b in bindings))
         return result

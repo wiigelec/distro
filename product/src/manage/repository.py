@@ -78,21 +78,25 @@ def verify_repository(repo: Path, *, presenter=None) -> dict:
     artifacts = _regular_directory(repo / ARTIFACTS)
     records = data["packages"]
     identities: set[tuple] = set()
-    p.line(f"  Required: authoritative index schema, exact artifact identity, size, SHA-256 and verified package metadata; {index}")
-    for ordinal, record in enumerate(records, 1):
-        with p.activity(f"Verify repository record {ordinal}/{len(records)}"):
-            _validate_record(record, repo)
-        ident = record['identity']
-        key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
-        if key in identities:
-            raise PackageError('duplicate published identity')
-        identities.add(key)
-        p.observed(f"{identity_label(ident)}; {artifacts / record['artifact']['filename']}; "+
-                   f"{record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}")
-    canonical_claims(records)
-    if records != sorted(records, key=lambda r: (r['identity']['name'], r['identity']['version'], r['identity']['architecture'], r['identity']['revision'])):
-        raise PackageError("repository records are not canonically ordered")
-    p.observed(f"Verified {len(records)} repository package(s); index {index}")
+    p.line("  Required: authoritative index, exact identity, size, SHA-256 and verified package metadata")
+    detailed = p.is_top_level("Manage", "verify-repo")
+    with p.activity(f"Verify repository records ({len(records)} selected)"):
+        for ordinal, record in enumerate(records, 1):
+            with p.activity(f"Verify repository record {ordinal}/{len(records)}", progress_only=True):
+                _validate_record(record, repo)
+                ident = record['identity']
+                key = (ident['name'], ident['version'], ident['architecture'], ident['revision'])
+                if key in identities:
+                    raise PackageError('duplicate published identity')
+                identities.add(key)
+            if detailed:
+                p.status("PASS", f"{ordinal}/{len(records)} {identity_label(ident)}")
+                p.observed(f"{artifacts / record['artifact']['filename']}; "
+                           f"{record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}")
+        canonical_claims(records)
+        if records != sorted(records, key=lambda r: (r['identity']['name'], r['identity']['version'], r['identity']['architecture'], r['identity']['revision'])):
+            raise PackageError("repository records are not canonically ordered")
+    p.observed(f"Verified {len(records)}/{len(records)} repository package(s); index {index}")
     return data
 
 
@@ -226,8 +230,11 @@ def publish(package: str, repo: Path, exchange: Path, *, presenter=None) -> Path
             ) from failure
         raise failure
     assert result is not None
-    p.report(f"Published: {result} — {identity_label(ident)}; index {index}; "+
-             f"{record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}", key=("publish", target))
+    standalone = p.is_top_level("Manage", "publish")
+    p.report(f"Published: {result} — {identity_label(ident)}",
+             key=("publish", target), summary=standalone)
+    p.report(f"Published artifact integrity: {record['artifact']['size_bytes']} bytes; SHA-256 {record['artifact']['sha256']}",
+             key=("publish-integrity", target), summary=standalone)
     p.remember(f"Repository index: {index}", key=("index", index))
     return result
 

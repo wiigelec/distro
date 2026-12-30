@@ -93,14 +93,29 @@ by supplied input and destination context. Numbered functional headings divide
 the transcript by actual purpose (qualification, source selection,
 construction, verification, publication, installation). Conditional workflows
 may use ordinal-only headings; the order follows executed operations.
-All major, subsection, check and summary rules begin in column one and
-are preceded by one blank line. Indentation follows the displayed functional
-scope (section, package operation, nested component), not the internal
-activity stack. Observations and completion records use the same scope.
+Major, top-level subordinate and summary rules begin in column one and
+are preceded by one blank line. Compact checks announce their criteria and
+report actual observations with their results; nested headings are indented
+without another rule. Indentation follows the displayed functional scope
+(section, package operation, nested component), not the internal activity
+stack. Observations and completion records use the same scope. A short check
+does not emit an extra immediate RUN record or a zero-duration completion.
+Long activities continue to show the active label and elapsed time.
 Subordinate Build/Manage activities share the enclosing timer. A nested
 Manage subprocess emits distinct activity announcements and durable
 results; its parent owns the live timer. Each top-level invocation ends
-with one summary, elapsed time and explicit outcome.
+with one summary, elapsed time and explicit outcome. The summary includes
+material retained outputs and log directories rather than replaying every
+individual successful record. Authorized reduced-assurance exceptions identify
+the affected source/version and appear again in the summary. Detailed successful
+artifact and log locations are emitted at their operation boundaries; consult
+the authoritative metadata and repository indexes for complete inventories.
+Repeated frozen provenance and nested repository verification still execute
+all actual checks; the transcript groups repeated results. A standalone
+`manage verify-repo` retains individual record results. The read-only
+`cross-toolchain --check-host` explicitly excludes acquisition, upstream archive
+verification and construction; NOT RUN denotes later requested work that did
+not execute. There is no new verbosity flag or mandatory transcript file.
 
 The primary terminal shows the active operation and monotonic elapsed time in
 HH:MM:SS. Interactive refresh normally occurs every half second on the same

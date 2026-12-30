@@ -167,12 +167,12 @@ def _executable(command: str, policy: HostPolicy, *, presenter=None) -> Path:
     exe = shutil.which(command, path=HOST_TOOL_PATH)
     if not exe:
         raise HostRequirementsError(f'missing required host command: {command}')
-    p.observed(f"located {exe}")
     try:
         resolved = Path(exe).resolve(strict=True)
     except OSError as exc:
+        p.observed(f"located {exe}; resolution failed")
         raise HostRequirementsError(f'cannot resolve host command: {command}') from exc
-    p.observed(f"resolved {resolved}")
+    p.observed(f"executable {exe}" if Path(exe) == resolved else f"executable {exe} -> {resolved}")
     if not resolved.is_file() or not any(resolved.is_relative_to(Path(prefix))
                                          for prefix in policy.allowed_locations):
         raise HostRequirementsError(f'host command outside sandbox mounts: {command}: {resolved}')
@@ -183,13 +183,14 @@ def _check_tools(policy: HostPolicy, *, presenter=None) -> tuple[tuple[ToolObser
     p = Presenter.silent() if presenter is None else presenter
     observed = []
     locations = ", ".join(policy.allowed_locations)
+    p.subsection("Versioned host tools")
+    p.line(f"  Required executable locations: {locations}")
     for tool in policy.tools:
         floors = f"minimum {tool.minimum}"
         if tool.uutils_minimum is not None:
             floors = f"GNU minimum {tool.minimum}; uutils minimum {tool.uutils_minimum}"
-        with p.check(f"{tool.name} ({tool.command})", f"executable under {locations}; {floors}"):
+        with p.check(f"{tool.name} ({tool.command})", floors):
             exe = _executable(tool.command, policy, **presentation_options(presenter))
-            p.observed(f"executable {exe}")
             output = (_capture([str(exe), '-e', 'printf "%vd\n", $^V']) if tool.name == 'perl'
                       else _capture([str(exe), '--version']))
             banner = output.splitlines()[0] if output else ''
@@ -198,16 +199,20 @@ def _check_tools(policy: HostPolicy, *, presenter=None) -> tuple[tuple[ToolObser
                 raise HostRequirementsError(f'empty version output: {tool.name}')
             minimum = (tool.uutils_minimum if tool.name == 'coreutils' and 'uutils' in banner.lower()
                        else tool.minimum)
-            p.line(f"  Evaluated minimum: {minimum}")
+            if tool.uutils_minimum is not None:
+                p.observed(f"evaluated minimum {minimum}")
             if not _at_least(banner, minimum):
                 raise HostRequirementsError(f'{tool.name} below required {minimum}: {banner}')
             observed.append(ToolObservation(tool.name, exe, banner, minimum))
     commands = []
-    for command in policy.required_commands:
-        with p.check(f"Required command {command}", f"executable under {locations}"):
-            exe = _executable(command, policy, **presentation_options(presenter))
-            p.observed(exe)
-            commands.append((command, exe))
+    p.subsection("Required host commands")
+    p.line(f"  Required commands: {len(policy.required_commands)}; executable under {locations}")
+    with p.activity("Qualify required commands"):
+        for command in policy.required_commands:
+            with p.check(f"Required command {command}", f"executable under {locations}", grouped=True):
+                exe = _executable(command, policy, **presentation_options(presenter))
+                commands.append((command, exe))
+        p.observed(f"{len(commands)}/{len(policy.required_commands)} required commands available")
     return tuple(observed), tuple(commands)
 
 
@@ -299,6 +304,8 @@ def qualify_host(*, presenter=None) -> HostQualification:
         if uid == 0:
             raise HostRequirementsError('host construction must run unprivileged')
     tools, commands = _check_tools(policy, **options)
+    p.subsection("Shell and tool compatibility")
     _check_shell_tools(policy, **options)
+    p.subsection("Native compiler verification")
     triplet = _check_native_compilers(policy, **options)
     return HostQualification(system, machine, kernel, triplet, tools, commands)

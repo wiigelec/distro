@@ -106,7 +106,7 @@ def fetch_verified(source: Source, version: str, destination: Path, checksum: st
             if digest != checksum.lower():
                 raise SelectionError('source SHA-256 mismatch')
             temporary.replace(destination)
-            p.report(f"newly verified archive {destination.absolute()}; {size} bytes; SHA-256 {digest}")
+            p.report(f"newly verified archive {destination.absolute()}; {size} bytes; SHA-256 {digest}", summary=False)
             return destination
         finally:
             temporary.unlink(missing_ok=True)

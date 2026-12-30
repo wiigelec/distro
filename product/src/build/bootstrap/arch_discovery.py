@@ -4,6 +4,7 @@ from __future__ import annotations
 from presentation import Presenter
 
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from types import MappingProxyType
 import re
@@ -80,8 +81,8 @@ def qualify_discovery_tools(*, presenter=None) -> None:
                                            timeout=10, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
                                            stdin=subprocess.DEVNULL)
                 if p.enabled:
-                    banner = completed.stdout.decode("utf-8", errors="replace").splitlines()
-                    p.observed(banner[0] if banner else "successful --version; no stdout banner")
+                    banner = next((line.strip() for line in completed.stdout.decode("utf-8", errors="replace").splitlines() if line.strip()), None)
+                    p.observed(banner or "successful --version; no stdout banner")
             except (OSError, subprocess.SubprocessError) as exc:
                 raise SelectionError("unable to qualify dynamic Bootstrap host tool: " + command) from exc
 
@@ -111,15 +112,20 @@ class ReleaseObservation:
     upstream_version: str
 
 
-def resolve_release(policy: DiscoveryPolicy, inventory: Mapping[str, InstalledPackage], *, presenter=None) -> ReleaseObservation:
+def resolve_release(policy: DiscoveryPolicy, inventory: Mapping[str, InstalledPackage], *, presenter=None, within_check=False) -> ReleaseObservation:
     p = Presenter.silent() if presenter is None else presenter
-    with p.check(f"Installed counterpart {policy.host_package}", "one configured release correspondence"):
-        for rule in policy.normalization:
-            p.line(f"  Correspondence: {rule.pattern} -> {rule.release}")
+    check = nullcontext() if within_check else p.check(
+        f"Installed counterpart {policy.host_package}", f"exactly one of {len(policy.normalization)} configured release correspondences")
+    with check:
         installed = inventory.get(policy.host_package)
         if installed is None or installed.name != policy.host_package:
             raise SelectionError(f"missing required installed counterpart: {policy.host_package}")
         p.observed(f"{installed.name} {installed.full_version}; pkgver {installed.pkgver}")
-        release = policy.normalize(installed.pkgver)
-        p.observed(f"upstream release {release}")
+        try:
+            release = policy.normalize(installed.pkgver)
+        except SelectionError:
+            for rule in policy.normalization:
+                p.line(f"  Correspondence: {rule.pattern} -> {rule.release}")
+            raise
+        p.observed(f"upstream release {release}; one of {len(policy.normalization)} configured correspondences matched")
         return ReleaseObservation(installed, release)

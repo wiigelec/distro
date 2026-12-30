@@ -8,6 +8,7 @@ import shutil
 import sys
 import threading
 import time
+import textwrap
 
 
 _SEPARATOR = "#" * 69
@@ -30,6 +31,7 @@ class _Activity:
     label: str
     started: float
     indent: str
+    observations: list[str] | None = None
 
 
 class Presenter:
@@ -58,6 +60,9 @@ class Presenter:
         self._section_total = None
         self._facts = []
         self._fact_positions = {}
+        self._summary_keys = set()
+        self._warnings = {}
+        self._expanded = set()
         self._bad = set()
         self.failure = None
         self._width = 0
@@ -130,6 +135,7 @@ class Presenter:
         if self.enabled:
             with self._lock:
                 try:
+                    self._flush_observations()
                     value = str(value)
                     stripped = value.strip()
                     if stripped in (_SEPARATOR, _SUBSEPARATOR):
@@ -144,21 +150,50 @@ class Presenter:
                 except Exception as exc:
                     self._record_failure(self.output, exc)
 
-    def remember(self, fact, *, key=None):
+    def remember(self, fact, *, key=None, summary=True):
         """Retain a domain fact for the summary and terminal-failure fallback."""
         if self.enabled:
             with self._lock:
                 identity = fact if key is None else key
+                if summary:
+                    self._summary_keys.add(identity)
+                else:
+                    self._summary_keys.discard(identity)
                 if identity in self._fact_positions:
                     self._facts[self._fact_positions[identity]] = fact
                 else:
                     self._fact_positions[identity] = len(self._facts)
                     self._facts.append(fact)
 
-    def report(self, fact, *, key=None):
+    def report(self, fact, *, key=None, summary=True):
         """Emit and retain an established operator-relevant domain fact."""
-        self.remember(fact, key=key)
+        self.remember(fact, key=key, summary=summary)
         self.line(f"  {fact}")
+
+    def warning(self, label, *, key):
+        """A domain-identified warning, once live and once in the summary."""
+        if self.enabled:
+            with self._lock:
+                if key not in self._warnings:
+                    self._warnings[key] = label
+                    self.status("WARN", label)
+
+    def first_detail(self, key):
+        """Choose whether to repeat an already displayed collection of facts."""
+        if not self.enabled:
+            return False
+        with self._lock:
+            first = key not in self._expanded
+            self._expanded.add(key)
+            return first
+
+    @property
+    def in_subordinate(self):
+        return self.nested or bool(self._section_depth)
+
+    def is_top_level(self, component, operation):
+        return (not self.nested and not self._section_depth
+                and self._heading == f"DISTRO {component.upper()}: {operation}")
 
     @contextmanager
     def subordinate(self, owner, title=None):
@@ -180,10 +215,11 @@ class Presenter:
             prefix = "" if self.nested else "DISTRO "
             self._heading = f"{prefix}{component.upper()}: {operation}"
             self._line(f"{self._heading} — START")
-            self._line("")
-            self._line("===== CONTEXT =====")
-            for label, value in context:
-                if value is not None:
+            supplied = [(label, value) for label, value in context if value is not None]
+            if supplied:
+                self._line("")
+                self._line("===== CONTEXT =====")
+                for label, value in supplied:
                     self._line(f"{label}: {value}")
             if self.failure:
                 self._diagnose(f"{self._heading} — FAIL: terminal presentation failed "
@@ -194,7 +230,7 @@ class Presenter:
         ordinal = f"{index:02d}" if total is None else f"{index:02d}/{total:02d}"
         with self._lock:
             if self._section_depth or self.nested:
-                self.subsection(f"[{ordinal}] {title}")
+                self.line(f"[{ordinal}] {title}")
                 return
             self._section_index, self._section_total = index, total
             self._rule(_SEPARATOR)
@@ -202,29 +238,70 @@ class Presenter:
 
     def subsection(self, owner, title=None):
         with self._lock:
-            self._rule(_SUBSEPARATOR)
+            if self._section_depth == 0 and not self.nested:
+                self._rule(_SUBSEPARATOR)
+            elif not self._last_blank:
+                self._line("")
             self._line(self._indent() + (str(owner) if title is None else f"{owner}: {title}"))
 
     def status(self, status, label, *, seconds=None):
         suffix = "" if seconds is None else f" ({elapsed(seconds)})"
         self.line(f"  {status} {label}{suffix}")
 
+    def _flush_observations(self):
+        if self._activities and self._activities[-1].observations:
+            parent = self._activities[-1]
+            self._detail("Observed: ", "; ".join(parent.observations), indent=parent.indent)
+            parent.observations.clear()
+
+    def _detail(self, prefix, value, *, indent=None):
+        """Wrap between words only; paths and digests remain copyable."""
+        indent = self._indent() if indent is None else indent
+        try:
+            value = _plain(value)
+            width = 100
+            if self._interactive:
+                try:
+                    columns = os.get_terminal_size(self.output.fileno()).columns
+                except (AttributeError, OSError, ValueError):
+                    columns = 0
+                if columns > 0:
+                    width = max(40, min(width, columns - 1))
+            for line in textwrap.wrap(value, width=width, initial_indent=indent + _plain(prefix),
+                                      subsequent_indent=indent + "  ",
+                                      break_long_words=False, break_on_hyphens=False,
+                                      replace_whitespace=False, drop_whitespace=True) or [indent + prefix]:
+                self._line(line)
+        except Exception as exc:
+            self._record_failure(self.output, exc)
+
     @contextmanager
-    def check(self, label, required):
-        """Report an existing check, without interpreting its result as authority."""
-        with self._lock:
-            self._rule(_SUBSEPARATOR)
-            self.line(f"  Check: {label}")
-            self.line(f"  Required: {required}")
-        with self.activity(label):
+    def check(self, label, required, *, detail=True, grouped=False):
+        """Announce criteria before evaluation; group observations at completion."""
+        if self.enabled and detail and not grouped:
+            with self._lock:
+                self._flush_observations()
+                self._detail(f"Check: {label} | Required: ", required)
+        with self.activity(label, announced=True, check=True, progress_only=not detail):
             try:
                 yield
-            except Exception as exc:
-                self.line(f"  Observed: failed — {exc}")
+            except (Exception, KeyboardInterrupt) as exc:
+                if (not detail or grouped) and self.enabled:
+                    with self._lock:
+                        self._detail(f"Check: {label} | Required: ", required)
+                self.observed(f"failed — {exc}")
                 raise
 
     def observed(self, value):
-        self.line(f"  Observed: {value}")
+        if self.enabled:
+            with self._lock:
+                try:
+                    if self._activities and self._activities[-1].observations is not None:
+                        self._activities[-1].observations.append(str(value))
+                    else:
+                        self._detail("Observed: ", value)
+                except Exception as exc:
+                    self._record_failure(self.output, exc)
 
     def _refresh(self):
         if not self._activities or self.failure:
@@ -278,7 +355,7 @@ class Presenter:
                     self._record_failure(self.output, exc)
 
     @contextmanager
-    def activity(self, label, *, redraw=True):
+    def activity(self, label, *, redraw=True, announced=False, check=False, progress_only=False):
         """Time actual work, not child output. One worker for the active stack.
 
         Display indentation follows functional scope, not activity nesting.
@@ -289,13 +366,17 @@ class Presenter:
             yield
             return
         with self._lock:
-            activity = _Activity(label, self.clock(), self._indent())
+            self._flush_observations()
+            activity = _Activity(label, self.clock(), self._indent(), [] if check else None)
             self._activities.append(activity)
             owner = len(self._activities) == 1
             if self.nested:
-                self._line(activity.indent + "Activity: " + label)
-            else:
+                if not announced and not progress_only:
+                    self._line(activity.indent + "Activity: " + label)
+            elif self._interactive or not (announced or progress_only):
                 self._refresh_safely()
+            elif self._last_refresh is None:
+                self._last_refresh = activity.started
             if owner and not self.failure and not self.nested:
                 try:
                     self._stop.clear()
@@ -318,8 +399,14 @@ class Presenter:
                     self._thread = None
             with self._lock:
                 self._activities.pop()
-                self._line(activity.indent + f"{outcome} {label} "
-                           f"({elapsed(self.clock() - activity.started)})")
+                seconds = self.clock() - activity.started
+                if not progress_only or outcome != "PASS":
+                    duration = f" ({elapsed(seconds)})" if not check or seconds >= 1 else ""
+                    if activity.observations:
+                        self._detail(f"{outcome} {label}{duration} | Observed: ",
+                                     "; ".join(activity.observations), indent=activity.indent)
+                    else:
+                        self._line(activity.indent + f"{outcome} {label}{duration}")
                 if self._activities and self._interactive:
                     self._refresh_safely()
 
@@ -337,21 +424,31 @@ class Presenter:
             if not self.nested:
                 self._rule(_SEPARATOR)
                 self._line("===== SUMMARY =====")
-            self._line(f"Operational outcome: {outcome}")
-            self._line(f"Elapsed: {duration}")
-            facts = tuple(facts) + tuple(self._facts)
+            if not self.nested:
+                self._line(f"Elapsed: {duration}")
+            supplied = tuple(facts)
+            # Full retained facts remain available on domain/terminal failure;
+            # normal summaries include only caller-selected material results.
+            summary_facts = tuple(self._facts[position] for key, position in self._fact_positions.items()
+                                  if key in self._summary_keys)
+            facts = supplied + (tuple(self._facts) if outcome != "PASS" else summary_facts)
+            warnings = tuple(f"WARN {value}" for value in self._warnings.values())
+            facts = warnings + facts
             if outcome == "FAIL" and self._section_total is not None and self._section_index < self._section_total:
                 facts += (f"NOT RUN: {self._section_total - self._section_index} later functional section(s)",)
             for fact in facts:
                 self._line(fact)
             if self.failure is None:
-                self._line(f"Outcome: {outcome}")
-                self._line(f"{self._heading} — {outcome}")
+                if self.nested:
+                    self._line(f"{self._heading} — {outcome} ({duration})")
+                else:
+                    self._line(f"Outcome: {outcome}")
+                    self._line(f"{self._heading} — {outcome}")
             if self.failure is not None:
                 self._diagnose(f"{self._heading} — FAIL: terminal presentation failed: "
                                f"{self.failure}; operational outcome: {outcome}; "
                                f"elapsed: {duration}")
-                for fact in facts:
+                for fact in dict.fromkeys((*supplied, *self._facts, *warnings, *facts)):
                     self._diagnose(fact)
                 return 1
             return 0 if outcome == "PASS" else 1

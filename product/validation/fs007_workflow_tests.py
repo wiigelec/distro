@@ -102,6 +102,27 @@ class ManageWorkflowTests(unittest.TestCase):
                          (('sample','1','x86_64',1),))
         self.assertEqual((self.root/'usr/bin/sample').read_bytes(),b'fixture-payload')
 
+    def test_nested_repository_aggregate_preserves_all_record_checks(self):
+        self.invoke(['create','--package','sample','--build',str(self.exchange)])
+        self.invoke(['publish','--package','sample','--build',str(self.exchange),'--repo',str(self.repo)])
+        p, out, err = context()
+        p.start("Build", "collection")
+        with patch.object(repository, "_validate_record", wraps=repository._validate_record) as gate:
+            repository.verify_repository(self.repo, presenter=p)
+            repository.verify_repository(self.repo, presenter=p)
+            self.assertEqual(gate.call_count, 2)
+        self.assertNotIn("PASS Verify repository record 1/1", out.getvalue())
+        self.assertEqual(out.getvalue().count("Verified 1/1 repository package(s)"), 2)
+        with patch.object(repository, "_validate_record", side_effect=package.PackageError("fixture bad digest")) as gate:
+            with self.assertRaisesRegex(package.PackageError, "fixture bad digest"):
+                repository.verify_repository(self.repo, presenter=p)
+            gate.assert_called_once()
+        self.assertIn("FAIL Verify repository record 1/1", out.getvalue())
+        self.assertEqual(out.getvalue().count("Verified 1/1 repository package(s)"), 2)
+        standalone, _ = self.invoke(['verify-repo','--repo',str(self.repo)])
+        self.assertIn("PASS 1/1 sample", standalone)
+        self.assertIn(str(self.published), " ".join(standalone.split()))
+
     def test_create_failure_does_not_claim_creation_or_later_section(self):
         out,err = self.invoke(['create','--package','wrong','--build',str(self.exchange)],1)
         sections(self,out,['INPUT AND SELECTION VERIFICATION'])

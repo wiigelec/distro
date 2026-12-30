@@ -467,7 +467,7 @@ class VerifiedSource:
     lookup_evidence: tuple = ()
 
 
-def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, destination: Path, *, key_material: bytes | None = None, presenter=None) -> VerifiedSource:
+def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, destination: Path, *, key_material: bytes | None = None, presenter=None, source_ref=None) -> VerifiedSource:
     """Acquire once in private staging; publish only after configured evidence succeeds."""
     p = Presenter.silent() if presenter is None else presenter
     with p.check("Upstream archive verification", f"{policy.method}; configured evidence and exact release identity"):
@@ -551,7 +551,9 @@ def verify_upstream(archive_url: str, version: str, policy: VerificationPolicy, 
                 p.observed(f"authorized primary {signature.primary}; signer {signature.signer}; "
                            f"digest {signature.digest}; certificate SHA-256 {signature.key_sha256}")
                 for exception in signature.exceptions:
-                    p.status("WARN", f"authorized reduced assurance: {exception}")
+                    subject = f"{source_ref} {version}" if source_ref else archive_url
+                    p.warning(f"authorized reduced assurance: {exception} — {subject}",
+                              key=("reduced-assurance", subject, exception))
             elif expected != (sha512 if policy.method == 'sha512-list' else sha256):
                 raise SelectionError('upstream checksum mismatch')
             result = VerifiedSource(version, archive_url, archive_final, size, sha256, evidence_url, evidence_final, evidence_digest, policy.method, expected, signature, lookup)

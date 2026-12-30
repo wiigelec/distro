@@ -94,9 +94,11 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
         ("certificates", "Certificate store"),
         ("source_catalog", "Source catalog"), ("operations", "Operations"),
     )
-    if not p.start("Build", operation, ((label, value.absolute() if isinstance(value, Path) else value)
-                                        for key, label in labels
-                                        for value in (getattr(args, key, None),))):
+    context = [(label, value.absolute() if isinstance(value, Path) else value)
+               for key, label in labels for value in (getattr(args, key, None),)]
+    if args.operation == "cross-toolchain" and args.check_host:
+        context.append(("Mode", "Read-only host qualification and Bootstrap preflight"))
+    if not p.start("Build", operation, context):
         return 1
     facts = []
     pending_preflight = []
@@ -105,8 +107,7 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
     try:
         if args.operation == "cross-toolchain" and args.check_host:
             pending_preflight.extend(("Bootstrap discovery preflight", "Isolation preflight"))
-            facts.extend(("NOT RUN: source acquisition and upstream archive verification",
-                          "NOT RUN: construction"))
+            facts.append("Scope: read-only host check; acquisition, upstream archive verification and construction excluded")
             p.section(1, "HOST QUALIFICATION", total=3)
             with p.activity("Host qualification"):
                 with p.check("Execution platform", "Linux"):

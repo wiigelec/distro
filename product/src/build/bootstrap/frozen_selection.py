@@ -205,7 +205,7 @@ def restore_bootstrap_selection(record: object, repository: Path, revision: str,
         _digest(record['sha256'])
         payload = _fields(record['payload'], ('revision', 'frozen_at', 'configuration_sha256', 'catalog', 'upstream', 'local'))
         actual_digest = selection_sha256(payload)
-        p.observed(f"selection SHA-256 {actual_digest}; declared {record['sha256']}")
+        p.observed(f"selection SHA-256 {actual_digest}" if actual_digest == record["sha256"] else f"actual SHA-256 {actual_digest}; declared {record['sha256']}")
         if actual_digest != record['sha256']:
             raise SelectionError('frozen Bootstrap selection digest mismatch')
         p.observed(f"recorded revision {payload['revision']}")
@@ -228,6 +228,7 @@ def restore_bootstrap_selection(record: object, repository: Path, revision: str,
         if not isinstance(payload['local'], dict) or set(payload['local']) != local_names:
             raise SelectionError('incomplete frozen local provenance')
         observations = {}
+        detail = p.first_detail(("frozen-selection", actual_digest))
         for ref in sorted(refs):
             if ref in catalog.sources:
                 pin = catalog.sources[ref]
@@ -235,7 +236,7 @@ def restore_bootstrap_selection(record: object, repository: Path, revision: str,
             else:
                 pin = catalog.supplements[ref]
                 source = configuration.manifests[pin.package].supplements[pin.name]
-            with p.check(f"Frozen source {ref} {pin.version}", "recorded correspondence, exact pin and configured verification provenance"):
+            with p.check(f"Frozen source {ref} {pin.version}", "recorded correspondence, exact pin and configured verification provenance", detail=detail):
                 raw = payload['upstream'][ref]
                 _upstream(ref, pin, source, raw, frozen_at, observations)
                 proof = raw['verification']
@@ -243,9 +244,11 @@ def restore_bootstrap_selection(record: object, repository: Path, revision: str,
                 p.observed(f"recorded {installed['name']} {installed['full_version']}; {proof['method']}; SHA-256 {pin.checksum}")
                 if proof['signature'] is not None:
                     for exception in proof['signature']['exceptions']:
-                        p.status("WARN", f"recorded authorized reduced assurance: {exception}")
+                        subject = f"{ref} {pin.version}"
+                        p.warning(f"recorded authorized reduced assurance: {exception} — {subject}",
+                                  key=("reduced-assurance", subject, exception))
         for ref in sorted(local_names):
-            with p.check(f"Frozen local source {ref}", "exact committed version and path digests"):
+            with p.check(f"Frozen local source {ref}", "exact committed version and path digests", detail=detail):
                 raw = _fields(payload['local'][ref], ('version', 'revision', 'paths'))
                 expected = verify_local_source(configuration.manifests[ref].source, repository, revision)
                 if (raw['version'] != catalog.sources[ref].version or raw['revision'] != revision
@@ -254,4 +257,5 @@ def restore_bootstrap_selection(record: object, repository: Path, revision: str,
                 p.observed(f"{raw['version']}; revision {revision}; {len(expected)} verified paths")
                 for path, digest in sorted(expected.items()):
                     p.observed(f"{path}; SHA-256 {digest}")
+        p.observed(f"Validated {len(refs)} upstream and {len(local_names)} local provenance records")
         return FrozenBootstrapSelection(configuration, catalog, operations, record['sha256'])

@@ -204,6 +204,7 @@ def publish_cross_chroot(
             final_archive.unlink(missing_ok=True)
             p.report(f"Unpublished handoff: final archive and metadata removed from {artifacts}")
             raise
-    p.report(f"Published handoff: {final_archive}; {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
+    p.report(f"Published handoff: {final_archive}")
+    p.report(f"Handoff integrity: {metadata['artifact']['size_bytes']} bytes; SHA-256 {metadata['artifact']['sha256']}")
     p.report(f"Completion metadata: {final_metadata}")
     return final_archive
