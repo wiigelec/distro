@@ -159,6 +159,8 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
         p.observed(f"{len(configuration.configuration_sha256)} committed configuration paths")
     inventory = read_installed_inventory(**options)
     p.subsection("Installed-to-upstream source correspondence")
+    p.line("Required: enabled discovery and verification; exactly one correspondence; archive URLs (not acquired)")
+    upstream_count = local_count = operation_count = 0
     for name, supplements in _required_sources(configuration.requirements, configuration.manifests).items():
         manifest = configuration.manifests[name]
         if manifest.source.kind == 'local':
@@ -167,10 +169,11 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
                 p.observed(f"Distro-owned version {configuration.local_versions[name]}; {len(evidence)} verified paths")
                 for path, digest in sorted(evidence.items()):
                     p.observed(f"{path}; SHA-256 {digest}")
+            local_count += 1
             continue
         entries = [(name, manifest.source)] + [(name + '.' + s, manifest.supplements[s]) for s in sorted(supplements)]
         for ref, source in entries:
-            with p.check(f"Source policy {ref}", "enabled configured discovery, correspondence and verification"):
+            with p.check(f"Source policy {ref}", "enabled configured discovery, correspondence and verification", grouped=True):
                 policy = source.discovery
                 if policy is None or policy.verification is None or policy.verification.authorization_pending:
                     raise SelectionError('missing enabled source discovery for ' + name)
@@ -178,13 +181,20 @@ def preflight_bootstrap(host_tools: frozenset[str], *, presenter=None) -> None:
                 observation = resolve_release(policy, inventory, **options, **({"within_check": True} if presenter is not None else {}))
                 url = source.archive_url(observation.upstream_version)
                 p.observed(f"resolved archive URL {url} (not acquired)")
+                p.compact_observations(f"{observation.installed.name} {observation.installed.full_version} -> upstream release {observation.upstream_version}", policy.verification.method, url)
+            upstream_count += 1
     p.subsection("Selected operation host capabilities")
+    p.line("Required: all declared capabilities for selected operations")
     for stage in ('1A', '1B'):
         for op in configuration.templates[stage]:
             required = set(configuration.manifests[op.source].host_tools)
-            with p.check(f"Host capabilities for {op.id}", ", ".join(sorted(required)) or "(none)"):
+            with p.check(f"Host capabilities for {op.id}", ", ".join(sorted(required)) or "(none)", detail=False):
                 missing = required - host_tools
                 p.observed("all required capabilities present" if not missing else
                            "missing: " + ", ".join(sorted(missing)))
                 if required - host_tools:
                     raise SelectionError('missing Bootstrap host capabilities: ' + ', '.join(sorted(required-host_tools)))
+            operation_count += 1
+    p.report(f'Operation capabilities: {operation_count}/{operation_count} PASS')
+    p.remember(f'Upstream source policies: {upstream_count}/{upstream_count} PASS')
+    p.remember(f'Local sources: {local_count}/{local_count} PASS')

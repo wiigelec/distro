@@ -82,6 +82,8 @@ def qualify_discovery_tools(*, presenter=None) -> None:
                                            stdin=subprocess.DEVNULL)
                 if p.enabled:
                     banner = next((line.strip() for line in completed.stdout.decode("utf-8", errors="replace").splitlines() if line.strip()), None)
+                    if command == "pacman":
+                        banner = next((line.strip() for line in completed.stdout.decode("utf-8", errors="replace").splitlines() if "Pacman v" in line), banner)
                     p.observed(banner or "successful --version; no stdout banner")
             except (OSError, subprocess.SubprocessError) as exc:
                 raise SelectionError("unable to qualify dynamic Bootstrap host tool: " + command) from exc

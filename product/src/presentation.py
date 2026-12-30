@@ -276,21 +276,30 @@ class Presenter:
             self._record_failure(self.output, exc)
 
     @contextmanager
-    def check(self, label, required, *, detail=True, grouped=False):
+    def check(self, label, required, *, detail=True, grouped=False, compact=False):
         """Announce criteria before evaluation; group observations at completion."""
-        if self.enabled and detail and not grouped:
+        if self.enabled and detail and not grouped and not compact:
             with self._lock:
                 self._flush_observations()
                 self._detail(f"Check: {label} | Required: ", required)
         with self.activity(label, announced=True, check=True, progress_only=not detail):
             try:
                 yield
+                if compact and detail:
+                    self.observed(f"Required: {required}")
             except (Exception, KeyboardInterrupt) as exc:
-                if (not detail or grouped) and self.enabled:
+                if (not detail or grouped or compact) and self.enabled:
                     with self._lock:
                         self._detail(f"Check: {label} | Required: ", required)
                 self.observed(f"failed — {exc}")
                 raise
+
+    def compact_observations(self, *values):
+        """Replace successful check display, never domain evidence."""
+        if self.enabled:
+            with self._lock:
+                if self._activities and self._activities[-1].observations is not None:
+                    self._activities[-1].observations[:] = [str(v) for v in values]
 
     def observed(self, value):
         if self.enabled:
@@ -355,7 +364,7 @@ class Presenter:
                     self._record_failure(self.output, exc)
 
     @contextmanager
-    def activity(self, label, *, redraw=True, announced=False, check=False, progress_only=False):
+    def activity(self, label, *, redraw=True, announced=False, check=False, progress_only=False, omit_zero=False):
         """Time actual work, not child output. One worker for the active stack.
 
         Display indentation follows functional scope, not activity nesting.
@@ -401,7 +410,7 @@ class Presenter:
                 self._activities.pop()
                 seconds = self.clock() - activity.started
                 if not progress_only or outcome != "PASS":
-                    duration = f" ({elapsed(seconds)})" if not check or seconds >= 1 else ""
+                    duration = f" ({elapsed(seconds)})" if seconds >= 1 or not (check or omit_zero) else ""
                     if activity.observations:
                         self._detail(f"{outcome} {label}{duration} | Observed: ",
                                      "; ".join(activity.observations), indent=activity.indent)

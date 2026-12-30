@@ -189,7 +189,7 @@ def _check_tools(policy: HostPolicy, *, presenter=None) -> tuple[tuple[ToolObser
         floors = f"minimum {tool.minimum}"
         if tool.uutils_minimum is not None:
             floors = f"GNU minimum {tool.minimum}; uutils minimum {tool.uutils_minimum}"
-        with p.check(f"{tool.name} ({tool.command})", floors):
+        with p.check(f"{tool.name} ({tool.command})", floors, compact=True):
             exe = _executable(tool.command, policy, **presentation_options(presenter))
             output = (_capture([str(exe), '-e', 'printf "%vd\n", $^V']) if tool.name == 'perl'
                       else _capture([str(exe), '--version']))
@@ -204,10 +204,14 @@ def _check_tools(policy: HostPolicy, *, presenter=None) -> tuple[tuple[ToolObser
             if not _at_least(banner, minimum):
                 raise HostRequirementsError(f'{tool.name} below required {minimum}: {banner}')
             observed.append(ToolObservation(tool.name, exe, banner, minimum))
+            version = re.search(r"(?<![A-Za-z0-9])([0-9]+(?:\.[0-9]+)+[a-z]?)(?![A-Za-z0-9])", banner, re.I).group(1)
+            family = ("uutils" if "uutils" in banner.lower() else "GNU") if tool.uutils_minimum else ""
+            p.compact_observations(f"{version} {family}".strip(), f"{exe}",
+                                   *([f"evaluated minimum {minimum}"] if tool.uutils_minimum else []))
     commands = []
     p.subsection("Required host commands")
     p.line(f"  Required commands: {len(policy.required_commands)}; executable under {locations}")
-    with p.activity("Qualify required commands"):
+    with p.activity("Qualify required commands", omit_zero=True):
         for command in policy.required_commands:
             with p.check(f"Required command {command}", f"executable under {locations}", grouped=True):
                 exe = _executable(command, policy, **presentation_options(presenter))
@@ -308,4 +312,7 @@ def qualify_host(*, presenter=None) -> HostQualification:
     _check_shell_tools(policy, **options)
     p.subsection("Native compiler verification")
     triplet = _check_native_compilers(policy, **options)
+    p.remember(f"Versioned tools: {len(tools)}/{len(policy.tools)} PASS")
+    p.remember(f"Required commands: {len(commands)}/{len(policy.required_commands)} PASS")
+    p.remember("Native compiler probes: 2/2 PASS")
     return HostQualification(system, machine, kernel, triplet, tools, commands)

@@ -109,20 +109,23 @@ def main(argv: list[str] | None = None, *, presenter: Presenter | None = None) -
             pending_preflight.extend(("Bootstrap discovery preflight", "Isolation preflight"))
             facts.append("Scope: read-only host check; acquisition, upstream archive verification and construction excluded")
             p.section(1, "HOST QUALIFICATION", total=3)
-            with p.activity("Host qualification"):
+            with p.activity("Host qualification", omit_zero=True):
                 with p.check("Execution platform", "Linux"):
                     p.observed(sys.platform)
                     if sys.platform != "linux":
                         raise RuntimeError("Cross-toolchain construction requires a Linux host")
                 qualified = qualify_host(**options)
+            p.remember("Host qualification: PASS")
             pending_preflight.pop(0)
             p.section(2, "BOOTSTRAP PREFLIGHT", total=3)
-            with p.activity("Read-only discovery preflight"):
+            with p.activity("Read-only discovery preflight", omit_zero=True):
                 preflight_bootstrap(qualified.capabilities, **options)
+            p.remember("Bootstrap preflight: PASS")
             pending_preflight.pop(0)
             p.section(3, "ISOLATION VERIFICATION", total=3)
-            with p.activity("Isolation preflight"):
+            with p.activity("Isolation preflight", omit_zero=True):
                 probe_bubblewrap(qualified, **options)
+            p.remember("Isolation verification: PASS")
         else:
             with p.activity(operation):
                 if args.operation == "package":

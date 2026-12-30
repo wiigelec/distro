@@ -75,6 +75,25 @@ class PresenterTests(unittest.TestCase):
         self.assertIn("PASS nested check", transcript)
         self.assertIn("FAIL failed check", transcript)
 
+    def test_opt_in_compact_check_and_failure(self):
+        p, out, _ = self.make(clock=lambda: 0)
+        p.start("Build", "compact")
+        with p.check("quick", "minimum 1.0", compact=True):
+            p.observed("long banner 2.0")
+            p.compact_observations("2.0")
+        with self.assertRaises(RuntimeError):
+            with p.check("bad", "minimum 1.0", compact=True):
+                p.observed("full bad banner")
+                raise RuntimeError("below minimum")
+        with p.activity("short", omit_zero=True):
+            pass
+        text = out.getvalue()
+        self.assertIn("PASS quick | Observed: 2.0; Required: minimum 1.0", text)
+        self.assertNotIn("Check: quick", text)
+        self.assertIn("Check: bad | Required: minimum 1.0", text)
+        self.assertIn("full bad banner", text)
+        self.assertIn("PASS short\n", text)
+
     def test_summary_aggregates_success_and_preserves_failure_fallback(self):
         for outcome in ("PASS", "FAIL"):
             with self.subTest(outcome=outcome):

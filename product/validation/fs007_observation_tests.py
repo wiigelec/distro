@@ -48,7 +48,7 @@ class HostTests(unittest.TestCase):
 
     def test_discovery_version_banner_skips_blank_lines(self):
         def version(args, **kwargs):
-            banner = b"\n  \nPacman v7.0.0\n" if args[0].endswith("/pacman") else b"\n"
+            banner = b"\n  \n .--.\nPacman v7.0.0\n" if args[0].endswith("/pacman") else b"\n"
             return subprocess.CompletedProcess(args, 0, stdout=banner, stderr=b"")
         with patch.object(Path, "is_file", return_value=True), \
                 patch.object(arch.os, "access", return_value=True), \
@@ -56,6 +56,7 @@ class HostTests(unittest.TestCase):
             arch.qualify_discovery_tools(presenter=self.p)
             self.assertEqual(probe.call_count, 3)
         self.assertIn("Pacman v7.0.0", self.out.getvalue())
+        self.assertNotIn(".--.", self.out.getvalue())
         self.assertIn("no stdout banner", self.out.getvalue())
         self.assertNotIn("Observed: \n", self.out.getvalue())
 
@@ -95,7 +96,7 @@ class HostTests(unittest.TestCase):
             self.assertEqual(len(qualified.tools), len(self.policy.tools))
             self.assertEqual(len(calls), len(self.policy.tools) + 1 + 1 + 4)
             text = self.out.getvalue()
-            for value in ("effective UID 1234", "kernel 99.1.0", "sort (uutils) 99.1.0",
+            for value in ("effective UID 1234", "kernel 99.1.0", "99.1.0 uutils",
                           "uutils minimum", str(sh), str(awk_link), str(yacc),
                           "x86_64-fixture-linux", "host-c-ok", "host-cxx-ok"):
                 self.assertIn(value, text)
@@ -179,7 +180,7 @@ class HostTests(unittest.TestCase):
     def test_terminal_failure_keeps_actual_policy_checks(self):
         class Broken(io.StringIO):
             def write(self, value):
-                if "fixture 99.1.0" in value:
+                if "99.1.0" in value:
                     raise BrokenPipeError("fixture sink failure")
                 return super().write(value)
         p = Presenter(output=Broken(), diagnostic=self.err)
