@@ -643,16 +643,6 @@
       ]
     },
     {
-      "requirement": "FS-007-NR-016",
-      "tasks": [
-        "fs007-presentation",
-        "fs007-observation",
-        "fs007-construction-log",
-        "fs007-workflow",
-        "fs007-qualified-host-evidence"
-      ]
-    },
-    {
       "requirement": "FS-007-NR-017",
       "tasks": [
         "product-mechanical-coverage"

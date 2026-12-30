@@ -19,11 +19,66 @@ At the selected revision:
 
 Use one small component-neutral presentation helper at the shared source level (proposed leaf module `product/src/presentation.py`, not a new source directory or component). DP-007 authorizes shared presentation behavior; do not add a primary component, sibling execution engine, product root role or dependency on GVE. Build and Manage retain domain-specific announcements and facts in their owning modules, with no Manage dependency on Build internals. Pass a presentation context explicitly to instrumented operations, including nested public component calls; use a silent/default presentation context for existing non-CLI callers rather than a global mutable observer. This suppresses human transcript emission only; it does not disable or make optional the required construction log, its lifecycle, or its failure gates. The common construction operation owns enforcement independently of the presenter, including when invoked programmatically, with no presenter, or after terminal output becomes unavailable. The actual interface signatures and helper internals are ordinary Build decisions. Keep the CLI lifecycle owner responsible for closing the transcript. No package-specific presentation dispatch, general event bus, task schema, new configuration language or terminal dashboard.
 
+## Operator transcript review reconciliation (issue #29)
+
+The operator reviewed the candidate at `98307ccec990ff505df628571d88acfb6e8e2e6a` using four actual redirected/durable transcripts. These observations supplement the original baseline above; they do not revise accepted operational semantics.
+
+| Invocation | Observed durable lines | Elapsed | Indicative review target (lines) |
+| --- | ---: | ---: | ---: |
+| cross-toolchain --check-host | 865 | 00:00:01 | 100–130 |
+| cross-toolchain | 1,825 | 00:22:44 | 200–300 |
+| cross-chroot | 1,512 | 00:30:55 | 290–420 |
+| distro-buildroot | 4,605 | 01:39:56 | 550–850 |
+
+Targets are usability review guides, not validation limits. Real heartbeats, exceptions, paths and evidence take precedence over line counts. The distro-buildroot transcript recorded 602 repository record checks, including 419 in collection publication and 163 in the independent proof. Repeated actual verification also consumes substantial time; issue #33, not FS-007, owns any verification optimization. Do not remove, cache, reorder or substitute a verification gate.
+
+### Findings and bounded implementation dispositions
+
+| ID | Finding | Required presentation response |
+| --- | --- | --- |
+| HMI-001 | Excessive normal detail | Compact normal check rows; retain actual observations and failure details. |
+| HMI-002 | Weak summary aggregation | Summarize completed groups, retained material results and totals. |
+| HMI-003 | Buried reduced-assurance warnings | Warn with source identity and exception; repeat uniquely in final summary. |
+| HMI-004 | Qualification unstructured | Group by actual functional section and keep criteria with observations. |
+| HMI-005 | Excessive separators | Major sections and package operations retain rules; checks use rows, nested sections use indented headings. |
+| HMI-006 | Weak activity grouping | Preserve one active timer; group related checks/context explicitly. |
+| HMI-007 | Long lines | Wrap observations at word boundaries; avoid joined inventories; never truncate durable paths or digests. |
+| HMI-008 | Functional verification opaque | Describe the actual collective sandbox checks and distinguish target compile/link from target execution. |
+| HMI-009 | Redundant status/zero timings | Avoid redundant immediate RUN records for announced compact checks and omit zero durations on short checks; keep material completion timing. |
+| HMI-010 | Context and headings | Identify mode and applicable input/destination; avoid empty headings. |
+| HMI-011 | Empty Pacman banner | Display first actual nonblank version output or explicit absence. |
+| HMI-012 | Empty host-check context | Display read-only qualification/preflight mode. |
+| HMI-013 | Repeated matching sets | State all required capabilities present on a successful match; enumerate missing capabilities on failure. |
+| HMI-014 | Not-in-scope confused with not-run | Explicitly identify intentional host-check exclusions; NOT RUN reserved for requested later work not executed. |
+| HMI-015 | Repeated authentication detail | Show first frozen selection/closure detail, then actual repeated aggregate gates; expand failure. |
+| HMI-016 | Provider origin unclear | Group prerequisite bindings by actual origin/reference. |
+| HMI-017 | Artifact roles conflated | Distinguish candidate, verified, retained, indexed, published and installed outcomes. |
+| HMI-018 | Excessive nested component output | Use compact nested section/result boundaries, not nested top-level summaries. |
+| HMI-019 | Recipe/whole-operation timing unclear | Preserve separately timed recipe and construction operation; avoid duplicate child success text. |
+| HMI-020 | Repeated repository per-record detail | Show real repeated collection verification, with current record ordinal on live progress and aggregate count on success. Retain detailed records in standalone verify-repo; expand failing checks. |
+| HMI-021 | Overexpanded ordinary proof | Keep explicit nested ordinary Build/Manage ownership and separate construction/log and proof result scope. |
+| HMI-022 | Unbounded success summary | Keep material summary results; emit per-operation artifacts/logs at their owning boundaries and retain failure fallback facts. |
+
+The selected diagnostic policy is compact default output, no new public verbosity option and no new mandatory diagnostic transcript or workspace write. Keep existing required construction logs and authoritative provenance, metadata, repository/installed-state records unchanged. Successful repeated checks may omit already displayed individual observations only when the owning domain explicitly identifies the same checked subject/collection; each gate still executes. For failure, expand the affected check and retain known earlier promoted outputs and applicable diagnostics. Existing help, machine interfaces, stdin/environment, isolation, verification, return and exception semantics remain unchanged. No new Design authority is needed for these refinements; DP-007 already requires concise relevant presentation. Do not classify a smaller transcript as proof of a passing gate.
+
+### Implementation and review sequence
+
+1. Reconcile this Plan with existing normative requirements, preserving all historical evidence and FS-001 through FS-006 obligations. Return the revision-specific NR-016 obligation to inactive/unbound while qualifying the amended candidate; preserve its prior record and checker as historical evidence.
+2. Shared presenter: compact check criteria/result rows, contextual headings, durable observation wrapping, explicit summary inclusion, source-qualified warning deduplication, repeated-detail scope and nested result boundaries. Preserve startup, timer and terminal-failure behavior.
+3. Host qualification/preflight: real executable paths and version banners, correspondence/normalization and capability result, read-only mode and scope. Validate this fast reference first.
+4. Dynamic acquisition, frozen recovery and handoff/provider selection: compact the actual selection and verification facts, aggregate repeated frozen provenance, retain cache/certificate and digest evidence at owning boundaries.
+5. Common construction, nested Manage and native proof: retain distinct recipe and whole-operation timing, required logs and verification. Group repository record gates and repeated installed closure presentation; retain standalone records. Explicitly distinguish proof outputs from collection results.
+6. Functional verification, artifacts and completion: collective verification scope, true candidate/publication roles, selected success summary including warning identities, log directories and destinations; retain failure facts. Keep operator guide consistent.
+7. Extend focused mechanical fixture tests for presentation/observation/workflow groups, including actual repeated-record gate count and failure. Run canonical Validation. Do not reinterpret old qualification evidence as evidence of the new revision.
+8. Commit clean candidate and repeat required NR-016 qualification on qualified Arch host; capture all maintained forms, actual TTY/pipe/log observations, fresh complete Bootstrap chain, standalone Manage, independent Sed, reuse and negative paths. Review actual transcript volumes, line widths, warning visibility, artifact roles, no loss of authority and operator comprehension. Supplement preserved historical evidence with exact tested revision. Only then reactivate/bind NR-016 and complete cumulative Semantic Review and Acceptance.
+
+The existing qualification record at source revision `a61c767c45a94a37c0cd4ec7e84c82682fd3ea6b` remains historical evidence for that earlier candidate only. The amended implementation is not qualified by that record. No change to issue #33, Stage 2, command syntax or artifact schemas is selected.
+
 ## Common transcript contract
 
 Use flush-on-write, line-oriented text. A valid execution starts with `DISTRO BUILD: <operation> — START` or `DISTRO MANAGE: <operation> — START`, followed by a `===== CONTEXT =====` block. Context identifies supplied relevant parameters (workspace, input archive or repository, output repository, requested package, explicit source selection inputs when supplied), with target, selected version and other resolved facts filled in when known. Label supplied paths as inputs/destinations, not as verified or created products. Display actual host-visible paths, not sandbox aliases. Avoid printing credentials or ambient environment contents.
 
-Use a separator of 69 hash characters for each functional section and a heading `[01/05] <FUNCTIONAL SECTION>` when the number of sections is known. If branches or later selection make total unknown, use `[01]` until it is actually known; never assume a total or renumber already presented work. Subordinate activity headings use a consistent dash separator, indentation and an owning component/operation label when nested. A selected construction operation uses `[01/NN] <operation-id> — <package> <selected-version>`; append architecture/revision where applicable. Counts are actual resolved operation counts, not presumed package counts. Sections not applicable to a short command may be omitted; do not omit material executed work. No FS identifiers, governed phase/task vocabulary or Bootstrap stage labels as presentation headings. Actual existing artifact paths, command arguments and metadata may contain historical names: display them accurately rather than rename them.
+Use a separator of 69 hash characters for each functional section and a heading `[01/05] <FUNCTIONAL SECTION>` when the number of sections is known. If branches or later selection make total unknown, use `[01]` until it is actually known; never assume a total or renumber already presented work. Top-level subordinate functional activity headings use a consistent dash separator; nested component/functional headings use indentation and an owning component/operation label without another rule. Check rows do not use separators. A selected construction operation uses `[01/NN] <operation-id> — <package> <selected-version>`; append architecture/revision where applicable. Counts are actual resolved operation counts, not presumed package counts. Sections not applicable to a short command may be omitted; do not omit material executed work. No FS identifiers, governed phase/task vocabulary or Bootstrap stage labels as presentation headings. Actual existing artifact paths, command arguments and metadata may contain historical names: display them accurately rather than rename them.
 
 Announce an activity before beginning it. Distinguish `RUN`, `PASS`, `FAIL`, `REUSED`, `SKIP`, `WARN` and `NOT RUN` in plain text as applicable. Time completion of material activities, including failed verification and reused-output verification. A candidate or temporary creation message is not a PASS for publication. Include the final separator and `===== SUMMARY =====` exactly once for each top-level execution, with operation outcome, total elapsed duration, relevant completed/reused/failed/not-executed work, actual retained artifacts/destinations and pertinent diagnostics/log paths. End with `DISTRO <COMPONENT>: <operation> — PASS|FAIL`. For an error that occurs before the requested activity can begin, still identify the invocation and meaningful failure at the appropriate boundary. Keep help, ordinary argument errors and machine-readable interfaces on their existing appropriate contracts; they need not display execution summaries.
 
@@ -105,7 +160,7 @@ For cross-toolchain, source acquisition for the complete dynamic catalog precede
 
 ## Qualification, selection and verification detail
 
-Display check identity, requirement, observation and evaluated status together, using stacked labeled lines or a compact row when it fits. Announce the requirement/check before an expensive probe and emit its observed result immediately after it returns, including failure. Do not repeat host checks to manufacture presentation evidence or check later items after a fail-fast error.
+Display check identity and requirement together as the announcement, with the actual observation and evaluated status together as the completion record where practical. Expand or wrap as required. Announce the requirement/check before an expensive probe and emit its observed result immediately after it returns, including failure. Do not repeat host checks to manufacture presentation evidence or check later items after a fail-fast error.
 
 Source the operating system, machine, kernel floor, permitted executable locations, version criteria, required commands and shell-link policy from the actual HostPolicy and existing evaluation, including GNU/uutils-specific version floors. Display the actual platform, privilege observation (unprivileged requirement), executable path and version/banner, missing or incompatible value, shell/awk link targets, yacc availability, native compiler triplet and actual compile/run probe outcome; display the Bubblewrap isolation requirement, probe subject and actual result. For the discovery preflight show applicable discovery tool requirements, installed Arch observations and configured normalizations/correspondence, enabled source policy and manifest-required host capabilities. A check-host result verifies existing read-only preflight only; explicitly distinguish it from network acquisition, actual upstream verification and construction that were not performed. Preserve its current ordering (host qualification, Bootstrap preflight, isolation probe), read-only semantics and failure behavior. Do not falsely claim that every check used the same host policy or that a preflight observed a future artifact. Display only relevant observations from authoritative data.
 
